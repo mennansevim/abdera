@@ -1,0 +1,89 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "design-system-font",
+        "value": "poppins",
+        "files": [
+          "site/css/abdera.css"
+        ],
+        "createdAt": "2026-11-28T22:35:52.660Z",
+        "reason": "Claude: site/ is the separate marketing site, self-hosted Poppins + Font Awesome committed in 5b52f89; DESIGN.md documents only the panel"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "font awesome 5 pro",
+        "files": [
+          "site/css/abdera.css"
+        ],
+        "createdAt": "2026-11-28T22:35:52.677Z",
+        "reason": "Claude: site/ is the separate marketing site, self-hosted Poppins + Font Awesome committed in 5b52f89; DESIGN.md documents only the panel"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "poppins",
+        "files": [
+          "site/galeri.html"
+        ],
+        "createdAt": "2026-11-28T22:35:52.691Z",
+        "reason": "Claude: site/ is the separate marketing site, self-hosted Poppins + Font Awesome committed in 5b52f89; DESIGN.md documents only the panel"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "poppins",
+        "files": [
+          "site/iletisim.html"
+        ],
+        "createdAt": "2026-11-28T22:35:52.706Z",
+        "reason": "Claude: site/ is the separate marketing site, self-hosted Poppins + Font Awesome committed in 5b52f89; DESIGN.md documents only the panel"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "poppins",
+        "files": [
+          "site/hakkimizda.html"
+        ],
+        "createdAt": "2026-11-28T22:35:52.721Z",
+        "reason": "Claude: site/ is the separate marketing site, self-hosted Poppins + Font Awesome committed in 5b52f89; DESIGN.md documents only the panel"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "poppins",
+        "files": [
+          "site/kurslar.html"
+        ],
+        "createdAt": "2026-11-28T22:35:52.738Z",
+        "reason": "Claude: site/ is the separate marketing site, self-hosted Poppins + Font Awesome committed in 5b52f89; DESIGN.md documents only the panel"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "poppins",
+        "files": [
+          "site/fiyatlar.html"
+        ],
+        "createdAt": "2026-11-28T22:35:52.751Z",
+        "reason": "Claude: site/ is the separate marketing site, self-hosted Poppins + Font Awesome committed in 5b52f89; DESIGN.md documents only the panel"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "poppins",
+        "files": [
+          "site/egitmenler.html"
+        ],
+        "createdAt": "2026-11-28T22:35:52.779Z",
+        "reason": "Claude: site/ is the separate marketing site, self-hosted Poppins + Font Awesome committed in 5b52f89; DESIGN.md documents only the panel"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "poppins",
+        "files": [
+          "site/index.html"
+        ],
+        "createdAt": "2026-11-28T22:35:52.795Z",
+        "reason": "Claude: site/ is the separate marketing site, self-hosted Poppins + Font Awesome committed in 5b52f89; DESIGN.md documents only the panel"
+      }
+    ]
+  }
+}
