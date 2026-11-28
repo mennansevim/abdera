@@ -31,3 +31,25 @@
 .ar-269-218 { aspect-ratio: 269 / 218; }
 .ar-330-360 { aspect-ratio: 330 / 360; width: 330px; }
 .ar-270-336 { aspect-ratio: 270 / 336; width: 270px; }
+
+/* Hero collage: three round instrument photos in the template's own accent colours
+   (pink #f6425f, teal #00a99d, blue #455bff) instead of a flat maroon poster crop. */
+.abdera-hero-collage { position: relative; width: 100%; max-width: 620px; aspect-ratio: 1 / 0.92; margin-left: auto; margin-bottom: 64px; }
+.ahc { position: absolute; margin: 0; }
+.ahc img { display: block; width: 100%; height: auto; border-radius: 50%; border: 8px solid #ffffff; box-shadow: 0 25px 50px -20px rgba(34, 34, 34, .35); }
+.ahc::before { content: ""; position: absolute; inset: -14px; border-radius: 50%; border: 2px dashed currentColor; opacity: .55; }
+.ahc figcaption { position: absolute; left: 50%; bottom: -4px; transform: translateX(-50%); padding: 6px 20px; border-radius: 30px; background: currentColor; font: 600 15px/1.4 'Poppins', sans-serif; white-space: nowrap; box-shadow: 0 10px 20px -10px rgba(34, 34, 34, .4); }
+.ahc figcaption { color: #ffffff; }
+.ahc-piyano { width: 50%; right: 2%; top: 2%; color: #f6425f; }
+.ahc-gitar { width: 38%; left: 4%; top: 15%; color: #00a99d; }
+.ahc-keman { width: 34%; left: 30%; bottom: 3%; color: #455bff; }
+.ahc-piyano figcaption { background: #f6425f; }
+.ahc-gitar figcaption { background: #00a99d; }
+.ahc-keman figcaption { background: #455bff; }
+.ahc-badge { position: absolute; left: 50%; bottom: -64px; transform: translateX(-50%); white-space: nowrap; padding: 10px 18px; border-radius: 12px; background: #ffffff; color: #222222; font: 500 14px/1.4 'Poppins', sans-serif; box-shadow: 0 15px 30px -15px rgba(34, 34, 34, .35); }
+.ahc-badge::before { content: "\f091"; font-family: "Font Awesome 5 Pro"; font-weight: 900; color: #f6425f; margin-right: 8px; }
+@media (max-width: 767px) {
+    .abdera-hero-collage { margin: 40px auto 64px; }
+    .ahc figcaption { font-size: 13px; padding: 4px 14px; }
+    .ahc-badge { font-size: 12px; padding: 8px 12px; }
+}
