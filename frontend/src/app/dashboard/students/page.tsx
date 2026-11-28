@@ -107,7 +107,7 @@ export default function StudentsPage() {
           />
           {isAdmin && <button type="button" onClick={() => setShowCreate(true)} className="btn btn-quiet text-xs">Hızlı ekle</button>}
         </div>
-        {!isLoading && !isError && visibleRows.length > 0 && <div className="hidden grid-cols-[minmax(0,1.2fr)_9rem_minmax(10rem,.9fr)_7.5rem_6rem_2.75rem] items-center gap-3 border-b border-[var(--line)] px-3 py-2 text-micro text-[var(--muted)] md:grid"><span>Öğrenci</span><span>Doğum tarihi</span><span>Kurslar</span><span title="Haftalık yoklama, eskiden yeniye: ✓ geldi · ✕ gelmedi · M mazeretli · ? yoklama girilmedi · – ders yok">Son 4 hafta</span><span className="text-center">Durum</span><span /></div>}
+        {!isLoading && !isError && visibleRows.length > 0 && <div className="hidden grid-cols-[minmax(0,1.2fr)_9rem_minmax(10rem,.9fr)_7.5rem_6rem_2.75rem] items-center gap-3 border-b border-[var(--line)] px-3 py-2 text-micro text-[var(--muted)] md:grid"><span>Öğrenci</span><span>Doğum tarihi</span><span>Kurslar</span><span title="Haftalık yoklama, eskiden yeniye: yeşil geldi · kırmızı gelmedi · M mazeretli · boş halka yoklama girilmedi · kesikli ders yok">Son 4 hafta</span><span className="text-center">Durum</span><span /></div>}
         {isLoading && <div className="space-y-2 p-3">{Array.from({ length: 5 }, (_, index) => <div key={index} className="skeleton h-10 rounded-lg" />)}</div>}
         {!isLoading && isError && <div className="grid min-h-48 place-items-center p-6 text-center"><div><p className="text-sm font-bold">Öğrenciler yüklenemedi</p><p className="text-meta mt-1">Bağlantıyı kontrol edip yeniden deneyebilirsin.</p><button type="button" onClick={() => void refetch()} disabled={isFetching} className="btn btn-quiet mt-3 disabled:opacity-50">{isFetching ? "Yükleniyor…" : "Tekrar dene"}</button></div></div>}
         {!isLoading && !isError && visibleRows.length === 0 && (
@@ -201,11 +201,13 @@ export default function StudentsPage() {
 // varsa rozet en dikkat isteyen durumu gösterir: gelmedi > mazeretli > yoklama girilmedi > geldi.
 // Ayrıntı (tarih aralığı + sayılar) rozetin title/aria-label'ında.
 const WEEK_BADGE = {
-  absent: { symbol: "✕", label: "gelmedi", className: "bg-[var(--danger-soft)] text-[var(--danger-strong)]" },
+  absent: { symbol: <Icon name="x" className="h-3 w-3" strokeWidth={2.4} />, label: "gelmedi", className: "bg-[var(--danger-soft)] text-[var(--danger-strong)]" },
   excused: { symbol: "M", label: "mazeretli", className: "bg-[var(--warning-soft)] text-[var(--warning-strong)]" },
-  notMarked: { symbol: "?", label: "yoklama girilmedi", className: "bg-[var(--surface-muted)] text-[var(--muted)]" },
-  present: { symbol: "✓", label: "geldi", className: "bg-[var(--success-soft)] text-[var(--success-strong)]" },
-  none: { symbol: "–", label: "ders yok", className: "border border-dashed border-[var(--line)] text-[var(--muted)]/70" },
+  // Boş halka: ders var ama yoklama yazılmamış. "?" bir hata gibi okunuyordu; dört rozetin
+  // üçü soru işareti olunca liste alarm veriyor gibi görünüyordu.
+  notMarked: { symbol: null, label: "yoklama girilmedi", className: "border-[1.5px] border-[var(--muted)]/45" },
+  present: { symbol: <Icon name="check" className="h-3 w-3" strokeWidth={2.4} />, label: "geldi", className: "bg-[var(--success-soft)] text-[var(--success-strong)]" },
+  none: { symbol: null, label: "ders yok", className: "border border-dashed border-[var(--line)]" },
 } as const;
 
 function weekState(week: RecentAttendanceWeek): keyof typeof WEEK_BADGE {
@@ -237,7 +239,7 @@ function AttendanceWeekBadges({ weeks, className }: { weeks?: RecentAttendanceWe
       {weeks.map((week) => {
         const badge = WEEK_BADGE[weekState(week)];
         const label = weekLabel(week);
-        return <span key={week.weekStart} role="listitem" title={label} aria-label={label} className={`grid h-5 w-5 place-items-center rounded-md text-[.68rem] font-bold leading-none ${badge.className}`}>{badge.symbol}</span>;
+        return <span key={week.weekStart} role="listitem" title={label} aria-label={label} className={`grid h-5 w-5 place-items-center rounded-md text-[.75rem] font-bold leading-none ${badge.className}`}>{badge.symbol}</span>;
       })}
     </span>
   );

@@ -149,9 +149,9 @@ export function AttendanceCards({ query, onFullCollect }: { query: string; onFul
   if (isError || !data) return <div className="app-card p-6 text-center"><p className="text-sm font-bold">Kartlar yüklenemedi.</p><button type="button" onClick={() => refetch()} className="btn btn-quiet mt-2">Tekrar dene</button></div>;
 
   const tiles: { status: Status; value: string; label: string; tone: string }[] = [
-    { status: "owed", value: formatMoney(owedAmount, currency), label: `${owed.length} öğrenciden alınacak`, tone: "text-[var(--danger-strong)]" },
-    { status: "soon", value: String(count("soon")), label: "ödemesi yaklaşıyor", tone: "text-[var(--warning-strong)]" },
-    { status: "ok", value: String(count("ok")), label: "tamam", tone: "text-[var(--success-strong)]" },
+    { status: "owed", value: formatMoney(owedAmount, currency), label: `${owed.length} öğrenciden alınacak`, tone: owed.length ? "text-[var(--danger-strong)]" : "text-[var(--muted)]" },
+    { status: "soon", value: String(count("soon")), label: "ödemesi yaklaşıyor", tone: count("soon") ? "text-[var(--warning-strong)]" : "text-[var(--muted)]" },
+    { status: "ok", value: String(count("ok")), label: "tamam", tone: count("ok") ? "text-[var(--success-strong)]" : "text-[var(--muted)]" },
   ];
 
   return <div className="space-y-3">
@@ -161,7 +161,7 @@ export function AttendanceCards({ query, onFullCollect }: { query: string; onFul
         type="button"
         aria-pressed={filter === tile.status}
         onClick={() => setFilter((current) => (current === tile.status ? null : tile.status))}
-        className={`pressable min-w-0 rounded-2xl border bg-[var(--surface)] px-3 py-2 text-left sm:px-4 sm:py-2.5 ${filter === tile.status ? "border-[var(--foreground)] shadow-[inset_0_0_0_1px_var(--foreground)]" : "border-[var(--line)]"}`}
+        className={`pressable flex min-w-0 flex-col justify-start rounded-2xl border bg-[var(--surface)] px-3 py-2 text-left sm:px-4 sm:py-2.5 ${filter === tile.status ? "border-[var(--foreground)] shadow-[inset_0_0_0_1px_var(--foreground)]" : "border-[var(--line)]"}`}
       >
         <strong className={`block truncate text-base tabular-nums sm:text-xl ${tile.tone}`}>{tile.value}</strong>
         <span className="text-meta block text-xs leading-tight">{tile.label}</span>
@@ -172,14 +172,17 @@ export function AttendanceCards({ query, onFullCollect }: { query: string; onFul
       {filter && <button type="button" onClick={() => setFilter(null)} className="inline-flex items-center gap-1.5 rounded-full bg-[var(--foreground)] px-3 py-1 text-xs font-bold text-white">{STATUS_LABEL[filter]} ✕</button>}
       {count("new") > 0 && filter !== "new" && <button type="button" onClick={() => setFilter("new")} className="rounded-full bg-[var(--surface-muted)] px-3 py-1 text-xs font-bold text-[var(--muted)]">Başlamadı {count("new")}</button>}
       <span className="flex-1" />
-      <select value={instrument} onChange={(event) => setInstrument(event.target.value)} aria-label="Branş" className="field !min-h-8 w-auto py-1 text-xs">
+      {/* Telefonda iki seçim kutusu tek satırda eşit genişlikte; aksi halde 16px yazıyla biri alt satıra düşüyordu. */}
+      <div className="grid w-full grid-cols-2 gap-1.5 sm:flex sm:w-auto">
+      <select value={instrument} onChange={(event) => setInstrument(event.target.value)} aria-label="Branş" className="field !min-h-8 min-w-0 py-1 text-xs sm:w-auto">
         <option value="">Tüm branşlar</option>
         {instruments.map((name) => <option key={name} value={name}>{name}</option>)}
       </select>
-      <select value={teacher} onChange={(event) => setTeacher(event.target.value)} aria-label="Öğretmen" className="field !min-h-8 w-auto py-1 text-xs">
+      <select value={teacher} onChange={(event) => setTeacher(event.target.value)} aria-label="Öğretmen" className="field !min-h-8 min-w-0 py-1 text-xs sm:w-auto">
         <option value="">Tüm öğretmenler</option>
         {teachers.map((name) => <option key={name} value={name}>{name}</option>)}
       </select>
+      </div>
     </div>
 
     {!visible.length && <div className="app-card"><EmptyState title="Bu filtrede öğrenci yok" description="Filtreyi kaldırmayı ya da aramayı temizlemeyi dene." /></div>}

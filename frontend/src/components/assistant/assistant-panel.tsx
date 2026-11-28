@@ -500,9 +500,9 @@ function inline(text: string) {
 function Thinking() {
   return (
     <span aria-hidden className="inline-flex h-7 items-center gap-1 text-[var(--muted)]">
-      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current [animation-delay:-240ms]" />
-      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current [animation-delay:-120ms]" />
-      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current" />
+      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current [animation-delay:-240ms]" />
+      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current [animation-delay:-120ms]" />
+      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" />
     </span>
   );
 }

@@ -107,8 +107,8 @@ function DashboardTopbar({ me }: { me: Me }) {
             </div>
           )}
         </div>
-        <Link href="/dashboard/notifications" className="icon-btn icon-btn-quiet relative shrink-0 text-[var(--brand-strong)]" aria-label={failedNotifications?.totalCount ? `Bildirimleri aç, ${failedNotifications.totalCount} gönderilemeyen bildirim` : "Bildirimleri aç"}>
-          <Icon name="bell" className="h-[1.1rem] w-[1.1rem]" />
+        <Link href="/dashboard/notifications" className="icon-btn icon-btn-quiet relative shrink-0 text-[var(--brand-strong)]" aria-label={failedNotifications?.totalCount ? `Mesaj Merkezini aç, ${failedNotifications.totalCount} gönderilemeyen mesaj` : "Mesaj Merkezini aç"} title="Mesaj Merkezi">
+          <Icon name="whatsapp" className="h-[1.1rem] w-[1.1rem]" />
           {!!failedNotifications?.totalCount && <span className="absolute right-2.5 top-2.5 h-1.5 w-1.5 rounded-full bg-[var(--danger)] ring-2 ring-white" aria-hidden="true" />}
         </Link>
       </div>

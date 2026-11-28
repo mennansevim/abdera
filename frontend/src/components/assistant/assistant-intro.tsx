@@ -267,9 +267,9 @@ function DemoTurn({ children }: { children: ReactNode }) {
 function TypingDots() {
   return (
     <span className="inline-flex h-5 items-center gap-1 text-[var(--muted)]">
-      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current [animation-delay:-240ms]" />
-      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current [animation-delay:-120ms]" />
-      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current" />
+      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current [animation-delay:-240ms]" />
+      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current [animation-delay:-120ms]" />
+      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" />
     </span>
   );
 }
