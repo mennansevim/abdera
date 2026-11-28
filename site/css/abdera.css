@@ -23,7 +23,6 @@
 .abdera-price { font-size: 30px !important; }
 .abdera-map { width: 100%; height: 450px; border: 0; display: block; }
 .other-page-header .abdera-logo span { color: #ffffff; }
-.other-page-header.sticky-menu .abdera-logo span { color: #222222; }
 
 /* Aspect ratios of the template's placeholder slots (classes, not style attrs: the site CSP has no 'unsafe-inline'). */
 .ar-370-240 { aspect-ratio: 370 / 240; }
@@ -52,4 +51,60 @@
     .abdera-hero-collage { margin: 40px auto 64px; }
     .ahc figcaption { font-size: 13px; padding: 4px 14px; }
     .ahc-badge { font-size: 12px; padding: 8px 12px; }
+}
+
+/* ---- UX polish (layout defects found at 390-1440px; template look unchanged) ---- */
+
+/* Header CTA never breaks into two lines; tighter between 992-1399px where the column is narrow. */
+.header-right .my-btn .btn { white-space: nowrap; }
+@media (min-width: 992px) and (max-width: 1399px) {
+    .header-right .my-btn .btn { padding-left: 18px; padding-right: 18px; }
+    .header-login { margin-right: 10px !important; }
+}
+
+/* The template's container is a full 1200px from 1200px up, leaving no side gutter until ~1260px. */
+@media (min-width: 1200px) and (max-width: 1259px) {
+    .container { max-width: 1140px; }
+}
+
+/* Hero photos start below the transparent header instead of sliding under it: the hero is
+   vertically centred in a min-height box, so reserve the header's height as top padding. */
+@media (min-width: 768px) {
+    .slider-area.home4 .single-slider { padding-top: 130px; padding-bottom: 40px; }
+    .home4-slider-img { margin-top: 0 !important; margin-right: 0 !important; }
+}
+@media (max-width: 767px) {
+    .home4-slider-img .abdera-hero-collage { margin-top: 40px; }
+}
+
+/* Cards in one row share one height (text length differed per card). */
+.single-intro-service-wrapper > [class*="col-"],
+.home3-popular-course > [class*="col-"],
+.courses-tab-grid > [class*="col-"],
+.about-page-about-intro > [class*="col-"] { display: flex; }
+.single-intro-content, .about-page-single-intro-content { width: 100%; }
+.single-popular-course { display: flex; flex-direction: column; width: 100%; }
+.single-popular-course .popular-course-content-wrapper { flex: 1; display: flex; flex-direction: column; }
+.single-popular-course .single-popular-course-content { flex: 1; }
+.testimonial-active4 .single-testimonial { min-height: 380px; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+/* Intro cards: the action link sits on one baseline across the row. */
+.single-intro-content { display: flex; flex-direction: column; align-items: center; }
+.single-intro-content .intro-service-text { flex: 1; display: flex; flex-direction: column; }
+.single-intro-content .intro-service-text > a { margin-top: auto; }
+
+/* Slider dots rendered as bare black numbers on mobile. */
+.testimonial-active4 .slick-dots { display: flex; justify-content: center; gap: 4px; padding: 10px 0 0; list-style: none; }
+.testimonial-active4 .slick-dots li button { font-size: 0; width: 28px; height: 28px; padding: 0; border: 0; background: transparent; position: relative; cursor: pointer; }
+.testimonial-active4 .slick-dots li button::after { content: ""; position: absolute; inset: 9px; border-radius: 50%; background: #d6d8e6; transition: background .2s ease; }
+.testimonial-active4 .slick-dots li.slick-active button::after { background: #f6425f; }
+
+/* Touch targets: at least 44px on phones. */
+@media (max-width: 767px) {
+    .mobile-menubar { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; font-size: 22px; }
+    .side-mobile-menu .close-icon a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
+    .social-link li a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 !important; }
+    .footer-widget.f-info ul li a { display: inline-block; padding: 9px 0; margin: 0 !important; }
+    .useful-link li a { display: inline-block; padding: 10px 0; }
+    .intro-service-text > a, .btn-2 a, .pc-price a { display: inline-block; padding-top: 10px; padding-bottom: 10px; }
+    .hm4-course-category-content h3 a { display: inline-block; padding: 8px 0; }
 }
