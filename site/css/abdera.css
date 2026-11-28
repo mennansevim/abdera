@@ -1,0 +1,33 @@
+/* Abdera adaptations on top of the Larna template. Only what the template cannot do as-is:
+   the round logo + wordmark, and real photos sitting in slots sized for placeholder images. */
+
+.abdera-logo { gap: 10px; text-decoration: none; }
+.abdera-logo img { border-radius: 50%; flex: none; }
+.abdera-logo span { font-family: 'Poppins', sans-serif; font-weight: 700; font-size: 22px; line-height: 1; color: #222222; }
+.abdera-logo small { display: block; margin-top: 4px; font-size: 11px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; color: #f6425f; }
+
+/* Photos in slots that the template sized via its placeholder files. */
+.abdera-fit { object-fit: cover; }
+.abdera-hero-img { border-radius: 20px; box-shadow: 0 30px 60px -30px rgba(0, 0, 0, .35); }
+.abdera-round { border-radius: 20px; }
+
+/* Brand row: branch names in place of partner logos. */
+.abdera-brand { font-family: 'Poppins', sans-serif; font-weight: 600; font-size: 20px; color: #555555; text-align: center; opacity: .7; }
+
+.home4-footer-img img { max-width: 260px; }
+.f-about a { color: inherit; }
+.home4-footer-img img { border-radius: 50%; }
+
+/* Inner pages */
+.abdera-logo-light span { color: #ffffff; }
+.abdera-price { font-size: 30px !important; }
+.abdera-map { width: 100%; height: 450px; border: 0; display: block; }
+.other-page-header .abdera-logo span { color: #ffffff; }
+.other-page-header.sticky-menu .abdera-logo span { color: #222222; }
+
+/* Aspect ratios of the template's placeholder slots (classes, not style attrs: the site CSP has no 'unsafe-inline'). */
+.ar-370-240 { aspect-ratio: 370 / 240; }
+.ar-270-360 { aspect-ratio: 270 / 360; }
+.ar-269-218 { aspect-ratio: 269 / 218; }
+.ar-330-360 { aspect-ratio: 330 / 360; width: 330px; }
+.ar-270-336 { aspect-ratio: 270 / 336; width: 270px; }

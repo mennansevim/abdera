@@ -56,16 +56,20 @@
 	root * /srv/site
 	file_server
 
-	@assets path /fonts/* *.webp *.png *.css
+	@assets path /fonts/* /images/* *.webp *.png *.jpg *.svg *.css *.js
 	header @assets Cache-Control "public, max-age=86400"
 
+	# Site is the Larna template: jQuery + plugins from /js (script-src 'self', still no
+	# inline script) and the contact page embeds a Google Maps iframe (frame-src). jQuery
+	# 1.12 and the menu/slider plugins write style attributes through HTML strings, so
+	# styles need 'unsafe-inline' (same as the panel's CSP); scripts do not.
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
 		Referrer-Policy strict-origin-when-cross-origin
 		Permissions-Policy "camera=(), microphone=(), geolocation=()"
-		Content-Security-Policy "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; style-src 'self'; img-src 'self'; font-src 'self'"
+		Content-Security-Policy "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; frame-src https://www.google.com https://maps.google.com"
 		-Server
 	}
 }
