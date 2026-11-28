@@ -22,6 +22,15 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "2026.11.29.3",
+    date: "2026-11-29",
+    items: [
+      { audience: "all", text: "Öğrenciler listesindeki \"Son 4 hafta\" rozetlerinde yoklaması girilmemiş haftalar artık soru işareti yerine boş kutu olarak görünüyor; liste daha sakin okunuyor." },
+      { audience: "admin", text: "Aidatlar'daki özet kutularında sıfır olan sayılar artık kırmızı değil gri; telefonda branş ve öğretmen filtreleri tek satırda duruyor." },
+      { audience: "admin", text: "Mesaj Merkezi artık WhatsApp simgesiyle gösteriliyor; personel bildirimlerinin zilinden ayırt edilebiliyor." },
+    ],
+  },
+  {
     version: "2026.11.29.2",
     date: "2026-11-29",
     items: [],
