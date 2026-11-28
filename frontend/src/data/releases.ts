@@ -22,6 +22,13 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "2026.11.29",
+    date: "2026-11-29",
+    items: [
+      { audience: "admin", text: "Okulun tanıtım sitesi abderasanat.com yenilendi: kurslar, eğitmenler, ücretler, galeri ve iletişim sayfaları eklendi; deneme dersi talepleri WhatsApp'tan gelir." },
+    ],
+  },
+  {
     version: "2026.11.28",
     date: "2026-11-28",
     items: [
