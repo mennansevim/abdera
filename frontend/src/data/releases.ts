@@ -22,9 +22,13 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    version: "2026.11.30",
-    date: "2026-11-30",
-    items: [],
+    version: "2026.12.04",
+    date: "2026-12-04",
+    items: [
+      { audience: "all", text: "Menünün Sistem bölümünde yeni Bildirimlerim sayfası: ders saati değişince, yoklama girilmeyince ve veli yanıt verince WhatsApp'tan haber alıp almayacağını kendin seçersin." },
+      { audience: "all", text: "Biten dersin yoklaması girilmemişse öğretmene WhatsApp'tan soru gelir; mesajdaki Geldi ya da Gelmedi düğmesine basınca yoklama Abdera'ya işlenir." },
+      { audience: "admin", text: "Yöneticiler WhatsApp numaralarını Bildirimlerim sayfasından girer; ders değişiklikleri varsayılan olarak onlara da gider." },
+    ],
   },
   {
     version: "2026.11.29.4",
