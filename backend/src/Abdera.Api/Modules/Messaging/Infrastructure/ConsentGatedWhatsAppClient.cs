@@ -1,4 +1,5 @@
 using Abdera.Api.Modules.Messaging.Domain;
+using Abdera.Api.Modules.Messaging.Features;
 using Abdera.Api.Modules.People.Domain;
 using Abdera.Api.Shared;
 using Microsoft.EntityFrameworkCore;
@@ -17,9 +18,10 @@ namespace Abdera.Api.Modules.Messaging.Infrastructure;
 // (Guardians.ResetPasswordAsync). İstisna burada durur ki "onaysız ne gidebilir" sorusunun
 // yanıtı tek dosyada kalsın - yeni bir istisna eklemeden önce onay al.
 //
-// İkinci istisna (docs/10-decisions.md AK, kullanıcı isteği): veli yanıtı (gelemiyor/gecikecek)
-// dersin öğretmenine teacher_rsvp_alert şablonuyla gider. Yalnızca bu şablon ve yalnızca numara
-// aktif bir öğretmene kayıtlıysa geçer; numarayı öğretmen künyesine yönetici yazar.
+// İkinci istisna (docs/10-decisions.md AK, AN, kullanıcı isteği): personel bildirimleri - veli yanıtı,
+// ders değişikliği, yoklama sorusu (WhatsAppTemplateNames.StaffTemplates) ve yoklama butonuna
+// verilen serbest metin teyit. Yalnızca numara aktif bir öğretmene (künye, yönetici yazar) ya da
+// aktif bir yöneticiye (users.phone_number, kendisi yazar) kayıtlıysa geçer.
 public class ConsentGatedWhatsAppClient(IWhatsAppClient inner, AbderaDbContext db, ILogger<ConsentGatedWhatsAppClient> logger)
     : IWhatsAppClient
 {
@@ -32,11 +34,9 @@ public class ConsentGatedWhatsAppClient(IWhatsAppClient inner, AbderaDbContext d
         IReadOnlyList<string>? buttonPayloads = null,
         CancellationToken cancellationToken = default)
     {
-        if (templateName == WhatsAppTemplateNames.TeacherRsvpAlert)
+        if (WhatsAppTemplateNames.StaffTemplates.Contains(templateName))
         {
-            var isActiveTeacher = await db.Teachers.AsNoTracking().AnyAsync(
-                t => t.PhoneNumber == toPhoneNumber && t.Status == TeacherStatus.Active, cancellationToken);
-            if (!isActiveTeacher) return Blocked(templateName);
+            if (!await StaffContacts.IsActiveStaffPhoneAsync(db, toPhoneNumber, cancellationToken)) return Blocked(templateName);
             return await inner.SendTemplateAsync(toPhoneNumber, templateName, parameters, buttonPayloads, cancellationToken);
         }
 
@@ -54,6 +54,10 @@ public class ConsentGatedWhatsAppClient(IWhatsAppClient inner, AbderaDbContext d
 
     public async Task<WhatsAppSendResult> SendFreeTextAsync(string toPhoneNumber, string body, CancellationToken cancellationToken = default)
     {
+        // AN: personelin yoklama butonuna verilen teyit yanıtı. Personel az önce butona bastığı
+        // için 24 saatlik pencere açık; alıcı aktif bir öğretmen/yönetici numarası olmalı.
+        if (await StaffContacts.IsActiveStaffPhoneAsync(db, toPhoneNumber, cancellationToken))
+            return await inner.SendFreeTextAsync(toPhoneNumber, body, cancellationToken);
         if (!await HasConsentAsync(toPhoneNumber, allowPendingWelcome: false, cancellationToken)) return Blocked("free_text");
         return await inner.SendFreeTextAsync(toPhoneNumber, body, cancellationToken);
     }

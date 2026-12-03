@@ -206,6 +206,14 @@ public static class PersonEraser
             OR reference_id IN (SELECT id FROM _rec)
             OR reference_id IN (SELECT id FROM _ser)
             OR reference_id = @student_id;
+        -- Personel WhatsApp job'ı ekran içi satıra bağlıdır (docs/10-decisions.md AN): satırla birlikte gider.
+        DELETE FROM notification_jobs
+         WHERE reference_type = 'staff_notification'
+           AND reference_id IN (SELECT id FROM staff_notifications
+                                 WHERE reference_id IN (SELECT id FROM _les)
+                                    OR reference_id IN (SELECT id FROM _rec)
+                                    OR reference_id IN (SELECT id FROM _ser)
+                                    OR reference_id = @student_id);
         DELETE FROM staff_notifications
          WHERE reference_id IN (SELECT id FROM _les)
             OR reference_id IN (SELECT id FROM _rec)
@@ -307,6 +315,14 @@ public static class PersonEraser
          WHERE reference_id IN (SELECT id FROM _tles)
             OR reference_id IN (SELECT id FROM _trec)
             OR reference_id IN (SELECT id FROM _tser);
+        -- Personel WhatsApp job'ı ekran içi satıra bağlıdır (docs/10-decisions.md AN): satırla birlikte gider.
+        DELETE FROM notification_jobs
+         WHERE reference_type = 'staff_notification'
+           AND reference_id IN (SELECT id FROM staff_notifications
+                                 WHERE reference_id IN (SELECT id FROM _tles)
+                                    OR reference_id IN (SELECT id FROM _trec)
+                                    OR reference_id IN (SELECT id FROM _tser)
+                                    OR reference_id = @teacher_id);
         DELETE FROM staff_notifications
          WHERE reference_id IN (SELECT id FROM _tles)
             OR reference_id IN (SELECT id FROM _trec)

@@ -188,6 +188,15 @@ public class PersonDeletionFlowTests : IClassFixture<AbderaWebApplicationFactory
         db.StaffNotifications.Add(StaffNotification.Create(
             await db.Users.Select(u => u.Id).FirstAsync(), StaffNotificationType.LessonMoved, "Ders programı değişti", "test",
             "lesson_series", seriesIds[0], DateTimeOffset.UtcNow));
+        // Personel WhatsApp job'ı derse değil ekran içi satıra bağlıdır (docs/10-decisions.md AN):
+        // satırla birlikte gitmezse yetim kalır.
+        var staffQuestion = StaffNotification.Create(
+            await db.Users.Select(u => u.Id).FirstAsync(), StaffNotificationType.AttendanceMissing, "Öğrenci derse geldi mi?", "test",
+            "lesson", lessonIds[0], DateTimeOffset.UtcNow);
+        db.StaffNotifications.Add(staffQuestion);
+        db.NotificationJobs.Add(NotificationJob.Create(
+            NotificationJobType.StaffAttendanceCheck, "+905009998866", StaffNotificationJobs.ReferenceType, staffQuestion.Id,
+            DateTimeOffset.UtcNow, DateTimeOffset.UtcNow));
         var correctedPayment = await db.Payments.FirstAsync(p => paymentIds.Contains(p.Id));
         db.PaymentDateCorrections.Add(PaymentDateCorrection.Create(
             correctedPayment.Id, correctedPayment.PaymentDate, correctedPayment.PaymentDate.AddDays(-1), "Geç işlendi",
@@ -224,6 +233,8 @@ public class PersonDeletionFlowTests : IClassFixture<AbderaWebApplicationFactory
         Assert.False(await db.ShowItems.AnyAsync(i => i.StudentId == seeded.StudentId));
         Assert.False(await db.LibrarySuggestions.AnyAsync(l => l.StudentId == seeded.StudentId));
         Assert.False(await db.NotificationJobs.AnyAsync(j => lessonIds.Contains(j.ReferenceId) || receivableIds.Contains(j.ReferenceId) || seriesIds.Contains(j.ReferenceId)));
+        Assert.False(await db.StaffNotifications.AnyAsync(n => n.Id == staffQuestion.Id));
+        Assert.False(await db.NotificationJobs.AnyAsync(j => j.ReferenceId == staffQuestion.Id));
         Assert.False(await db.StaffNotifications.AnyAsync(n => lessonIds.Contains(n.ReferenceId) || receivableIds.Contains(n.ReferenceId) || seriesIds.Contains(n.ReferenceId)));
 
         // Başka öğrencisi olmayan veli de gider - kalırsa aynı numarayla yeniden kayıt

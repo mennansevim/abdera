@@ -40,6 +40,9 @@ public static class DevWhatsAppSimulator
         {
             RsvpButtonPayload.AttendingAction => "✅ Geliyorum",
             RsvpButtonPayload.AttendingLateAction => "🕒 Geç kalacağım",
+            // Personelin yoklama butonları (AN) - aynı imza şeması, aynı simülatör.
+            AttendanceButtonPayload.PresentAction => "Geldi",
+            AttendanceButtonPayload.AbsentAction => "Gelmedi",
             _ => "❌ Gelemiyorum",
         };
         var rawBody = BuildMetaButtonPayload(normalizedFrom, payload, buttonText);

@@ -42,6 +42,8 @@ const TYPE_LABELS: Record<NotificationJobType, string> = {
   InstrumentMaintenance: "Enstrüman bakımı",
   LessonScheduleChanged: "Ders programı değişti",
   TeacherRsvpAlert: "Öğretmene veli yanıtı",
+  StaffLessonChange: "Personele ders değişikliği",
+  StaffAttendanceCheck: "Personele yoklama sorusu",
 };
 
 const JOB_COLUMN_COUNT = 8;

@@ -156,6 +156,9 @@ public class MessagingDomainTests
     [InlineData(NotificationJobType.LessonRescheduled, false)]
     [InlineData(NotificationJobType.MakeupApproved, false)]
     [InlineData(NotificationJobType.LessonScheduleChanged, false)]
+    // AN: yoklama sorusu zamanlanmış hatırlatma (tabi), ders değişikliği olay (tabi değil).
+    [InlineData(NotificationJobType.StaffAttendanceCheck, true)]
+    [InlineData(NotificationJobType.StaffLessonChange, false)]
     public void QuietHours_AppliesTo_only_cron_triggered_types(NotificationJobType type, bool expected)
     {
         Assert.Equal(expected, QuietHours.AppliesTo(type));

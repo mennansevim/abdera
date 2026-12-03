@@ -14,6 +14,8 @@ namespace Abdera.Api.Modules.Messaging.Features;
 // girmesi "ders taşındı ama bildirim düşmedi" ayrışmasını imkânsız kılar.
 public interface IStaffNotifier
 {
+    /// <param name="whatsAppAt">Verilirse ve öğretmen bu başlıkta WhatsApp istiyorsa (AN) aynı
+    /// bildirim o anda WhatsApp'la da gider. Yalnızca yeni açılan satır için.</param>
     /// <returns>Bildirim eklendiyse true; öğretmenin giriş hesabı yoksa (Teacher.UserId null) false.</returns>
     Task<bool> NotifyTeacherAsync(
         Guid teacherId,
@@ -21,7 +23,20 @@ public interface IStaffNotifier
         string title,
         string body,
         string referenceType,
-        Guid referenceId);
+        Guid referenceId,
+        DateTimeOffset? whatsAppAt = null);
+
+    // Ders başına yoklama sorusunu WhatsApp'tan almak isteyen yöneticiler (AN - yöneticide
+    // varsayılan kapalı). Yalnızca bu başlıkta WhatsApp'ı açık olan aktif yöneticilere satır
+    // açılır; soru zillerinde de görünür ve yoklama girilince herkeste birlikte kapanır.
+    /// <returns>Açılan satır sayısı.</returns>
+    Task<int> NotifyOptedInAdminsAsync(
+        StaffNotificationType type,
+        string title,
+        string body,
+        string referenceType,
+        Guid referenceId,
+        DateTimeOffset whatsAppAt);
 
     // Ders değişikliği (iptal / saat değişikliği / telafi) kullanıcı isteği: "bildirim gelsin,
     // mail gelsin". Alıcılar dersin öğretmeni + tüm aktif yöneticiler; işlemi yapan kişinin
@@ -92,7 +107,8 @@ public class StaffNotifier(
         string title,
         string body,
         string referenceType,
-        Guid referenceId)
+        Guid referenceId,
+        DateTimeOffset? whatsAppAt = null)
     {
         if (await ResolveTeacherUserIdAsync(teacherId) is not { } recipientId) return false;
 
@@ -105,9 +121,87 @@ public class StaffNotifier(
             notification.ReferenceId == referenceId);
         if (alreadyExists) return false;
 
-        db.StaffNotifications.Add(StaffNotification.Create(
-            recipientId, type, title, body, referenceType, referenceId, clock.UtcNow));
+        var notification = StaffNotification.Create(
+            recipientId, type, title, body, referenceType, referenceId, clock.UtcNow);
+        db.StaffNotifications.Add(notification);
+        if (whatsAppAt is { } sendAt)
+            await QueueWhatsAppAsync(notification, sendAt, skipPhoneNumber: null);
         return true;
+    }
+
+    public async Task<int> NotifyOptedInAdminsAsync(
+        StaffNotificationType type,
+        string title,
+        string body,
+        string referenceType,
+        Guid referenceId,
+        DateTimeOffset whatsAppAt)
+    {
+        if (StaffAlertTopics.For(type) is not { } topic) return 0;
+
+        var adminIds = await db.Users
+            .Where(user => user.IsActive && user.Role == UserRole.Admin && user.PhoneNumber != null)
+            .Select(user => user.Id)
+            .ToListAsync();
+
+        var added = 0;
+        foreach (var adminId in adminIds)
+        {
+            if (!await StaffContacts.WantsWhatsAppAsync(db, adminId, UserRole.Admin, topic)) continue;
+
+            var alreadyExists = await db.StaffNotifications.AnyAsync(notification =>
+                notification.UserId == adminId &&
+                notification.Type == type &&
+                notification.ReferenceType == referenceType &&
+                notification.ReferenceId == referenceId);
+            if (alreadyExists) continue;
+
+            var notification = StaffNotification.Create(adminId, type, title, body, referenceType, referenceId, clock.UtcNow);
+            db.StaffNotifications.Add(notification);
+            await QueueWhatsAppAsync(notification, whatsAppAt, skipPhoneNumber: null);
+            added++;
+        }
+
+        return added;
+    }
+
+    // AN: ekran içi satırın WhatsApp kopyası. Job'ın referansı satırın kendisi - (kullanıcı, olay)
+    // başına tek satır olduğu için A5'in UNIQUE (type, reference_type, reference_id) anahtarı
+    // bir olayın birden fazla alıcısını taşıyabilir. Satır id'si Create'te üretildiği için
+    // SaveChanges'ten önce de bilinir; job ile satır çağıranın tek transaction'ında yazılır.
+    //
+    // Aynı numaraya aynı olay için ikinci mesaj gitmez: okul sahibi hem yönetici hem öğretmen
+    // hesabına aynı numarayı yazabilir (iki hesap - kullanıcı kararı), ders taşınınca iki satır
+    // açılır ama telefonuna tek mesaj düşer. skipPhoneNumber: işlemi yapanın numarası - kendi
+    // yaptığı değişikliği WhatsApp'tan da öğrenmesin.
+    private async Task QueueWhatsAppAsync(StaffNotification notification, DateTimeOffset sendAt, string? skipPhoneNumber)
+    {
+        if (StaffAlertTopics.For(notification.Type) is not { } topic) return;
+        var jobType = topic switch
+        {
+            StaffAlertTopic.LessonChanges => NotificationJobType.StaffLessonChange,
+            StaffAlertTopic.AttendanceMissing => NotificationJobType.StaffAttendanceCheck,
+            // Veli yanıtı kendi job tipiyle gider (TeacherRsvpAlert, AK) - burada ikinci kez değil.
+            _ => (NotificationJobType?)null,
+        };
+        if (jobType is null) return;
+
+        if (await StaffContacts.ResolveAsync(db, notification.UserId) is not { PhoneNumber: { } phoneNumber } recipient) return;
+        if (phoneNumber == skipPhoneNumber) return;
+        if (!await StaffContacts.WantsWhatsAppAsync(db, recipient.UserId, recipient.Role, topic)) return;
+        // Tekilleştirme ChangeTracker'daki eklenmiş satırlardan: bir instance alanı ChangeTracker.Clear()
+        // sonrası yeniden denemede (AttendanceReminderJob) eski denemenin izini taşır ve job'ı yutardı.
+        var siblingIds = db.StaffNotifications.Local
+            .Where(item => item.Type == notification.Type && item.ReferenceType == notification.ReferenceType &&
+                           item.ReferenceId == notification.ReferenceId)
+            .Select(item => item.Id)
+            .ToHashSet();
+        if (db.NotificationJobs.Local.Any(job =>
+                job.Type == jobType && job.RecipientPhoneNumber == phoneNumber && siblingIds.Contains(job.ReferenceId)))
+            return;
+
+        db.NotificationJobs.Add(NotificationJob.Create(
+            jobType.Value, phoneNumber, StaffNotificationJobs.ReferenceType, notification.Id, sendAt, clock.UtcNow));
     }
 
     public async Task<int> NotifyLessonStaffAsync(
@@ -130,6 +224,11 @@ public class StaffNotifier(
             .Select(user => new { user.Id, user.Email })
             .ToListAsync();
 
+        var actorPhoneNumber = actorUserId is { } actorId
+            ? (await StaffContacts.ResolveAsync(db, actorId))?.PhoneNumber
+            : null;
+        var topic = StaffAlertTopics.For(type);
+
         var added = 0;
         foreach (var recipient in recipients)
         {
@@ -140,10 +239,14 @@ public class StaffNotifier(
                 notification.ReferenceId == referenceId);
             if (alreadyExists) continue;
 
-            db.StaffNotifications.Add(StaffNotification.Create(
-                recipient.Id, type, title, body, referenceType, referenceId, clock.UtcNow));
-            if (!string.IsNullOrWhiteSpace(recipient.Email))
+            var notification = StaffNotification.Create(
+                recipient.Id, type, title, body, referenceType, referenceId, clock.UtcNow);
+            db.StaffNotifications.Add(notification);
+            // E-posta ve WhatsApp kişinin tercihine bağlı (AN); ekran içi satır her zaman açılır.
+            var wantsEmail = topic is not { } emailTopic || await StaffContacts.WantsEmailAsync(db, recipient.Id, emailTopic);
+            if (wantsEmail && !string.IsNullOrWhiteSpace(recipient.Email))
                 _pendingEmails.Add((recipient.Email, $"Abdera · {title}", $"{title}\n\n{body}\n\nAyrıntı için Abdera'da Ders Programı ekranına bakabilirsin."));
+            await QueueWhatsAppAsync(notification, clock.UtcNow, actorPhoneNumber);
             added++;
         }
 

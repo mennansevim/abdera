@@ -18,6 +18,8 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
 
         builder.Property(u => u.DisplayName).HasColumnName("display_name").HasMaxLength(User.MaxDisplayNameLength);
 
+        builder.Property(u => u.PhoneNumber).HasColumnName("phone_number").HasMaxLength(20);
+
         builder.Property(u => u.PasswordHash).HasColumnName("password_hash").IsRequired();
 
         builder.Property(u => u.Role)

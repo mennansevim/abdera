@@ -387,3 +387,14 @@ satırla birlikte gider; öğretmene giden job'lar ders referansıyla zaten temi
 created_at, updated_at`, `INDEX (created_at)`). Yalnızca son 3 bitmiş döküm tutulur, eskisi
 `DataExportWorker` tarafından silinir; finansal/audit kaydı değildir. Kişi silmede (`PersonEraser`)
 bütün dökümler silinir - içlerinde silinen kişinin verisi var. `Down()` tabloyu düşürür.
+
+## users.phone_number + staff_notification_preferences + personel şablonları (AN)
+
+**AddStaffWhatsAppNotifications** (paylaşılan `Persistence/Migrations` - Auth + Messaging):
+`users + phone_number varchar(20) NULL` (yöneticinin WhatsApp numarası), yeni
+`staff_notification_preferences (id, user_id FK users ON DELETE CASCADE, topic, whatsapp_enabled,
+email_enabled, created_at, updated_at, UNIQUE (user_id, topic))` ve `message_templates`'e
+`staff_lesson_change` + `staff_attendance_check` (`ON CONFLICT (name) DO NOTHING`). `Down()` şablon
+satırlarını siler, tabloyu ve kolonu düşürür. Kişi silmede tercih kullanıcıyla cascade gider;
+`reference_type = 'staff_notification'` job'ları silinen ekran içi satırlarla birlikte `PersonEraser`
+tarafından silinir.

@@ -44,54 +44,14 @@ public static class MarkAttendance
         var isAdmin = AuthContext.IsAdmin(principal);
         await EnsureTeacherOwnsLessonAsync(lesson.TeacherId, principal, db);
 
-        var existing = await db.LessonAttendances.SingleOrDefaultAsync(a => a.LessonId == lessonId);
         var actorUserId = AuthContext.GetUserId(principal);
+        var outcome = await AttendanceRecorder.RecordAsync(
+            db, clock, config, notifier, lesson, request.Status, request.Note, actorUserId,
+            createdAuditAction: isAdmin ? "lesson.attendance_marked_by_admin" : null);
 
-        // Zildeki "öğrenci geldi mi?" sorusu cevaplandı - kim girerse girsin (öğretmen zilden,
-        // yönetici takvimden) soru aynı kayıtla birlikte kapanır.
-        await notifier.ClearReminderForAllAsync(
-            StaffNotificationType.AttendanceMissing, AttendanceReminderJob.ReferenceType, lessonId);
-
-        if (existing is null)
-        {
-            // İlk kayıt her zaman dersin öğretmenine ait olarak işlenir - Admin override bile
-            // etse "kim işledi" alanı ders sahibini gösterir; audit'te gerçek aktör görünür.
-            var attendance = LessonAttendance.Create(lessonId, request.Status, lesson.TeacherId, request.Note, clock.UtcNow);
-            db.LessonAttendances.Add(attendance);
-            lesson.Complete(clock.UtcNow);
-
-            if (isAdmin)
-            {
-                db.AuditLogs.Add(AuditLog.Record(actorUserId, "lesson.attendance_marked_by_admin", nameof(LessonAttendance), attendance.Id, clock.UtcNow));
-            }
-
-            // Mazeretli ders telafi hakkı doğurur (docs/10-decisions.md A2 altındaki satır); dönem
-            // kartında satır doldurmaz, telafi dersi Geldi olunca o doldurur (AD13).
-            if (request.Status == AttendanceStatus.Excused)
-                await ExcusedMakeupCredit.SyncAsync(db, lesson, isExcused: true, clock, config, actorUserId);
-
-            await db.SaveChangesAsync();
-            await CycleReceivableAccruer.SyncForLessonAsync(db, clock, lesson, actorUserId);
-            return Results.Created($"/api/lessons/{lessonId}/attendance", ToResponse(attendance));
-        }
-
-        // JsonSerializer kullanılır - elle string birleştirme hem kültüre hem kaçış (escaping)
-        // karakterlerine karşı kırılgan (bkz. CLAUDE.md - BulkUpdate.cs'deki benzer düzeltme notu).
-        var before = System.Text.Json.JsonSerializer.Serialize(new { status = existing.Status.ToString(), note = existing.Note });
-        var wasExcused = existing.Status == AttendanceStatus.Excused;
-        existing.Correct(request.Status, lesson.TeacherId, request.Note, clock.UtcNow);
-        db.AuditLogs.Add(AuditLog.Record(actorUserId, "lesson.attendance_corrected", nameof(LessonAttendance), existing.Id, clock.UtcNow, beforeJson: before,
-            afterJson: System.Text.Json.JsonSerializer.Serialize(new { status = existing.Status.ToString(), note = existing.Note })));
-
-        // Düzeltme Mazeretli'ye giriyor ya da ondan çıkıyorsa telafi hakkı da izler.
-        var isExcused = request.Status == AttendanceStatus.Excused;
-        if (wasExcused != isExcused)
-            await ExcusedMakeupCredit.SyncAsync(db, lesson, isExcused, clock, config, actorUserId);
-
-        await db.SaveChangesAsync();
-        // Düzeltme kartın satırlarını kaydırabilir (Geldi -> Gelmedi bir dönemi geri alır).
-        await CycleReceivableAccruer.SyncForLessonAsync(db, clock, lesson, actorUserId);
-        return Results.Ok(ToResponse(existing));
+        return outcome.Created
+            ? Results.Created($"/api/lessons/{lessonId}/attendance", ToResponse(outcome.Attendance))
+            : Results.Ok(ToResponse(outcome.Attendance));
     }
 
     private static async Task EnsureTeacherOwnsLessonAsync(Guid lessonTeacherId, ClaimsPrincipal principal, AbderaDbContext db)

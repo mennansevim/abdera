@@ -64,6 +64,7 @@ users
   password_hash     text
   role              text                 -- ADMIN | TEACHER
   display_name      varchar(100) null    -- kullanıcının Ayarlar'dan seçtiği görünen ad; boşsa öğretmen kaydındaki ad / e-posta
+  phone_number      varchar(20) null     -- AN: yöneticinin personel WhatsApp numarası (öğretmeninki teachers.phone_number)
   must_change_password boolean default false   -- B4: yönetici geçici şifre atadıysa true
   is_active         boolean default true
   created_at        timestamptz
@@ -504,6 +505,21 @@ staff_notifications
   updated_at     timestamptz
 
   UNIQUE (user_id, type, reference_type, reference_id)   -- aynı olay iki kez düşmesin
+
+-- AN: personelin hangi başlığı hangi dış kanaldan alacağı ("Bildirimlerim"). Satır yoksa
+-- varsayılan (StaffAlertTopics). Zil her zaman açık; bu tablo yalnızca WhatsApp/e-posta.
+-- Personel WhatsApp job'ı notification_jobs'ta reference_type = 'staff_notification',
+-- reference_id = staff_notifications.id ile durur.
+staff_notification_preferences
+  id               uuid pk
+  user_id          uuid fk -> users(id) ON DELETE CASCADE
+  topic            text     -- LessonChanges | AttendanceMissing | GuardianRsvp
+  whatsapp_enabled boolean
+  email_enabled    boolean  -- yalnızca LessonChanges'te anlamlı
+  created_at       timestamptz
+  updated_at       timestamptz
+
+  UNIQUE (user_id, topic)
 
 whatsapp_messages
   id                  uuid pk

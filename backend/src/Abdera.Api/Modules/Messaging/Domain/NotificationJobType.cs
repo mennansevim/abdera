@@ -24,13 +24,24 @@ public enum NotificationJobType
     // yanıt yeniden değişince aynı satır yeniden kuyruğa alınır; ders iptal/taşınınca A4 ile iptal.
     // Olay tetiklemeli, sessiz saate tabi değil. Mesaj gönderim anındaki yanıtı yazar.
     TeacherRsvpAlert,
+    // Personele (öğretmen/yönetici) ders değişikliği: saat değişti, iptal, telafi planlandı
+    // (docs/10-decisions.md AN). Referans alıcının ekran içi bildirim satırıdır
+    // (reference_type="staff_notification"): o satır zaten (kullanıcı, olay) başına tek olduğu için
+    // A5 anahtarı bir olayın birden fazla alıcısını taşıyabilir. Olay tetiklemeli, sessiz saate tabi değil.
+    StaffLessonChange,
+    // Bitmiş dersin yoklaması girilmedi: Geldi/Gelmedi butonlu soru (AN). Referans yine ekran
+    // içi soru satırı. Ders bitişinden bir süre sonra gider; o arada yoklama girilirse ya da
+    // tercih kapanırsa gönderim anında iptal olur. Okul işi zamanlaması - sessiz saate tabi.
+    StaffAttendanceCheck,
 }
 
 // Alıcısı veli olmayan job tipleri. Dispatcher bunlarda veli/rıza aramaz, alıcının aktif bir
-// öğretmen olduğunu doğrular; whatsapp_messages (veli konuşma geçmişi) satırı yazılmaz.
+// personel (öğretmen ya da yönetici) olduğunu doğrular; whatsapp_messages (veli konuşma
+// geçmişi) satırı yazılmaz.
 public static class NotificationJobRecipients
 {
-    public static bool IsTeacher(NotificationJobType type) => type == NotificationJobType.TeacherRsvpAlert;
+    public static bool IsStaff(NotificationJobType type) =>
+        type is NotificationJobType.TeacherRsvpAlert or NotificationJobType.StaffLessonChange or NotificationJobType.StaffAttendanceCheck;
 }
 
 public enum NotificationJobStatus

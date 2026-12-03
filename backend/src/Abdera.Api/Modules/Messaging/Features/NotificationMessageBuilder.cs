@@ -30,6 +30,8 @@ public static class NotificationMessageBuilder
             NotificationJobType.InstrumentMaintenance => await BuildMaintenanceMessageAsync(job, db),
             NotificationJobType.LessonScheduleChanged => await BuildScheduleChangeMessageAsync(job, db, clock),
             NotificationJobType.TeacherRsvpAlert => await BuildTeacherRsvpAlertAsync(job, db, clock),
+            NotificationJobType.StaffLessonChange => await BuildStaffLessonChangeAsync(job, db),
+            NotificationJobType.StaffAttendanceCheck => await BuildStaffAttendanceCheckAsync(job, db, clock, config),
             // ARC-2: Birthday/PackageEnding tanımlı ama hiçbir use-case tarafından
             // üretilmiyor (Faz 7'ye kaldı) - sessizce null dönüp yanıltıcı bir "kayıt
             // bulunamadı" hatasına düşmek yerine dispatcher'ın yakalayıp okunur bir
@@ -75,6 +77,65 @@ public static class NotificationMessageBuilder
             ["lesson_time"] = lessonTime,
             ["rsvp_answer"] = answer,
         });
+    }
+
+    // AN: ders değişikliği personele. Metin ekran içi satırdan gelir - zil, e-posta ve WhatsApp aynı
+    // cümleyi söyler. Meta değişkeni satır sonu içeremez; satır metinleri zaten tek satır.
+    private static async Task<BuiltMessage?> BuildStaffLessonChangeAsync(NotificationJob job, AbderaDbContext db)
+    {
+        var notification = await db.StaffNotifications.AsNoTracking().SingleOrDefaultAsync(item => item.Id == job.ReferenceId);
+        if (notification is null) return null;
+
+        return new BuiltMessage(WhatsAppTemplateNames.StaffLessonChange, new Dictionary<string, string>
+        {
+            ["staff_name"] = await StaffFirstNameAsync(db, notification.UserId),
+            ["change_title"] = notification.Title,
+            ["change_details"] = notification.Body,
+        });
+    }
+
+    // AN: yoklama sorusu. Gönderim anında ders hâlâ yoklama bekliyor olmalı - arada zilden ya da
+    // ders notundan girildiyse, ders iptal edildiyse mesaj kurulmaz (dispatcher job'ı iptal eder).
+    private static async Task<BuiltMessage?> BuildStaffAttendanceCheckAsync(NotificationJob job, AbderaDbContext db, IClock clock, IConfiguration config)
+    {
+        var notification = await db.StaffNotifications.AsNoTracking().SingleOrDefaultAsync(item => item.Id == job.ReferenceId);
+        if (notification is null || notification.ReadAt is not null) return null;
+
+        var lesson = await db.Lessons.AsNoTracking().SingleOrDefaultAsync(item => item.Id == notification.ReferenceId);
+        if (lesson is null || lesson.Status is not (LessonStatus.Normal or LessonStatus.Makeup)) return null;
+        if (await db.LessonAttendances.AnyAsync(attendance => attendance.LessonId == lesson.Id)) return null;
+
+        var student = await db.Students.AsNoTracking().SingleAsync(item => item.Id == lesson.StudentId);
+        var instrument = await db.Instruments.AsNoTracking().SingleAsync(item => item.Id == lesson.InstrumentId);
+        // Personele görünen metin: tr-TR bilinçli (bkz. BuildPaymentMessageAsync notu).
+        var lessonTime = clock.ToSchoolLocal(lesson.StartAt)
+            .ToString("d MMMM dddd HH:mm", new System.Globalization.CultureInfo("tr-TR"));
+
+        return new BuiltMessage(WhatsAppTemplateNames.StaffAttendanceCheck, new Dictionary<string, string>
+        {
+            ["staff_name"] = await StaffFirstNameAsync(db, notification.UserId),
+            ["student_name"] = $"{student.FirstName} {student.LastName}",
+            ["instrument"] = instrument.Name,
+            ["lesson_time"] = lessonTime,
+        }, AttendanceButtonPayload.SignAll(lesson.Id, config["WhatsApp:PayloadSigningKey"] ?? ""));
+    }
+
+    // Selamlamadaki ad: öğretmen hesabında künyedeki ad, yöneticide seçtiği görünen ad
+    // (yoksa e-postanın @ öncesi). Meta boş değişkeni reddeder - hiçbir yolda boş dönmez.
+    private static async Task<string> StaffFirstNameAsync(AbderaDbContext db, Guid userId)
+    {
+        var teacherName = await db.Teachers.AsNoTracking()
+            .Where(teacher => teacher.UserId == userId)
+            .Select(teacher => teacher.FirstName)
+            .SingleOrDefaultAsync();
+        if (!string.IsNullOrWhiteSpace(teacherName)) return teacherName;
+
+        var user = await db.Users.AsNoTracking()
+            .Where(item => item.Id == userId)
+            .Select(item => new { item.DisplayName, item.Email })
+            .SingleOrDefaultAsync();
+        if (!string.IsNullOrWhiteSpace(user?.DisplayName)) return user.DisplayName.Split(' ')[0];
+        return user?.Email.Split('@')[0] is { Length: > 0 } local ? local : "Merhaba";
     }
 
     private static async Task<BuiltMessage?> BuildMaintenanceMessageAsync(NotificationJob job, AbderaDbContext db)

@@ -127,6 +127,56 @@ Meta'ya yazarken sıra: `{{1}}` öğretmen adı, `{{2}}` öğrenci, `{{3}}` ders
 ("5 Kasım Perşembe 18:00"), `{{4}}` yanıt ("gelemiyor", "biraz gecikecek", "geliyor (önceki
 yanıtını değiştirdi)"). Butonsuz.
 
+### Personele ders değişikliği — `staff_lesson_change` (AN)
+
+Ders saati değişince, ders iptal edilince ya da telafi planlanınca dersin öğretmenine ve yöneticilere
+(işlemi yapan hariç), Bildirimlerim'de WhatsApp açıksa ve numaraları kayıtlıysa gider. Kategori: Utility.
+
+```
+Ad: staff_lesson_change
+Dil: tr
+
+🔔 Ders programı bildirimi
+
+Merhaba {{staff_name}},
+
+Ders programında bir değişiklik oldu.
+
+{{change_title}}
+{{change_details}}
+
+Ayrıntıları Abdera'da ders programında görebilirsiniz.
+```
+
+Meta'ya yazarken sıra: `{{1}}` ad, `{{2}}` başlık ("Ders saati değişti", "Ders iptal edildi",
+"Telafi dersi planlandı"), `{{3}}` ayrıntı ("Ali Veli · 3 Aralık Çarşamba 15:00 → 4 Aralık Perşembe
+16:00"). Butonsuz.
+
+### Personele yoklama sorusu — `staff_attendance_check` (AN)
+
+Biten dersin yoklaması girilmemişse dersin öğretmenine (ve isteyen yöneticiye) ders bitiminden 20 dk
+sonra gider. Kategori: Utility. **İki quick-reply butonu, sıra önemli:** index 0 `Geldi`, index 1
+`Gelmedi` - payload gönderim anında imzalı olarak override edilir (`attendance_present:…`,
+`attendance_absent:…`).
+
+```
+Ad: staff_attendance_check
+Dil: tr
+
+📋 Yoklama
+
+Merhaba {{staff_name}},
+
+{{student_name}} öğrencinizin {{lesson_time}} tarihli {{instrument}} dersi sona erdi. Öğrenci derse geldi mi?
+
+Aşağıdan seçtiğinizde yoklama Abdera'ya işlenir.
+
+[Geldi] [Gelmedi]
+```
+
+Meta'ya yazarken sıra: `{{1}}` ad, `{{2}}` öğrenci, `{{3}}` ders günü/saati ("3 Aralık Çarşamba
+15:00"), `{{4}}` enstrüman.
+
 ## Buton payload güvenliği
 
 Payload'da tahmin edilebilir dahili id kullanılmaz (`lesson_id=42` gibi). Bunun yerine imzalı/opak referans:

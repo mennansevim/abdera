@@ -14,7 +14,9 @@ export type NotificationJobType =
   | "PackageEnding"
   | "InstrumentMaintenance"
   | "LessonScheduleChanged"
-  | "TeacherRsvpAlert";
+  | "TeacherRsvpAlert"
+  | "StaffLessonChange"
+  | "StaffAttendanceCheck";
 
 export type NotificationJobStatus = "Pending" | "Processing" | "Sent" | "Failed" | "Cancelled";
 
@@ -73,6 +75,35 @@ export function useStaffNotifications(options?: { enabled?: boolean }) {
     enabled: options?.enabled ?? true,
     refetchInterval: 30_000,
     refetchOnWindowFocus: true,
+  });
+}
+
+// Bildirimlerim (docs/10-decisions.md AN): personelin hangi bildirimi hangi kanaldan alacağı.
+// Zil her zaman açık; tercih WhatsApp ve (ders değişikliğinde) e-postayı yönetir.
+export type StaffAlertTopic = "LessonChanges" | "AttendanceMissing" | "GuardianRsvp";
+
+export type TopicPreference = { topic: StaffAlertTopic; whatsApp: boolean; email: boolean; emailAvailable: boolean };
+
+export type NotificationPreferences = { phoneNumber: string | null; phoneEditable: boolean; topics: TopicPreference[] };
+
+export type NotificationPreferencesUpdate = {
+  // Yalnızca yönetici gönderir; boş metin numarayı siler, alan yoksa dokunulmaz.
+  phoneNumber?: string;
+  topics?: { topic: StaffAlertTopic; whatsApp: boolean; email: boolean }[];
+};
+
+export function useNotificationPreferences() {
+  return useQuery({
+    queryKey: ["notification-preferences"],
+    queryFn: () => api.get<NotificationPreferences>("/api/me/notification-preferences"),
+  });
+}
+
+export function useUpdateNotificationPreferences() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: NotificationPreferencesUpdate) => api.put<NotificationPreferences>("/api/me/notification-preferences", body),
+    onSuccess: (data) => queryClient.setQueryData(["notification-preferences"], data),
   });
 }
 

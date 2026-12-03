@@ -126,18 +126,26 @@ public class NotificationDispatcher(IServiceScopeFactory scopeFactory, ILogger<N
 
         if (message is null)
         {
+            // Personel mesajı kurulamıyorsa iş artık gereksizdir (yoklama arada girildi, ders iptal
+            // oldu, bildirim satırı silindi) - hata değil; Mesaj Merkezi'nin "başarısız" uyarısını yakmasın.
+            if (NotificationJobRecipients.IsStaff(job.Type))
+            {
+                job.Cancel(now);
+                return;
+            }
+
             job.MarkFailed("İlgili kayıt (ders/aidat) artık bulunamıyor veya bu tip için mesaj oluşturulamadı.", maxAttempts, now);
             return;
         }
 
         Guid? guardianId = null;
-        if (NotificationJobRecipients.IsTeacher(job.Type))
+        if (NotificationJobRecipients.IsStaff(job.Type))
         {
-            // Öğretmene giden job (AK): numara job açıldıktan sonra silindiyse/değiştiyse ya da
-            // öğretmen pasife alındıysa yeniden denemek anlamsız - iptal et.
-            var isActiveTeacher = await db.Teachers.AnyAsync(
-                t => t.PhoneNumber == job.RecipientPhoneNumber && t.Status == TeacherStatus.Active, cancellationToken);
-            if (!isActiveTeacher)
+            // Personele giden job (AK, AN): numara job açıldıktan sonra silindiyse/değiştiyse, kişi
+            // pasife alındıysa ya da o başlığın WhatsApp tercihini kapattıysa yeniden denemek
+            // anlamsız - iptal et.
+            if (!await StaffContacts.IsActiveStaffPhoneAsync(db, job.RecipientPhoneNumber, cancellationToken) ||
+                !await StillWantedAsync(job, db))
             {
                 job.Cancel(now);
                 return;
@@ -193,5 +201,26 @@ public class NotificationDispatcher(IServiceScopeFactory scopeFactory, ILogger<N
             logger.LogWarning("Bildirim gönderilemedi (job {JobId}, deneme {Attempt}): {Error}", job.Id, job.AttemptCount, result.Error);
             job.MarkFailed(result.Error ?? "Bilinmeyen hata", maxAttempts, now);
         }
+    }
+
+    // Tercih job kuyruktayken kapatıldıysa mesaj gitmez (AN). Veli yanıtı (TeacherRsvpAlert)
+    // ders üzerinden referanslanır; diğer personel job'ları ekran içi satır üzerinden.
+    private static async Task<bool> StillWantedAsync(NotificationJob job, AbderaDbContext db)
+    {
+        if (job.Type == NotificationJobType.TeacherRsvpAlert)
+        {
+            var teacherId = await db.Lessons.Where(lesson => lesson.Id == job.ReferenceId)
+                .Select(lesson => (Guid?)lesson.TeacherId).SingleOrDefaultAsync();
+            return teacherId is { } id && await StaffContacts.TeacherWantsWhatsAppAsync(db, id, StaffAlertTopic.GuardianRsvp);
+        }
+
+        var notification = await db.StaffNotifications.AsNoTracking()
+            .Where(item => item.Id == job.ReferenceId)
+            .Select(item => new { item.UserId, item.Type })
+            .SingleOrDefaultAsync();
+        if (notification is null || StaffAlertTopics.For(notification.Type) is not { } topic) return false;
+        if (await StaffContacts.ResolveAsync(db, notification.UserId) is not { } recipient) return false;
+        return recipient.PhoneNumber == job.RecipientPhoneNumber &&
+               await StaffContacts.WantsWhatsAppAsync(db, recipient.UserId, recipient.Role, topic);
     }
 }

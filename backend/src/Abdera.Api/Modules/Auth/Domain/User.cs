@@ -15,6 +15,9 @@ public class User
     // Kullanıcının kendine seçtiği görünen ad (kenar çubuğu, karşılama). Boşsa ön yüz
     // öğretmende Teacher kaydındaki adı, yöneticide e-postadan türetilen adı gösterir.
     public string? DisplayName { get; private set; }
+    // Yöneticinin personel WhatsApp bildirimleri için numarası (docs/10-decisions.md AN).
+    // Öğretmen hesabında kullanılmaz - öğretmenin numarası künyesindedir (teachers.phone_number, AK2).
+    public string? PhoneNumber { get; private set; }
     public bool MustChangePassword { get; private set; }
     public bool IsActive { get; private set; } = true;
     // Cookie oturumu doğrulanırken (Program.cs OnValidatePrincipal) bu değerle
@@ -75,6 +78,13 @@ public class User
         }
 
         DisplayName = displayName;
+        UpdatedAt = now;
+    }
+
+    // Boş metin numarayı siler; dolu değer velidekiyle aynı E.164 normalizasyonundan geçer.
+    public void SetPhoneNumber(string? rawPhoneNumber, DateTimeOffset now)
+    {
+        PhoneNumber = string.IsNullOrWhiteSpace(rawPhoneNumber) ? null : Abdera.Api.Shared.PhoneNumberNormalizer.Normalize(rawPhoneNumber);
         UpdatedAt = now;
     }
 

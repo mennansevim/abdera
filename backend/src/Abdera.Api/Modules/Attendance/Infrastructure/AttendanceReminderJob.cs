@@ -28,6 +28,12 @@ public static class AttendanceReminderJob
     // yoklaması girilmemiş her geçmiş ders sorulur, ne kadar eski olursa olsun.
     public const string Title = "Öğrenci derse geldi mi?";
 
+    // WhatsApp sorusu ders bitiminden bu kadar sonra gider: öğretmen o arada zilden ya da ders
+    // notundan işaretlerse mesaj hiç gitmez (gönderim anında iptal olur).
+    public static readonly TimeSpan WhatsAppDelay = TimeSpan.FromMinutes(20);
+    // Bundan eski biten derse WhatsApp sorulmaz; zilde sorulmaya devam eder.
+    public static readonly TimeSpan WhatsAppWindow = TimeSpan.FromHours(6);
+
     public record Result(int AskedCount, int ClearedCount);
 
     public static async Task<Result> RunAsync(
@@ -68,6 +74,7 @@ public static class AttendanceReminderJob
                 x.Lesson.Id,
                 x.Lesson.TeacherId,
                 x.Lesson.StartAt,
+                x.Lesson.EndAt,
                 StudentName = x.Student.FirstName + " " + x.Student.LastName,
                 InstrumentName = x.Instrument.Name,
             })
@@ -76,13 +83,22 @@ public static class AttendanceReminderJob
         var asked = 0;
         foreach (var lesson in pending)
         {
+            // WhatsApp yalnızca yeni biten ders için (AN): geriye dönük pencere zilde yok ama
+            // WhatsApp'ta olsaydı ilk açılışta her eski ders için bir mesaj yağardı.
+            var whatsAppAt = lesson.EndAt > now - WhatsAppWindow ? lesson.EndAt + WhatsAppDelay : (DateTimeOffset?)null;
+            var body = Body(lesson.StudentName, lesson.InstrumentName, lesson.StartAt, clock);
+
             // NotifyTeacherAsync aynı ders için ikinci satırı açmaz - tur istediği kadar
             // tekrarlanabilir.
             if (await notifier.NotifyTeacherAsync(
-                    lesson.TeacherId, StaffNotificationType.AttendanceMissing, Title,
-                    Body(lesson.StudentName, lesson.InstrumentName, lesson.StartAt, clock),
-                    ReferenceType, lesson.Id))
+                    lesson.TeacherId, StaffNotificationType.AttendanceMissing, Title, body,
+                    ReferenceType, lesson.Id, whatsAppAt))
                 asked++;
+
+            // Yoklama sorusunu WhatsApp'tan isteyen yöneticiler de alır (yöneticide varsayılan kapalı).
+            if (whatsAppAt is { } sendAt)
+                await notifier.NotifyOptedInAdminsAsync(
+                    StaffNotificationType.AttendanceMissing, Title, body, ReferenceType, lesson.Id, sendAt);
         }
 
         // Artık yoklama beklemeyen derslerin açık sorularını kapat (ders iptal edildi, yoklama

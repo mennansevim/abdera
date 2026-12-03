@@ -222,6 +222,11 @@ namespace Abdera.Api.Modules.Auth.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("password_hash");
 
+                    b.Property<string>("PhoneNumber")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("phone_number");
+
                     b.Property<string>("Role")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -1568,6 +1573,47 @@ namespace Abdera.Api.Modules.Auth.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("staff_notifications", (string)null);
+                });
+
+            modelBuilder.Entity("Abdera.Api.Modules.Messaging.Domain.StaffNotificationPreference", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("EmailEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("email_enabled");
+
+                    b.Property<string>("Topic")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("topic");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<bool>("WhatsAppEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("whatsapp_enabled");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "Topic")
+                        .IsUnique();
+
+                    b.ToTable("staff_notification_preferences", (string)null);
                 });
 
             modelBuilder.Entity("Abdera.Api.Modules.Messaging.Domain.WhatsAppMessage", b =>
@@ -3702,6 +3748,15 @@ namespace Abdera.Api.Modules.Auth.Persistence.Migrations
                         .WithMany("Amounts")
                         .HasForeignKey("RecurringExpenseId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Abdera.Api.Modules.Messaging.Domain.StaffNotificationPreference", b =>
+                {
+                    b.HasOne("Abdera.Api.Modules.Auth.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

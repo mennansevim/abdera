@@ -91,6 +91,17 @@ public static class Webhooks
 
         try
         {
+            // AN: personelin yoklama butonu (Geldi/Gelmedi). Gönderen veli değil, bu yüzden veli
+            // aramasından ÖNCE; konuşma penceresi ve whatsapp_messages (veli geçmişi) yazılmaz.
+            if (message.ButtonPayload is { } staffPayload &&
+                await StaffAttendanceButton.TryHandleAsync(
+                    staffPayload, message.FromPhoneNumber, db, clock, config, staffNotifier, whatsAppClient))
+            {
+                eventRecord.MarkProcessed(now);
+                await db.SaveChangesAsync();
+                return;
+            }
+
             var guardian = await db.Guardians.SingleOrDefaultAsync(g => g.PhoneNumber == message.FromPhoneNumber);
             if (guardian is null)
             {

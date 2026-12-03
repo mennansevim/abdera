@@ -12,4 +12,19 @@ public static class WhatsAppTemplateNames
     // Veli yanıtı (gelemiyor/gecikecek) dersin öğretmenine. Veliye değil öğretmene gider; onay
     // kapısındaki öğretmen istisnası yalnızca bu şablona açıktır (docs/10-decisions.md AK).
     public const string TeacherRsvpAlert = "teacher_rsvp_alert";
+
+    // Personele ders değişikliği (saat/iptal/telafi) - docs/10-decisions.md AN.
+    public const string StaffLessonChange = "staff_lesson_change";
+
+    // Personele yoklama sorusu, Geldi/Gelmedi quick-reply butonlu - AN.
+    public const string StaffAttendanceCheck = "staff_attendance_check";
+
+    // Onay kapısında (ConsentGatedWhatsAppClient) veli rızası yerine "alıcı aktif personel mi"
+    // sorulan şablonlar. Yeni bir personel şablonu eklemek bu listeye eklemektir.
+    public static readonly IReadOnlySet<string> StaffTemplates = new HashSet<string>
+    {
+        TeacherRsvpAlert,
+        StaffLessonChange,
+        StaffAttendanceCheck,
+    };
 }

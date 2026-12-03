@@ -18,6 +18,7 @@ public static class MessagingModule
         app.MapNotifications();
         app.MapWebhookEventLog();
         app.MapStaffNotifications();
+        app.MapMyNotificationPreferences();
         app.MapAutomationSettings();
         app.MapTestMessage();
 

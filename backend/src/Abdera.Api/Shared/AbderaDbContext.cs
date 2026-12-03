@@ -81,6 +81,7 @@ public class AbderaDbContext : DbContext, IDataProtectionKeyContext
 
     public DbSet<NotificationJob> NotificationJobs => Set<NotificationJob>();
     public DbSet<StaffNotification> StaffNotifications => Set<StaffNotification>();
+    public DbSet<StaffNotificationPreference> StaffNotificationPreferences => Set<StaffNotificationPreference>();
     public DbSet<WhatsAppMessage> WhatsAppMessages => Set<WhatsAppMessage>();
     public DbSet<WhatsAppWebhookEvent> WhatsAppWebhookEvents => Set<WhatsAppWebhookEvent>();
     public DbSet<MessageTemplate> MessageTemplates => Set<MessageTemplate>();

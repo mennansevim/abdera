@@ -52,7 +52,8 @@ internal static class RsvpStaffNotice
             "lesson", lessonId, resurfaceIfSurfacedBefore: DateTimeOffset.MaxValue);
 
         var now = clock.UtcNow;
-        if (lesson.StartAt > now)
+        // Öğretmen Bildirimlerim'den veli yanıtı WhatsApp'ını kapatabilir (AN); zil yine düşer.
+        if (lesson.StartAt > now && await StaffContacts.TeacherWantsWhatsAppAsync(db, lesson.TeacherId, StaffAlertTopic.GuardianRsvp))
             await scheduler.ScheduleForTeacherAsync(NotificationJobType.TeacherRsvpAlert, "lesson", lessonId, lesson.TeacherId, now);
     }
 

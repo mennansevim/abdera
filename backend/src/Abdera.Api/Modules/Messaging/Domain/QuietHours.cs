@@ -11,6 +11,8 @@ public static class QuietHours
         NotificationJobType.Birthday,
         NotificationJobType.PackageEnding,
         NotificationJobType.InstrumentMaintenance,
+        // Yoklama sorusu bir olay değil, süren bir eksiğin zamanlanmış hatırlatması (AN).
+        NotificationJobType.StaffAttendanceCheck,
     };
 
     public static bool AppliesTo(NotificationJobType type) => CronTriggeredTypes.Contains(type);
