@@ -22,6 +22,13 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "2026.12.07",
+    date: "2026-12-07",
+    items: [
+      { audience: "admin", text: "Aidatlar'da ödenmemiş aidatı olan her kartta WhatsApp düğmesi var: tek dokunuşla veliye aidat hatırlatması gönderilir, sessiz saatteyse sabah gider." },
+    ],
+  },
+  {
     version: "2026.12.04",
     date: "2026-12-04",
     items: [
