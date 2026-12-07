@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { Icon } from "@/components/icons";
 import { EmptyState, Modal } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { ATTENDANCE_LABELS, useAddCardEntry, useAttendanceCards, useChangeCardEntry, useMarkAttendance, useRemoveCardEntry, type AttendanceCard, type AttendanceStatus, type CardCycle, type CardLesson } from "@/lib/attendance";
@@ -45,6 +46,9 @@ const daysSince = (iso: string) => Math.floor((Date.now() - dayOf(iso).getTime()
 
 const unpaidCycles = (card: AttendanceCard) =>
   card.cycles.filter((cycle) => cycle.receivable?.accruedOn && !["Paid", "Cancelled"].includes(cycle.receivable.status));
+// WhatsApp hatırlatmasının konusu: en eski açık (tahakkuk etmiş, ödenmemiş) aidat - kartın
+// "X gün gecikti" notunun baktığı satırla aynı.
+const remindTarget = (card: AttendanceCard) => unpaidCycles(card).at(0)?.receivable ?? null;
 const currentFilled = (card: AttendanceCard) => card.cycles.find((cycle) => cycle.number === card.currentCycle)?.filled.length ?? 0;
 
 // Kartın altındaki tek satır: satırın neden o durumda olduğu.
@@ -118,6 +122,22 @@ export function AttendanceCards({ query, onFullCollect }: { query: string; onFul
   const [openId, setOpenId] = useState<string | null>(null);
   const [collecting, setCollecting] = useState<Collecting | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const reminder = useSendPaymentReminder();
+  const [remindingId, setRemindingId] = useState<string | null>(null);
+
+  async function remind(card: AttendanceCard) {
+    const target = remindTarget(card);
+    if (!target) return;
+    setRemindingId(card.enrollmentId);
+    try {
+      const result = await reminder.mutateAsync(target.id);
+      setToast(`${card.studentName}: ${PAYMENT_REMINDER_OUTCOME_TEXT[result.outcome]}`);
+    } catch (err) {
+      setToast(err instanceof ApiError ? (err.detail ?? err.title) : "Hatırlatma gönderilemedi.");
+    } finally {
+      setRemindingId(null);
+    }
+  }
 
   const cards = useMemo(
     () => (data?.cards ?? [])
@@ -188,7 +208,7 @@ export function AttendanceCards({ query, onFullCollect }: { query: string; onFul
     {!visible.length && <div className="app-card"><EmptyState title="Bu filtrede öğrenci yok" description="Filtreyi kaldırmayı ya da aramayı temizlemeyi dene." /></div>}
     <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
       {visible.map(({ card, status }) => <li key={card.enrollmentId}>
-        <Ticket card={card} status={status} onOpen={() => setOpenId(card.enrollmentId)} onCollect={() => setCollecting({ card, ...collectTarget(card) })} />
+        <Ticket card={card} status={status} reminding={remindingId === card.enrollmentId} onOpen={() => setOpenId(card.enrollmentId)} onCollect={() => setCollecting({ card, ...collectTarget(card) })} onRemind={() => remind(card)} />
       </li>)}
     </ul>
 
@@ -219,8 +239,9 @@ export function AttendanceCards({ query, onFullCollect }: { query: string; onFul
 
 // ---- Delikli kart ---------------------------------------------------------------
 
-function Ticket({ card, status, onOpen, onCollect }: { card: AttendanceCard; status: Status; onOpen: () => void; onCollect: () => void }) {
+function Ticket({ card, status, reminding, onOpen, onCollect, onRemind }: { card: AttendanceCard; status: Status; reminding: boolean; onOpen: () => void; onCollect: () => void; onRemind: () => void }) {
   const filled = currentFilled(card);
+  const canRemind = remindTarget(card) !== null;
   const coin = status === "owed" ? "owed" : status === "new" ? "none" : "paid";
   return <article className={`relative grid h-full gap-2.5 rounded-2xl border bg-[var(--surface)] px-3.5 py-3 transition hover:-translate-y-px hover:shadow-[var(--shadow-card)] ${status === "owed" ? "border-[color-mix(in_srgb,var(--danger)_45%,var(--line))]" : "border-[var(--line)]"}`}>
     {/* Kartın tamamı geçmişi açar; "Ödeme al" bu katmanın üstünde ayrı düğmedir. */}
@@ -239,9 +260,21 @@ function Ticket({ card, status, onOpen, onCollect }: { card: AttendanceCard; sta
     </div>
     <div className="flex min-h-8 items-center justify-between gap-2">
       <StatusPill status={status} />
-      {status === "owed"
-        ? <button type="button" onClick={onCollect} className="btn btn-primary relative z-10">Ödeme al · {formatMoney(card.unpaidAmount, card.currency)}</button>
-        : <span className="text-meta text-xs">{noteOf(card, status)}</span>}
+      <span className="flex min-w-0 items-center gap-1.5">
+        {status !== "owed" && <span className="text-meta truncate text-xs">{noteOf(card, status)}</span>}
+        {canRemind && <button
+          type="button"
+          onClick={onRemind}
+          disabled={reminding}
+          aria-label={`${card.studentName} velisine WhatsApp ile aidat hatırlatması gönder`}
+          title="Veliye WhatsApp ile aidat hatırlatması gönder"
+          className="icon-btn icon-btn-quiet relative z-10 shrink-0 text-[var(--success-strong)] disabled:opacity-40"
+        >
+          <Icon name="whatsapp" className="h-4 w-4" />
+          {reminding && <span className="sr-only">Gönderiliyor…</span>}
+        </button>}
+        {status === "owed" && <button type="button" onClick={onCollect} className="btn btn-primary relative z-10">Ödeme al · {formatMoney(card.unpaidAmount, card.currency)}</button>}
+      </span>
     </div>
     {status === "owed" && <span className="text-meta -mt-1 text-xs">{noteOf(card, status)}</span>}
   </article>;
@@ -261,7 +294,7 @@ function HistoryModal({ card, entriesFrom, onClose, onCollect, onFullCollect }: 
   const [editing, setEditing] = useState<Editing | null>(null);
   const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const status = statusOf(card);
-  const remindTarget = unpaidCycles(card).at(-1)?.receivable ?? null;
+  const reminderReceivable = remindTarget(card);
 
   // Tüm kartlar en yenisi üstte; son kart sıradaki boş deliğin düştüğü karttır.
   const filledTotal = card.cycles.reduce((sum, cycle) => sum + cycle.filled.length, 0);
@@ -273,10 +306,10 @@ function HistoryModal({ card, entriesFrom, onClose, onCollect, onFullCollect }: 
   const paidTotal = payments.reduce((sum, cycle) => sum + cycle.receivable!.paid, 0);
 
   async function remind() {
-    if (!remindTarget) return;
+    if (!reminderReceivable) return;
     setMessage(null);
     try {
-      const result = await reminder.mutateAsync(remindTarget.id);
+      const result = await reminder.mutateAsync(reminderReceivable.id);
       setMessage({ tone: result.scheduled ? "success" : "error", text: PAYMENT_REMINDER_OUTCOME_TEXT[result.outcome] });
     } catch (err) {
       setMessage({ tone: "error", text: err instanceof ApiError ? (err.detail ?? err.title) : "Hatırlatma gönderilemedi." });
@@ -292,7 +325,7 @@ function HistoryModal({ card, entriesFrom, onClose, onCollect, onFullCollect }: 
         <span className="text-meta text-sm"><strong className="text-[var(--foreground)] tabular-nums">{payments.length}</strong> ödeme · <strong className="text-[var(--foreground)] tabular-nums">{formatMoney(paidTotal, card.currency)}</strong></span>
         {card.unpaidAmount > 0 && <span className="text-sm font-bold tabular-nums text-[var(--danger-strong)]">{formatMoney(card.unpaidAmount, card.currency)} açık</span>}
         <span className="flex-1" />
-        {remindTarget && <button type="button" onClick={remind} disabled={reminder.isPending} className="btn btn-quiet text-xs">{reminder.isPending ? "Gönderiliyor…" : "Hatırlat"}</button>}
+        {reminderReceivable && <button type="button" onClick={remind} disabled={reminder.isPending} className="btn btn-quiet gap-1.5 text-xs" title="Veliye WhatsApp ile aidat hatırlatması gönder"><Icon name="whatsapp" className="h-4 w-4 text-[var(--success-strong)]" />{reminder.isPending ? "Gönderiliyor…" : "WhatsApp hatırlat"}</button>}
         <button type="button" onClick={onFullCollect} className="btn btn-quiet text-xs" title="İndirim, ödeme şekli, peşin kampanya">Ayrıntılı ödeme</button>
         <button type="button" onClick={onCollect} className={`btn ${status === "owed" ? "btn-primary" : "btn-quiet"}`}>{status === "owed" ? `Ödeme al · ${formatMoney(card.unpaidAmount, card.currency)}` : "Peşin ödeme al"}</button>
       </div>

@@ -177,6 +177,33 @@ Aşağıdan seçtiğinizde yoklama Abdera'ya işlenir.
 Meta'ya yazarken sıra: `{{1}}` ad, `{{2}}` öğrenci, `{{3}}` ders günü/saati ("3 Aralık Çarşamba
 15:00"), `{{4}}` enstrüman.
 
+### Aidat hatırlatması — `payment_reminder`
+
+Aidatlar ekranında kartın üstündeki WhatsApp düğmesinden (ya da kart geçmişindeki "WhatsApp
+hatırlat"tan) yönetici elle gönderir: `POST /api/receivables/{id}/send-reminder`. Konu, kartın en
+eski açık (tahakkuk etmiş, ödenmemiş) aidatıdır. Birincil veliye gider, veli rızasına ve sessiz
+saate (A6) tabidir - sessiz saatte basılırsa pencere açılınca gider. Kategori: Utility.
+
+```
+Ad: payment_reminder
+Dil: tr
+
+💳 Aidat Hatırlatması
+
+Merhaba {{guardian_name}},
+
+{{student_name}} öğrencimizin {{period}} dönemi aidatı henüz ödenmedi.
+
+Tutar: {{amount}} {{currency}}
+Son ödeme tarihi: {{due_date}}
+
+Ödemenizi yaptıysanız bu mesajı dikkate almayınız.
+```
+
+Meta'ya yazarken sıra: `{{1}}` veli adı, `{{2}}` öğrenci ad soyad, `{{3}}` dönem (birebirde
+"3.", grup dersinde "2026-10"), `{{4}}` tutar ("2.000,00"), `{{5}}` para birimi ("TRY"),
+`{{6}}` son ödeme tarihi ("14 Aralık 2026"). Butonsuz.
+
 ## Buton payload güvenliği
 
 Payload'da tahmin edilebilir dahili id kullanılmaz (`lesson_id=42` gibi). Bunun yerine imzalı/opak referans:

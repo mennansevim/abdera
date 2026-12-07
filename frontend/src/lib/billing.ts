@@ -610,7 +610,7 @@ export function useCollect() {
 export type PaymentReminderOutcome = "Scheduled" | "AlreadyQueued" | "NoGuardian" | "NoConsent";
 
 export const PAYMENT_REMINDER_OUTCOME_TEXT: Record<PaymentReminderOutcome, string> = {
-  Scheduled: "Hatırlatma sıraya alındı.",
+  Scheduled: "WhatsApp hatırlatması sıraya alındı; sessiz saatteyse sabah gider.",
   AlreadyQueued: "Bu aidat için hatırlatma zaten gönderim sırasında.",
   NoGuardian: "Gönderilmedi: öğrenciye bağlı veli yok.",
   NoConsent: "Gönderilmedi: velinin WhatsApp izni kapalı.",
