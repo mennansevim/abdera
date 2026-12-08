@@ -233,9 +233,15 @@ public static class NotificationMessageBuilder
         var receivable = await db.Receivables.SingleOrDefaultAsync(r => r.Id == job.ReferenceId);
         if (receivable is null) return null;
 
+        var guardian = await db.Guardians.SingleAsync(g => g.PhoneNumber == job.RecipientPhoneNumber);
+        return await BuildPaymentReminderAsync(receivable, guardian.FirstName, db);
+    }
+
+    // Gönderimle önizleme (SendPaymentReminder.PreviewAsync) aynı metni görsün diye tek yer.
+    public static async Task<BuiltMessage> BuildPaymentReminderAsync(Receivable receivable, string guardianFirstName, AbderaDbContext db)
+    {
         var enrollment = await db.Enrollments.SingleAsync(e => e.Id == receivable.EnrollmentId);
         var student = await db.Students.SingleAsync(s => s.Id == enrollment.StudentId);
-        var guardian = await db.Guardians.SingleAsync(g => g.PhoneNumber == job.RecipientPhoneNumber);
 
         // Not: bu kültür-bağımlı biçimlendirme kasıtlı ve güvenli - kullanıcıya (veliye)
         // gösterilecek bir WhatsApp metni oluşturuyoruz, JSON değil. CLAUDE.md'nin
@@ -244,7 +250,7 @@ public static class NotificationMessageBuilder
         var turkishCulture = new System.Globalization.CultureInfo("tr-TR");
         var parameters = new Dictionary<string, string>
         {
-            ["guardian_name"] = guardian.FirstName,
+            ["guardian_name"] = guardianFirstName,
             ["student_name"] = $"{student.FirstName} {student.LastName}",
             ["period"] = BillingCycle.MessageLabel(receivable.Period),
             ["amount"] = receivable.Amount.ToString("N2", turkishCulture),

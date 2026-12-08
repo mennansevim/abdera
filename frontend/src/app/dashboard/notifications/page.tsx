@@ -48,6 +48,31 @@ const TYPE_LABELS: Record<NotificationJobType, string> = {
 
 const JOB_COLUMN_COUNT = 8;
 
+const JOB_DELIVERY_LABELS: Record<string, string> = {
+  sent: "WhatsApp'a iletildi",
+  delivered: "teslim edildi",
+  read: "okundu",
+  failed: "teslim edilemedi",
+};
+
+// Meta'nın "gönderildi"den sonraki akıbeti. Personel mesajlarının teslim kaydı tutulmadığı için
+// yalnızca veliye giden gönderimlerde "bilgi gelmedi" denir.
+function deliveryText(job: NotificationJob): { text: string; className: string } | null {
+  if (job.deliveryStatus) {
+    return {
+      text: `Meta: ${JOB_DELIVERY_LABELS[job.deliveryStatus] ?? job.deliveryStatus}`,
+      className: job.deliveryStatus === "failed" ? "text-[var(--danger)]" : "text-[var(--success-strong)]",
+    };
+  }
+  if (job.status === "Sent" && job.guardianName) return { text: "Meta: teslim bilgisi gelmedi", className: "text-[var(--warning)]" };
+  return null;
+}
+
+function DeliveryNote({ job }: { job: NotificationJob }) {
+  const delivery = deliveryText(job);
+  return delivery ? <span className={`block text-xs font-medium ${delivery.className}`}>{delivery.text}</span> : null;
+}
+
 // Gruplama yalnızca yüklü sayfanın içindedir; sunucu sıralaması ve sayfalama aynen kalır. API veli
 // kimliği taşımaz, veli adı da alıcı telefonundan bulunur: bu yüzden anahtar telefondur (adaşlar
 // karışmaz, adı bulunamayan alıcı da gruplanır). Satırlar en yeniden eskiye dizildiği ve Map ekleme
@@ -156,9 +181,10 @@ function ActivityPanel() {
                       <span className="min-w-0 truncate font-semibold">{TYPE_LABELS[job.type] ?? job.type}</span>
                       <span className={`shrink-0 text-xs font-bold ${STATUS_COLORS[job.status]}`}>{STATUS_LABELS[job.status]}</span>
                     </div>
+                    <DeliveryNote job={job} />
                     <p className="text-meta truncate">{[job.studentName, job.guardianName ?? job.recipientPhoneNumber].filter(Boolean).join(" · ")}</p>
                     <p className="text-meta">{job.lessonType ?? (job.referenceType === "receivable" ? "Aidat" : "—")} · {new Date(job.scheduledAt).toLocaleString("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</p>
-                    {job.lastError && <details className="group text-meta"><summary className="line-clamp-2 cursor-pointer break-words group-open:line-clamp-none">{job.lastError}</summary></details>}
+                    {(job.lastError ?? job.deliveryError) && <details className="group text-meta"><summary className="line-clamp-2 cursor-pointer break-words group-open:line-clamp-none">{job.lastError ?? job.deliveryError}</summary></details>}
                     {job.status === "Failed" && <button type="button" onClick={() => handleRetry(job.id)} disabled={retry.isPending} className="btn btn-quiet mt-1 px-2.5 text-xs text-[var(--brand)]">Yeniden dene</button>}
                   </li>
                 ))}
@@ -195,10 +221,10 @@ function ActivityPanel() {
                     <td className="px-3 py-2">{job.guardianName ?? job.recipientPhoneNumber}</td>
                     <td className="px-3 py-2">{job.studentName ?? "—"}</td>
                     <td className="text-meta px-3 py-2 whitespace-nowrap">{new Date(job.scheduledAt).toLocaleString("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
-                    <td className={`px-3 py-2 font-bold whitespace-nowrap ${STATUS_COLORS[job.status]}`}>{STATUS_LABELS[job.status]}</td>
+                    <td className="px-3 py-2 whitespace-nowrap"><span className={`font-bold ${STATUS_COLORS[job.status]}`}>{STATUS_LABELS[job.status]}</span><DeliveryNote job={job} /></td>
                     <td className="text-meta max-w-xs px-3 py-2">
-                      {job.lastError
-                        ? <details className="group"><summary className="line-clamp-1 cursor-pointer break-words group-open:line-clamp-none">{job.lastError}</summary></details>
+                      {(job.lastError ?? job.deliveryError)
+                        ? <details className="group"><summary className="line-clamp-1 cursor-pointer break-words group-open:line-clamp-none">{job.lastError ?? job.deliveryError}</summary></details>
                         : "—"}
                     </td>
                     <td className="sticky right-0 bg-[var(--surface)] px-3 py-2 shadow-[-1px_0_0_var(--line)]">{job.status === "Failed" && <button type="button" onClick={() => handleRetry(job.id)} disabled={retry.isPending} className="btn btn-quiet min-h-8 pointer-coarse:min-h-11 px-2.5 text-xs text-[var(--brand)]">Yeniden dene</button>}</td>

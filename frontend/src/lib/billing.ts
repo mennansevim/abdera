@@ -617,7 +617,32 @@ export const PAYMENT_REMINDER_OUTCOME_TEXT: Record<PaymentReminderOutcome, strin
 };
 
 export function useSendPaymentReminder() {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (receivableId: string) => api.post<{ scheduled: boolean; outcome: PaymentReminderOutcome }>(`/api/receivables/${receivableId}/send-reminder`, {}),
+    onSuccess: (_, receivableId) => {
+      queryClient.invalidateQueries({ queryKey: ["payment-reminder-preview", receivableId] });
+      queryClient.invalidateQueries({ queryKey: ["notifications"] });
+    },
+  });
+}
+
+// Gönder demeden önce veliye gidecek metnin aynısı (sunucu şablonu doldurur). blocker doluysa
+// gönderim yapılamaz ve nedenini söyler.
+export interface PaymentReminderPreview {
+  guardianName: string | null;
+  recipientPhoneNumber: string | null;
+  body: string | null;
+  blocker: string | null;
+  lastStatus: "Pending" | "Processing" | "Sent" | "Failed" | "Cancelled" | null;
+  lastSentAt: string | null;
+}
+
+export function usePaymentReminderPreview(receivableId: string | null) {
+  return useQuery({
+    queryKey: ["payment-reminder-preview", receivableId],
+    queryFn: () => api.get<PaymentReminderPreview>(`/api/receivables/${receivableId}/reminder-preview`),
+    enabled: !!receivableId,
+    staleTime: 0,
   });
 }

@@ -6,9 +6,10 @@ import { Icon } from "@/components/icons";
 import { EmptyState, Modal } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { ATTENDANCE_LABELS, useAddCardEntry, useAttendanceCards, useChangeCardEntry, useMarkAttendance, useRemoveCardEntry, type AttendanceCard, type AttendanceStatus, type CardCycle, type CardLesson } from "@/lib/attendance";
-import { PAYMENT_REMINDER_OUTCOME_TEXT, useCorrectPaymentDates, useSendPaymentReminder } from "@/lib/billing";
+import { useCorrectPaymentDates } from "@/lib/billing";
 import { cycleKey, formatMoney, formatPeriod, isCyclePeriod, todayInput } from "@/lib/billing-format";
 import { QuickCollect } from "./collect-sheet";
+import { ReminderPreviewModal } from "./reminder-preview";
 
 // Aidatlar ekranı: birebir öğrencinin delikli kartı (docs/10-decisions.md AD, AD18). 4 Geldi bir
 // kartı doldurur, kartın sonunda para yuvası o dönemin aidatıdır. Kartı ve durumu sunucu kurar
@@ -122,21 +123,13 @@ export function AttendanceCards({ query, onFullCollect }: { query: string; onFul
   const [openId, setOpenId] = useState<string | null>(null);
   const [collecting, setCollecting] = useState<Collecting | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const reminder = useSendPaymentReminder();
-  const [remindingId, setRemindingId] = useState<string | null>(null);
+  // WhatsApp düğmesi önce önizleme penceresini açar; gönderim oradan onaylanır.
+  const [reminding, setReminding] = useState<{ receivableId: string; studentName: string } | null>(null);
 
-  async function remind(card: AttendanceCard) {
+  function remind(card: AttendanceCard) {
     const target = remindTarget(card);
     if (!target) return;
-    setRemindingId(card.enrollmentId);
-    try {
-      const result = await reminder.mutateAsync(target.id);
-      setToast(`${card.studentName}: ${PAYMENT_REMINDER_OUTCOME_TEXT[result.outcome]}`);
-    } catch (err) {
-      setToast(err instanceof ApiError ? (err.detail ?? err.title) : "Hatırlatma gönderilemedi.");
-    } finally {
-      setRemindingId(null);
-    }
+    setReminding({ receivableId: target.id, studentName: card.studentName });
   }
 
   const cards = useMemo(
@@ -208,7 +201,7 @@ export function AttendanceCards({ query, onFullCollect }: { query: string; onFul
     {!visible.length && <div className="app-card"><EmptyState title="Bu filtrede öğrenci yok" description="Filtreyi kaldırmayı ya da aramayı temizlemeyi dene." /></div>}
     <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
       {visible.map(({ card, status }) => <li key={card.enrollmentId}>
-        <Ticket card={card} status={status} reminding={remindingId === card.enrollmentId} onOpen={() => setOpenId(card.enrollmentId)} onCollect={() => setCollecting({ card, ...collectTarget(card) })} onRemind={() => remind(card)} />
+        <Ticket card={card} status={status} reminding={reminding?.studentName === card.studentName && reminding?.receivableId === remindTarget(card)?.id} onOpen={() => setOpenId(card.enrollmentId)} onCollect={() => setCollecting({ card, ...collectTarget(card) })} onRemind={() => remind(card)} />
       </li>)}
     </ul>
 
@@ -230,6 +223,12 @@ export function AttendanceCards({ query, onFullCollect }: { query: string; onFul
       onCollected={(text) => { setCollecting(null); setToast(text); }}
     />}
 
+    {reminding && <ReminderPreviewModal
+      receivableId={reminding.receivableId}
+      studentName={reminding.studentName}
+      onClose={() => setReminding(null)}
+      onDone={(text) => { setToast(`${reminding.studentName}: ${text}`); setReminding(null); }}
+    />}
     {toast && <div role="status" className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom,0px)+5rem)] z-[60] mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-[var(--foreground)] px-4 py-3 text-sm font-semibold text-white shadow-lg lg:bottom-6">
       <span className="min-w-0 flex-1">{toast}</span>
       <button type="button" onClick={() => setToast(null)} aria-label="Kapat" className="shrink-0 opacity-70">✕</button>
@@ -290,7 +289,7 @@ type EditTarget =
 type Editing = { cycle: number; slot: string; target: EditTarget };
 
 function HistoryModal({ card, entriesFrom, onClose, onCollect, onFullCollect }: { card: AttendanceCard; entriesFrom: string; onClose: () => void; onCollect: () => void; onFullCollect: () => void }) {
-  const reminder = useSendPaymentReminder();
+  const [previewing, setPreviewing] = useState(false);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const status = statusOf(card);
@@ -305,15 +304,10 @@ function HistoryModal({ card, entriesFrom, onClose, onCollect, onFullCollect }: 
   const payments = card.cycles.filter((cycle) => cycle.receivable && cycle.receivable.paid > 0);
   const paidTotal = payments.reduce((sum, cycle) => sum + cycle.receivable!.paid, 0);
 
-  async function remind() {
+  function remind() {
     if (!reminderReceivable) return;
     setMessage(null);
-    try {
-      const result = await reminder.mutateAsync(reminderReceivable.id);
-      setMessage({ tone: result.scheduled ? "success" : "error", text: PAYMENT_REMINDER_OUTCOME_TEXT[result.outcome] });
-    } catch (err) {
-      setMessage({ tone: "error", text: err instanceof ApiError ? (err.detail ?? err.title) : "Hatırlatma gönderilemedi." });
-    }
+    setPreviewing(true);
   }
 
   const toggle = (next: Editing) => setEditing((current) => (current?.cycle === next.cycle && current.slot === next.slot ? null : next));
@@ -325,11 +319,17 @@ function HistoryModal({ card, entriesFrom, onClose, onCollect, onFullCollect }: 
         <span className="text-meta text-sm"><strong className="text-[var(--foreground)] tabular-nums">{payments.length}</strong> ödeme · <strong className="text-[var(--foreground)] tabular-nums">{formatMoney(paidTotal, card.currency)}</strong></span>
         {card.unpaidAmount > 0 && <span className="text-sm font-bold tabular-nums text-[var(--danger-strong)]">{formatMoney(card.unpaidAmount, card.currency)} açık</span>}
         <span className="flex-1" />
-        {reminderReceivable && <button type="button" onClick={remind} disabled={reminder.isPending} className="btn btn-quiet gap-1.5 text-xs" title="Veliye WhatsApp ile aidat hatırlatması gönder"><Icon name="whatsapp" className="h-4 w-4 text-[var(--success-strong)]" />{reminder.isPending ? "Gönderiliyor…" : "WhatsApp hatırlat"}</button>}
+        {reminderReceivable && <button type="button" onClick={remind} className="btn btn-quiet gap-1.5 text-xs" title="Veliye WhatsApp ile aidat hatırlatması gönder"><Icon name="whatsapp" className="h-4 w-4 text-[var(--success-strong)]" />WhatsApp hatırlat</button>}
         <button type="button" onClick={onFullCollect} className="btn btn-quiet text-xs" title="İndirim, ödeme şekli, peşin kampanya">Ayrıntılı ödeme</button>
         <button type="button" onClick={onCollect} className={`btn ${status === "owed" ? "btn-primary" : "btn-quiet"}`}>{status === "owed" ? `Ödeme al · ${formatMoney(card.unpaidAmount, card.currency)}` : "Peşin ödeme al"}</button>
       </div>
       <p className="text-meta text-xs">Düzeltmek için derse ya da ödemeye dokun.</p>
+      {previewing && reminderReceivable && <ReminderPreviewModal
+        receivableId={reminderReceivable.id}
+        studentName={card.studentName}
+        onClose={() => setPreviewing(false)}
+        onDone={(text, ok) => { setPreviewing(false); setMessage({ tone: ok ? "success" : "error", text }); }}
+      />}
       {message && <p role="status" className={`text-xs font-semibold ${message.tone === "success" ? "text-[var(--success-strong)]" : "text-[var(--danger-strong)]"}`}>{message.text}</p>}
 
       {blocks.map((cycle) => <HistoryCard

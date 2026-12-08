@@ -403,6 +403,92 @@ public class MessagingFlowTests : IClassFixture<AbderaWebApplicationFactory>
     }
 
     [Fact]
+    public async Task Payment_reminder_preview_shows_the_filled_message_without_queuing_anything()
+    {
+        await using var db = await _factory.CreateDbContextAsync();
+        var admin = await CreateAdminClientAsync();
+        var seeded = await SeedLessonAsync(admin, "preview1");
+        var receivable = await CreateReceivableAsync(admin, seeded);
+
+        var preview = await GetReminderPreviewAsync(admin, receivable.Id);
+
+        Assert.Null(preview.Blocker);
+        Assert.NotNull(preview.Body);
+        Assert.Contains("Öğrencipreview1 Soyad", preview.Body);
+        Assert.Contains("Aidat Hatırlatması", preview.Body);
+        Assert.DoesNotContain("{{", preview.Body);
+        Assert.Equal(PhoneNumberNormalizer.Normalize(seeded.GuardianPhone), preview.RecipientPhoneNumber);
+        Assert.False(await db.NotificationJobs.AnyAsync(j => j.ReferenceId == receivable.Id));
+    }
+
+    [Fact]
+    public async Task Payment_reminder_preview_names_the_blocker()
+    {
+        await using var db = await _factory.CreateDbContextAsync();
+        var admin = await CreateAdminClientAsync();
+        var seeded = await SeedLessonAsync(admin, "preview2");
+        var receivable = await CreateReceivableAsync(admin, seeded);
+
+        (await admin.PatchAsJsonAsync($"/api/guardians/{seeded.GuardianId}",
+            new Guardians.UpdateRequest("Velipreview2", "Soyad", seeded.GuardianPhone, NotificationConsent: false)))
+            .EnsureSuccessStatusCode();
+        Assert.Contains("izni kapalı", (await GetReminderPreviewAsync(admin, receivable.Id)).Blocker);
+
+        await db.StudentGuardians.Where(sg => sg.StudentId == seeded.StudentId).ExecuteDeleteAsync();
+        var noGuardian = await GetReminderPreviewAsync(admin, receivable.Id);
+        Assert.Contains("veli yok", noGuardian.Blocker);
+        Assert.Null(noGuardian.Body);
+    }
+
+    [Fact]
+    public async Task Notification_list_shows_student_of_a_payment_reminder_and_meta_delivery_status()
+    {
+        await using var db = await _factory.CreateDbContextAsync();
+        var admin = await CreateAdminClientAsync();
+        var seeded = await SeedLessonAsync(admin, "delivery1");
+        var receivable = await CreateReceivableAsync(admin, seeded);
+
+        var now = DateTimeOffset.UtcNow;
+        var phone = PhoneNumberNormalizer.Normalize(seeded.GuardianPhone);
+        var job = NotificationJob.Create(NotificationJobType.PaymentReminder, phone, "receivable", receivable.Id, now.AddYears(5), now);
+        db.NotificationJobs.Add(job);
+        var providerId = $"wamid.delivery-{Guid.NewGuid():N}";
+        db.WhatsAppMessages.Add(WhatsAppMessage.CreateOutbound(job.Id, seeded.GuardianId, null, "metin", providerId, now));
+        await db.SaveChangesAsync();
+        await db.NotificationJobs.Where(j => j.Id == job.Id).ExecuteUpdateAsync(s => s.SetProperty(j => j.Status, NotificationJobStatus.Sent));
+
+        var before = await FindJobAsync(admin, job.Id);
+        Assert.Equal("Öğrencidelivery1 Soyad", before.StudentName);
+        Assert.Null(before.DeliveryStatus);
+
+        // Meta webhook sırası garanti değil: "delivered" önce, "sent" sonra gelse de en ileri durum görünür.
+        foreach (var status in new[] { "delivered", "sent" })
+        {
+            (await PostSignedWebhookAsync(System.Text.Json.JsonSerializer.Serialize(new
+            {
+                entry = new[] { new { changes = new[] { new { value = new
+                {
+                    statuses = new[] { new { id = providerId, status, recipient_id = phone.TrimStart('+') } },
+                } } } } },
+            }))).EnsureSuccessStatusCode();
+        }
+
+        var after = await FindJobAsync(admin, job.Id);
+        Assert.Equal("delivered", after.DeliveryStatus);
+        Assert.NotNull(after.DeliveryUpdatedAt);
+    }
+
+    private static async Task<SendPaymentReminder.PreviewResponse> GetReminderPreviewAsync(HttpClient admin, Guid receivableId) =>
+        (await admin.GetFromJsonAsync<SendPaymentReminder.PreviewResponse>($"/api/receivables/{receivableId}/reminder-preview", TestJson.Options))!;
+
+    private static async Task<Notifications.NotificationJobResponse> FindJobAsync(HttpClient admin, Guid jobId)
+    {
+        var page = await admin.GetFromJsonAsync<PagedResponse<Notifications.NotificationJobResponse>>(
+            "/api/notifications?pageSize=200", TestJson.Options);
+        return page!.Items.Single(item => item.Id == jobId);
+    }
+
+    [Fact]
     public async Task Rsvp_button_webhook_records_attending_response()
     {
         await using var db = await _factory.CreateDbContextAsync();

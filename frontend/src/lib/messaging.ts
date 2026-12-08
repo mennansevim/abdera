@@ -34,6 +34,11 @@ export interface NotificationJob {
   guardianName?: string | null;
   studentName?: string | null;
   lessonType?: string | null;
+  // Meta'nın webhook'la bildirdiği teslim durumu: sent | delivered | read | failed. "Gönderildi"
+  // yalnızca Meta'nın mesajı kabul ettiğini söyler; telefona ulaşıp ulaşmadığını bu alan söyler.
+  deliveryStatus?: string | null;
+  deliveryError?: string | null;
+  deliveryUpdatedAt?: string | null;
 }
 
 // ARC-3 (docs/13-audit-fix-prompt.md): liste artık Take(200) ile sessizce kesilmiyor,
