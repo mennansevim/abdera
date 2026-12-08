@@ -22,6 +22,14 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "2026.12.08.3",
+    date: "2026-12-08",
+    items: [
+      { audience: "admin", text: "Ders yoklaması sorusu WhatsApp'tan yalnızca dersin öğretmenine gidiyor; yöneticiye her ders için ayrı yoklama mesajı gelmiyor." },
+      { audience: "all", text: "Yoklama mesajına düğme yerine \"Geldi\" yazarsan Abdera sana düğmeye basman gerektiğini söylüyor; yazılı yanıt yoklamaya işlenmez." },
+    ],
+  },
+  {
     version: "2026.12.08.2",
     date: "2026-12-08",
     items: [
