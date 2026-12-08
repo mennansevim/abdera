@@ -28,18 +28,24 @@ public static class StaffAlertTopics
     };
 
     // Rolün göreceği başlıklar. Veli yanıtı yöneticiye düşmez (RsvpStaffNotice yalnızca öğretmene).
+    // Yoklama sorusu da yöneticiye düşmez (AN9, kullanıcı isteği: "yöneticiye tüm yoklama mesajları
+    // gidiyor gitmesin, sadece öğretmenlere yoklama mesajları gitsin") - ders başına soru yalnızca
+    // dersin öğretmenine. Okul sahibi kendi dersinin sorusunu öğretmen hesabından alır.
     public static IReadOnlyList<StaffAlertTopic> AvailableFor(UserRole role) => role == UserRole.Admin
-        ? [StaffAlertTopic.LessonChanges, StaffAlertTopic.AttendanceMissing]
+        ? [StaffAlertTopic.LessonChanges]
         : [StaffAlertTopic.LessonChanges, StaffAlertTopic.AttendanceMissing, StaffAlertTopic.GuardianRsvp];
+
+    // Rolün bu başlıkta dış kanaldan bildirim alıp alamayacağı. Tercih satırından ÖNCE bakılır:
+    // AN9'dan önce yoklama sorusunu açmış yöneticinin satırı (whatsapp_enabled = true) hâlâ
+    // durabilir ve kuyruktaki job'ları da bu kural gönderim anında iptal ettirir.
+    public static bool Reaches(UserRole role, StaffAlertTopic topic) => AvailableFor(role).Contains(topic);
 
     // E-posta yalnızca ders değişikliğinde var (StaffNotifier.NotifyLessonStaffAsync).
     public static bool HasEmail(StaffAlertTopic topic) => topic == StaffAlertTopic.LessonChanges;
 
-    // Satır yoksa geçerli olan. Öğretmen hepsini alır (veli yanıtı AK'den beri zaten gidiyordu).
-    // Yönetici ders başına yoklama sorusunu yalnızca açıkça isterse alır: tüm okulun her dersi
-    // için bir mesaj gürültü olur. E-posta, tercihten önceki davranış gibi açık.
-    public static bool DefaultWhatsApp(UserRole role, StaffAlertTopic topic) =>
-        !(role == UserRole.Admin && topic == StaffAlertTopic.AttendanceMissing);
+    // Satır yoksa geçerli olan: rolün alabildiği her başlık açık (öğretmende veli yanıtı AK'den
+    // beri zaten gidiyordu). E-posta, tercihten önceki davranış gibi açık.
+    public static bool DefaultWhatsApp(UserRole role, StaffAlertTopic topic) => Reaches(role, topic);
 
     public static bool DefaultEmail(StaffAlertTopic topic) => HasEmail(topic);
 }

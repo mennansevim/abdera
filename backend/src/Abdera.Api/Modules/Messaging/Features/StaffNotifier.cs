@@ -26,18 +26,6 @@ public interface IStaffNotifier
         Guid referenceId,
         DateTimeOffset? whatsAppAt = null);
 
-    // Ders başına yoklama sorusunu WhatsApp'tan almak isteyen yöneticiler (AN - yöneticide
-    // varsayılan kapalı). Yalnızca bu başlıkta WhatsApp'ı açık olan aktif yöneticilere satır
-    // açılır; soru zillerinde de görünür ve yoklama girilince herkeste birlikte kapanır.
-    /// <returns>Açılan satır sayısı.</returns>
-    Task<int> NotifyOptedInAdminsAsync(
-        StaffNotificationType type,
-        string title,
-        string body,
-        string referenceType,
-        Guid referenceId,
-        DateTimeOffset whatsAppAt);
-
     // Ders değişikliği (iptal / saat değişikliği / telafi) kullanıcı isteği: "bildirim gelsin,
     // mail gelsin". Alıcılar dersin öğretmeni + tüm aktif yöneticiler; işlemi yapan kişinin
     // kendisine düşmez (kendi yaptığı değişikliği ona bildirmek gürültü olur).
@@ -127,42 +115,6 @@ public class StaffNotifier(
         if (whatsAppAt is { } sendAt)
             await QueueWhatsAppAsync(notification, sendAt, skipPhoneNumber: null);
         return true;
-    }
-
-    public async Task<int> NotifyOptedInAdminsAsync(
-        StaffNotificationType type,
-        string title,
-        string body,
-        string referenceType,
-        Guid referenceId,
-        DateTimeOffset whatsAppAt)
-    {
-        if (StaffAlertTopics.For(type) is not { } topic) return 0;
-
-        var adminIds = await db.Users
-            .Where(user => user.IsActive && user.Role == UserRole.Admin && user.PhoneNumber != null)
-            .Select(user => user.Id)
-            .ToListAsync();
-
-        var added = 0;
-        foreach (var adminId in adminIds)
-        {
-            if (!await StaffContacts.WantsWhatsAppAsync(db, adminId, UserRole.Admin, topic)) continue;
-
-            var alreadyExists = await db.StaffNotifications.AnyAsync(notification =>
-                notification.UserId == adminId &&
-                notification.Type == type &&
-                notification.ReferenceType == referenceType &&
-                notification.ReferenceId == referenceId);
-            if (alreadyExists) continue;
-
-            var notification = StaffNotification.Create(adminId, type, title, body, referenceType, referenceId, clock.UtcNow);
-            db.StaffNotifications.Add(notification);
-            await QueueWhatsAppAsync(notification, whatsAppAt, skipPhoneNumber: null);
-            added++;
-        }
-
-        return added;
     }
 
     // AN: ekran içi satırın WhatsApp kopyası. Job'ın referansı satırın kendisi - (kullanıcı, olay)

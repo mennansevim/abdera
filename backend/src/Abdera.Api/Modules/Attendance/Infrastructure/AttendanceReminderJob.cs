@@ -94,11 +94,7 @@ public static class AttendanceReminderJob
                     lesson.TeacherId, StaffNotificationType.AttendanceMissing, Title, body,
                     ReferenceType, lesson.Id, whatsAppAt))
                 asked++;
-
-            // Yoklama sorusunu WhatsApp'tan isteyen yöneticiler de alır (yöneticide varsayılan kapalı).
-            if (whatsAppAt is { } sendAt)
-                await notifier.NotifyOptedInAdminsAsync(
-                    StaffNotificationType.AttendanceMissing, Title, body, ReferenceType, lesson.Id, sendAt);
+            // Yöneticiye yoklama sorusu gitmez (docs/10-decisions.md AN9): soru yalnızca dersin öğretmenine.
         }
 
         // Artık yoklama beklemeyen derslerin açık sorularını kapat (ders iptal edildi, yoklama

@@ -39,6 +39,8 @@ public static class StaffContacts
 
     public static async Task<bool> WantsWhatsAppAsync(AbderaDbContext db, Guid userId, UserRole role, StaffAlertTopic topic)
     {
+        // Rolün alamadığı başlıkta eski bir tercih satırı da açamaz (AN9: yöneticiye yoklama sorusu).
+        if (!StaffAlertTopics.Reaches(role, topic)) return false;
         var preference = await FindAsync(db, userId, topic);
         return preference?.WhatsAppEnabled ?? StaffAlertTopics.DefaultWhatsApp(role, topic);
     }

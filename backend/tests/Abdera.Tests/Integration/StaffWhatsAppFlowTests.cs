@@ -228,41 +228,80 @@ public class StaffWhatsAppFlowTests : IClassFixture<AbderaWebApplicationFactory>
         }
     }
 
-    // Okul sahibi hem yönetici hem öğretmen hesabına aynı numarayı yazabilir: yönetici yoklama
-    // sorusunu açınca aynı ders için telefonuna tek mesaj düşer.
+    // Öğretmen düğme yerine "Geldi" yazarsa yoklama işlenmez (hangi derse ait olduğu belli değil);
+    // olay "veli bulunamadı" diye değil personel nedeniyle kaydedilir ki teşhis doğru yöne gitsin.
     [Fact]
-    public async Task Admin_with_the_teachers_phone_gets_a_single_attendance_question()
+    public async Task Typed_reply_from_a_teacher_is_logged_as_a_staff_message_not_a_missing_guardian()
     {
         var admin = await LoginAsync("admin@test.local", "Test1234!");
-        var seeded = await SeedAsync(admin, "same", "0532 333 44 55");
+        var seeded = await SeedAsync(admin, "typed", "0532 555 66 77");
+        var lessonId = seeded.LessonIds[0];
+        await MoveAsync(lessonId, DateTimeOffset.UtcNow.AddHours(-1));
+
+        using var anonymous = _factory.CreateClient();
+        (await anonymous.PostAsJsonAsync("/api/dev/whatsapp/simulate-text", new { fromPhoneNumber = "0532 555 66 77", body = "Geldi" }))
+            .EnsureSuccessStatusCode();
+
+        await using var db = await _factory.CreateDbContextAsync();
+        Assert.False(await db.LessonAttendances.AnyAsync(a => a.LessonId == lessonId));
+        // payload_json jsonb - LIKE çevrilmez; son olaylar bellekte süzülür.
+        var webhookEvent = (await db.WhatsAppWebhookEvents.AsNoTracking()
+                .OrderByDescending(e => e.ReceivedAt).Take(20).ToListAsync())
+            .First(e => e.PayloadJson.Contains("905325556677"));
+        Assert.Equal(WebhookEventStatus.Failed, webhookEvent.Status);
+        Assert.Contains("Personel numarasından", webhookEvent.ProcessingError);
+    }
+
+    // AN9 - kullanıcı isteği: "yöneticiye tüm yoklama mesajları gidiyor gitmesin, sadece
+    // öğretmenlere yoklama mesajları gitsin." Yönetici yoklama başlığını göremez ve açamaz; AN9'dan
+    // önce açmış yöneticinin kalmış tercih satırı da ona soru düşürmez - soru yalnızca öğretmene.
+    [Fact]
+    public async Task Attendance_question_never_reaches_an_admin_even_with_a_legacy_opt_in()
+    {
+        var admin = await LoginAsync("admin@test.local", "Test1234!");
+        var seeded = await SeedAsync(admin, "noadm", "0532 333 44 55");
         var lessonId = seeded.LessonIds[0];
         await MoveAsync(lessonId, DateTimeOffset.UtcNow.AddHours(-1));
 
         var defaults = await admin.GetFromJsonAsync<MyNotificationPreferences.PreferencesResponse>(
             "/api/me/notification-preferences", TestJson.Options);
-        Assert.True(defaults!.PhoneEditable);
-        Assert.False(defaults.Topics.Single(t => t.Topic == StaffAlertTopic.AttendanceMissing).WhatsApp);
+        Assert.DoesNotContain(defaults!.Topics, t => t.Topic == StaffAlertTopic.AttendanceMissing);
         Assert.DoesNotContain(defaults.Topics, t => t.Topic == StaffAlertTopic.GuardianRsvp);
 
         try
         {
-            Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync("/api/me/notification-preferences",
-                new MyNotificationPreferences.UpdateRequest("0532 333 44 55",
+            // Invariant: açmaya çalışmak reddedilir.
+            Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync("/api/me/notification-preferences",
+                new MyNotificationPreferences.UpdateRequest("0532 444 55 66",
                     [new MyNotificationPreferences.TopicUpdate(StaffAlertTopic.AttendanceMissing, WhatsApp: true, Email: false)]))).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync("/api/me/notification-preferences",
+                new MyNotificationPreferences.UpdateRequest("0532 444 55 66", null))).StatusCode);
+
+            Guid adminUserId;
+            await using (var db = await _factory.CreateDbContextAsync())
+            {
+                adminUserId = await db.Users.Where(u => u.Email == "admin@test.local").Select(u => u.Id).SingleAsync();
+                // AN9'dan önce açılmış tercih satırı.
+                db.StaffNotificationPreferences.Add(StaffNotificationPreference.Create(
+                    adminUserId, StaffAlertTopic.AttendanceMissing, whatsApp: true, email: false, DateTimeOffset.UtcNow));
+                await db.SaveChangesAsync();
+            }
 
             await RunAttendanceJobAsync();
 
-            await using var db = await _factory.CreateDbContextAsync();
-            var adminUserId = await db.Users.Where(u => u.Email == "admin@test.local").Select(u => u.Id).SingleAsync();
-            var questions = await db.StaffNotifications
-                .Where(n => n.Type == StaffNotificationType.AttendanceMissing && n.ReferenceId == lessonId)
-                .Select(n => new { n.Id, n.UserId })
-                .ToListAsync();
-            Assert.Equal(2, questions.Count);
-            Assert.Contains(questions, q => q.UserId == adminUserId);
-            var questionIds = questions.Select(q => q.Id).ToList();
-            var jobs = await db.NotificationJobs.Where(j => questionIds.Contains(j.ReferenceId)).ToListAsync();
-            Assert.Equal(seeded.TeacherPhone, Assert.Single(jobs).RecipientPhoneNumber);
+            await using (var db = await _factory.CreateDbContextAsync())
+            {
+                var questions = await db.StaffNotifications
+                    .Where(n => n.Type == StaffNotificationType.AttendanceMissing && n.ReferenceId == lessonId)
+                    .Select(n => new { n.Id, n.UserId })
+                    .ToListAsync();
+                Assert.DoesNotContain(questions, q => q.UserId == adminUserId);
+                var question = Assert.Single(questions);
+                var job = await db.NotificationJobs.SingleAsync(j => j.ReferenceId == question.Id);
+                Assert.Equal(seeded.TeacherPhone, job.RecipientPhoneNumber);
+                Assert.False(await db.NotificationJobs.AnyAsync(j => j.RecipientPhoneNumber == "+905324445566"));
+                Assert.False(await StaffContacts.WantsWhatsAppAsync(db, adminUserId, UserRole.Admin, StaffAlertTopic.AttendanceMissing));
+            }
         }
         finally
         {

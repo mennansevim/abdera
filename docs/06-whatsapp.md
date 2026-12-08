@@ -154,7 +154,7 @@ Meta'ya yazarken sıra: `{{1}}` ad, `{{2}}` başlık ("Ders saati değişti", "D
 
 ### Personele yoklama sorusu — `staff_attendance_check` (AN)
 
-Biten dersin yoklaması girilmemişse dersin öğretmenine (ve isteyen yöneticiye) ders bitiminden 20 dk
+Biten dersin yoklaması girilmemişse yalnızca dersin öğretmenine (yöneticiye gitmez - AN9) ders bitiminden 20 dk
 sonra gider. Kategori: Utility. **İki quick-reply butonu, sıra önemli:** index 0 `Geldi`, index 1
 `Gelmedi` - payload gönderim anında imzalı olarak override edilir (`attendance_present:…`,
 `attendance_absent:…`).

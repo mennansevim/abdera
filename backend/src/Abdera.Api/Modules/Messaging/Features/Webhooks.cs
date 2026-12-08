@@ -105,6 +105,22 @@ public static class Webhooks
             var guardian = await db.Guardians.SingleOrDefaultAsync(g => g.PhoneNumber == message.FromPhoneNumber);
             if (guardian is null)
             {
+                // Personel numarasından gelen ama yoklama butonu olarak doğrulanamayan mesaj (elle
+                // yazılmış "geldi", imzası tutmayan buton): "veli bulunamadı" teşhisi yanlış yöne
+                // götürüyordu. Nedeni ayrı kaydedilir, kişiye ne yapacağı söylenir (pencere açık -
+                // az önce yazdı).
+                if (await StaffContacts.IsActiveStaffPhoneAsync(db, message.FromPhoneNumber))
+                {
+                    eventRecord.MarkFailed(message.ButtonPayload is null
+                        ? "Personel numarasından yazılı mesaj geldi; yoklama yalnızca Geldi/Gelmedi düğmesiyle işlenir."
+                        : "Personel numarasından gelen düğmenin imzası doğrulanamadı; yoklama işlenmedi.", now);
+                    await db.SaveChangesAsync();
+                    await whatsAppClient.SendFreeTextAsync(message.FromPhoneNumber, message.ButtonPayload is null
+                        ? "Yoklamayı işlemek için yoklama mesajındaki Geldi / Gelmedi düğmesine basın ya da Abdera'dan girin. Yazılı yanıt işlenmez."
+                        : "Bu düğme işlenemedi; yoklama girilmedi. Lütfen Abdera'dan girin.");
+                    return;
+                }
+
                 eventRecord.MarkFailed("Gönderen numaraya ait veli bulunamadı.", now);
                 await db.SaveChangesAsync();
                 return;
