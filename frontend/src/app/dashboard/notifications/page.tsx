@@ -48,6 +48,14 @@ const TYPE_LABELS: Record<NotificationJobType, string> = {
 
 const JOB_COLUMN_COUNT = 8;
 
+// Ders hatırlatmaları bir yıl ileriye kadar kurulur; yılsız "8 Ara" gelecek yılın dersini bu
+// haftanınki gibi gösteriyordu. Bu yıl dışındaki tarihlere yıl yazılır.
+function formatJobTime(iso: string) {
+  const date = new Date(iso);
+  const otherYear = date.getFullYear() !== new Date().getFullYear();
+  return date.toLocaleString("tr-TR", { day: "numeric", month: "short", ...(otherYear && { year: "numeric" }), hour: "2-digit", minute: "2-digit" });
+}
+
 const JOB_DELIVERY_LABELS: Record<string, string> = {
   sent: "WhatsApp'a iletildi",
   delivered: "teslim edildi",
@@ -183,7 +191,7 @@ function ActivityPanel() {
                     </div>
                     <DeliveryNote job={job} />
                     <p className="text-meta truncate">{[job.studentName, job.guardianName ?? job.recipientPhoneNumber].filter(Boolean).join(" · ")}</p>
-                    <p className="text-meta">{job.lessonType ?? (job.referenceType === "receivable" ? "Aidat" : "—")} · {new Date(job.scheduledAt).toLocaleString("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</p>
+                    <p className="text-meta">{job.lessonType ?? (job.referenceType === "receivable" ? "Aidat" : "—")} · {formatJobTime(job.scheduledAt)}</p>
                     {(job.lastError ?? job.deliveryError) && <details className="group text-meta"><summary className="line-clamp-2 cursor-pointer break-words group-open:line-clamp-none">{job.lastError ?? job.deliveryError}</summary></details>}
                     {job.status === "Failed" && <button type="button" onClick={() => handleRetry(job.id)} disabled={retry.isPending} className="btn btn-quiet mt-1 px-2.5 text-xs text-[var(--brand)]">Yeniden dene</button>}
                   </li>
@@ -220,7 +228,7 @@ function ActivityPanel() {
                     <td className="px-3 py-2">{job.lessonType ?? (job.referenceType === "receivable" ? "Aidat" : "—")}</td>
                     <td className="px-3 py-2">{job.guardianName ?? job.recipientPhoneNumber}</td>
                     <td className="px-3 py-2">{job.studentName ?? "—"}</td>
-                    <td className="text-meta px-3 py-2 whitespace-nowrap">{new Date(job.scheduledAt).toLocaleString("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
+                    <td className="text-meta px-3 py-2 whitespace-nowrap">{formatJobTime(job.scheduledAt)}</td>
                     <td className="px-3 py-2 whitespace-nowrap"><span className={`font-bold ${STATUS_COLORS[job.status]}`}>{STATUS_LABELS[job.status]}</span><DeliveryNote job={job} /></td>
                     <td className="text-meta max-w-xs px-3 py-2">
                       {(job.lastError ?? job.deliveryError)
