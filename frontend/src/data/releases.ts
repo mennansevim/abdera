@@ -22,6 +22,13 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "2026.12.08.2",
+    date: "2026-12-08",
+    items: [
+      { audience: "admin", text: "Mesaj Merkezi'nde gelecek yıla kurulmuş hatırlatmaların tarihinde yıl da yazıyor; ileri tarihli bir ders hatırlatması artık geçmiş bir gün gibi görünmüyor." },
+    ],
+  },
+  {
     version: "2026.12.08",
     date: "2026-12-08",
     items: [
