@@ -19,10 +19,12 @@ public static class SeriesExtension
 
     // Ufkun tek hesabı: bugünden Scheduling:HorizonMonths ay sonrası (kayan pencere, AM1). Yaz
     // ayları dahil - okul yazın da ders veriyor; kapalı günler tatil olarak girilir.
+    public static int HorizonMonths(IConfiguration config) =>
+        Math.Clamp(config.GetValue("Scheduling:HorizonMonths", 12), 1, 24);
+
     public static DateOnly HorizonEnd(DateOnly today, IConfiguration config)
     {
-        var months = config.GetValue("Scheduling:HorizonMonths", 12);
-        return today.AddMonths(Math.Clamp(months, 1, 24));
+        return today.AddMonths(HorizonMonths(config));
     }
 
     public static async Task<Result> ExtendAllAsync(

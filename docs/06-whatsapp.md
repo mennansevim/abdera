@@ -63,18 +63,18 @@ Dil: tr
 
 Merhaba {{guardian_name}},
 
-{{student_name}} öğrencimizin {{instrument}} dersi bugün
-{{lesson_time}} saatinde.
+{{student_name}} öğrencimizin {{instrument}} dersi bugün {{lesson_time}} saatinde.
 
 Öğretmen: {{teacher_name}}
 
 Katılım durumunuzu bildirir misiniz?
 
-Hızlı yanıtlar (quick-reply buton, index 0/1/2):
-0: ✅ Geliyorum
-1: 🕒 Geç kalacağım
-2: ❌ Gelemiyorum
+[Geliyor] [Biraz gecikeceğiz] [Gelemiyor]
 ```
+
+Düğmeler gövdede değil, Meta şablonunun quick-reply düğmeleridir (index 0/1/2, yazılar Meta'da
+onaylı haliyle). Gövdedeki eski "Hızlı yanıtlar: …" satırı Meta'da yoktu; `SyncTemplateBodiesWithMeta`
+uygulamadaki gövdeyi Meta'yla eşitledi.
 
 **Değişken sırası:** Meta şablonları konumsaldır (`{{1}}`, `{{2}}`...) ve değişken sayısı
 onaylı şablonla birebir tutmalıdır. Gönderimde değerler, uygulamadaki şablon gövdesindeki
@@ -195,14 +195,29 @@ Merhaba {{guardian_name}},
 {{student_name}} öğrencimizin {{period}} dönemi aidatı henüz ödenmedi.
 
 Tutar: {{amount}} {{currency}}
-Son ödeme tarihi: {{due_date}}
 
-Ödemenizi yaptıysanız bu mesajı dikkate almayınız.
+Ödemenizi yaptıysanız lütfen bu mesajı dikkate almayınız.
 ```
 
+Meta'da ayrıca sabit metin başlığı var: **Aidat Hatırlatması** (değişkensiz).
+
 Meta'ya yazarken sıra: `{{1}}` veli adı, `{{2}}` öğrenci ad soyad, `{{3}}` dönem (birebirde
-"3.", grup dersinde "2026-10"), `{{4}}` tutar ("2.000,00"), `{{5}}` para birimi ("TRY"),
-`{{6}}` son ödeme tarihi ("14 Aralık 2026"). Butonsuz.
+"3.", grup dersinde "2026-10"), `{{4}}` tutar ("2.000,00"), `{{5}}` para birimi ("TRY"). Butonsuz. Son ödeme tarihi 2026-12-09'da Meta'daki
+şablondan çıkarıldı.
+
+## Şablon önizleme ve deneme — Mesaj Merkezi > Şablonlar (AO)
+
+Yönetici her şablonun kime, ne zaman gittiğini ve alıcının telefonunda nasıl göründüğünü (başlık,
+gövde, düğmeler) görür; örnek değerleri değiştirip seçtiği numaraya deneme gönderir
+(`GET /api/whatsapp/templates`, `POST /api/whatsapp/test-message` - şablon + değerler). Gövde
+`message_templates`'ten gelir ve Meta'daki onaylı metnin aynısı olmalıdır; başlık, düğme yazıları ve
+örnek değerler `WhatsAppTemplateCatalog`'dadır. **Yeni şablon eklerken kataloğa da ekle** - aksi halde
+`WhatsAppTemplateCatalogTests` düşer.
+
+Denemenin düğmeleri sabit `abdera_template_test` payload'ı taşır (gerçek ders imzası değil). Webhook
+bunu her şeyden önce yakalar: hiçbir kayda dokunmaz, olayı işlenmiş sayar, numara personele aitse
+"düğme ulaştı" yanıtı verir. Böylece deneme, gelen webhook zincirinin (Meta'da WABA'nın uygulamaya
+abone olması dahil) de canlı kontrolüdür.
 
 ## Buton payload güvenliği
 

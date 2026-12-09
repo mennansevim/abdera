@@ -1,4 +1,6 @@
+using System.Linq.Expressions;
 using Abdera.Api.Modules.Messaging.Domain;
+using Abdera.Api.Modules.Scheduling.Features;
 using Abdera.Api.Shared;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,7 +14,47 @@ public static class Notifications
         Guid Id, NotificationJobType Type, string RecipientPhoneNumber, string ReferenceType, Guid ReferenceId,
         DateTimeOffset ScheduledAt, NotificationJobStatus Status, int AttemptCount, string? LastError, DateTimeOffset? SentAt,
         string? GuardianName, string? StudentName, string? LessonType,
-        string? DeliveryStatus = null, string? DeliveryError = null, DateTimeOffset? DeliveryUpdatedAt = null);
+        string? DeliveryStatus = null, string? DeliveryError = null, DateTimeOffset? DeliveryUpdatedAt = null,
+        DateTimeOffset? UpdatedAt = null);
+
+    // Mesaj Merkezi > Gönderim kayıtları görünümleri (docs/10-decisions.md AP). Parametre yoksa
+    // eski sıralama (durum filtresi + planlanan tarih, yeniden eskiye) aynen kalır.
+    public enum NotificationListView
+    {
+        Recent,    // gönderilen/başarısız/işlenen - gerçek olay anına göre yeniden eskiye
+        Upcoming,  // sıradaki (Pending, vadesi gelmemiş ya da yeni gelmiş) - en yakından uzağa
+        Problems,  // başarısız + vadesi geçtiği halde gönderilmemiş (gecikmiş) bekleyen
+        Cancelled,
+    }
+
+    public record SummaryResponse(
+        int RecentCount, int UpcomingCount, int ProblemCount, int CancelledCount,
+        int FailedCount, int OverdueCount, int SentLast7Days, int UpcomingNext7Days,
+        DateTimeOffset? NextUpcomingAt, DateTimeOffset? LastUpcomingAt,
+        int LessonReminderMinutesBefore, bool LessonRemindersEnabled, int LessonHorizonMonths);
+
+    // Worker birkaç saniyede bir döner, sessiz saate düşen job'ı da ScheduledAt'i ileri alarak
+    // öteler (NotificationDispatcher A6). Pending bir satır ancak hem vadesi bu paydan fazla
+    // geçmiş hem de o süredir hiç dokunulmamışsa takılmıştır (worker durmuş vb.). İkinci koşul
+    // "Yeniden dene"yi korur: RetryManually ScheduledAt'i değiştirmez, yalnızca UpdatedAt'i
+    // yeniler - onsuz yeniden denenen satır hemen "gecikti" görünürdü. Upcoming bunun tam tersidir;
+    // ikisi birlikte her Pending satırı tam bir kez kapsar.
+    public static readonly TimeSpan OverdueGrace = TimeSpan.FromMinutes(15);
+
+    public static Expression<Func<NotificationJob, bool>> IsOverdue(DateTimeOffset now)
+    {
+        var cutoff = now - OverdueGrace;
+        return j => j.Status == NotificationJobStatus.Pending && j.ScheduledAt < cutoff && j.UpdatedAt < cutoff;
+    }
+
+    public static Expression<Func<NotificationJob, bool>> IsUpcoming(DateTimeOffset now)
+    {
+        var cutoff = now - OverdueGrace;
+        return j => j.Status == NotificationJobStatus.Pending && (j.ScheduledAt >= cutoff || j.UpdatedAt >= cutoff);
+    }
+
+    private static readonly NotificationJobStatus[] RecentStatuses =
+        [NotificationJobStatus.Sent, NotificationJobStatus.Failed, NotificationJobStatus.Processing];
 
     private record LessonDisplay(Guid LessonId, string StudentName, string LessonType);
 
@@ -41,25 +83,58 @@ public static class Notifications
     {
         var group = app.MapGroup("/api/notifications").RequireAuthorization(AuthorizationPolicies.AdminOnly);
         group.MapGet("", ListAsync);
+        group.MapGet("/summary", SummaryAsync);
         group.MapPost("/{jobId:guid}/retry", RetryAsync);
     }
 
-    private static async Task<IResult> ListAsync(NotificationJobStatus? status, int? page, int? pageSize, AbderaDbContext db)
+    private static async Task<IResult> ListAsync(
+        NotificationJobStatus? status, NotificationListView? view, int? page, int? pageSize, AbderaDbContext db, IClock clock)
     {
         var (normalizedPage, normalizedPageSize) = Pagination.Normalize(page, pageSize);
+        var now = clock.UtcNow;
 
         var query = db.NotificationJobs.AsQueryable();
         if (status is { } s) query = query.Where(j => j.Status == s);
 
-        var totalCount = await query.CountAsync();
-        // Ekranda görünen tek tarih "Planlanan" sütunu; liste de ona göre kesintisiz, yeniden
-        // eskiye sıralanır (kullanıcı geri bildirimi: durum gruplarına göre sıralama, tarihin
-        // 24 Eyl'den 7 Eki'ye atlamasına yol açıyordu). İptal edilenler en sonda kalır - aylar
-        // sonrasına planlanmış iptal satırları başı doldurmasın.
-        var jobs = await query
-            .OrderBy(j => j.Status == NotificationJobStatus.Cancelled ? 1 : 0)
-            .ThenByDescending(j => j.ScheduledAt)
-            .ThenBy(j => j.Id)
+        IOrderedQueryable<NotificationJob> ordered;
+        switch (view)
+        {
+            case NotificationListView.Recent:
+                // Başarısız job'da SentAt yoktur; son durum değişikliği (UpdatedAt) olay anıdır.
+                ordered = query
+                    .Where(j => RecentStatuses.Contains(j.Status))
+                    .OrderByDescending(j => j.SentAt ?? j.UpdatedAt).ThenBy(j => j.Id);
+                break;
+            case NotificationListView.Upcoming:
+                ordered = query
+                    .Where(IsUpcoming(now))
+                    .OrderBy(j => j.ScheduledAt).ThenBy(j => j.Id);
+                break;
+            case NotificationListView.Problems:
+                ordered = query
+                    .Where(j => j.Status == NotificationJobStatus.Failed)
+                    .Union(query.Where(IsOverdue(now)))
+                    .OrderByDescending(j => j.SentAt ?? j.UpdatedAt).ThenBy(j => j.Id);
+                break;
+            case NotificationListView.Cancelled:
+                ordered = query
+                    .Where(j => j.Status == NotificationJobStatus.Cancelled)
+                    .OrderByDescending(j => j.UpdatedAt).ThenBy(j => j.Id);
+                break;
+            default:
+                // Ekranda görünen tek tarih "Planlanan" sütunu; liste de ona göre kesintisiz, yeniden
+                // eskiye sıralanır (kullanıcı geri bildirimi: durum gruplarına göre sıralama, tarihin
+                // 24 Eyl'den 7 Eki'ye atlamasına yol açıyordu). İptal edilenler en sonda kalır - aylar
+                // sonrasına planlanmış iptal satırları başı doldurmasın.
+                ordered = query
+                    .OrderBy(j => j.Status == NotificationJobStatus.Cancelled ? 1 : 0)
+                    .ThenByDescending(j => j.ScheduledAt)
+                    .ThenBy(j => j.Id);
+                break;
+        }
+
+        var totalCount = await ordered.CountAsync();
+        var jobs = await ordered
             .Skip((normalizedPage - 1) * normalizedPageSize)
             .Take(normalizedPageSize)
             .ToListAsync();
@@ -147,6 +222,36 @@ public static class Notifications
         return parts.Count == 0 ? null : string.Join(" - ", parts);
     }
 
+    // Gönderim kayıtları sekmelerinin sayıları ve "neden bu kadar bekleyen var" açıklamasının
+    // verisi: ders hatırlatmaları ders üretilirken (12 ay ileriye kadar) şimdiden sıraya konur.
+    private static async Task<IResult> SummaryAsync(AbderaDbContext db, IClock clock, IConfiguration config)
+    {
+        var now = clock.UtcNow;
+        var jobs = db.NotificationJobs.AsNoTracking();
+        var upcoming = jobs.Where(IsUpcoming(now));
+
+        var failed = await jobs.CountAsync(j => j.Status == NotificationJobStatus.Failed);
+        var overdue = await jobs.CountAsync(IsOverdue(now));
+        var weekAgo = now.AddDays(-7);
+        var weekAhead = now.AddDays(7);
+
+        var settings = await NotificationAutomationSettings.GetCurrentAsync(db);
+        return Results.Ok(new SummaryResponse(
+            RecentCount: await jobs.CountAsync(j => RecentStatuses.Contains(j.Status)),
+            UpcomingCount: await upcoming.CountAsync(),
+            ProblemCount: failed + overdue,
+            CancelledCount: await jobs.CountAsync(j => j.Status == NotificationJobStatus.Cancelled),
+            FailedCount: failed,
+            OverdueCount: overdue,
+            SentLast7Days: await jobs.CountAsync(j => j.Status == NotificationJobStatus.Sent && j.SentAt >= weekAgo),
+            UpcomingNext7Days: await upcoming.CountAsync(j => j.ScheduledAt < weekAhead),
+            NextUpcomingAt: await upcoming.MinAsync(j => (DateTimeOffset?)j.ScheduledAt),
+            LastUpcomingAt: await upcoming.MaxAsync(j => (DateTimeOffset?)j.ScheduledAt),
+            LessonReminderMinutesBefore: settings.LessonReminderMinutesBefore,
+            LessonRemindersEnabled: settings.IsEnabled,
+            LessonHorizonMonths: SeriesExtension.HorizonMonths(config)));
+    }
+
     private static async Task<IResult> RetryAsync(Guid jobId, AbderaDbContext db, IClock clock)
     {
         var job = await db.NotificationJobs.SingleOrDefaultAsync(j => j.Id == jobId)
@@ -160,5 +265,6 @@ public static class Notifications
 
     private static NotificationJobResponse ToResponse(NotificationJob job, string? guardianName, string? studentName, string? lessonType) => new(
         job.Id, job.Type, job.RecipientPhoneNumber, job.ReferenceType, job.ReferenceId,
-        job.ScheduledAt, job.Status, job.AttemptCount, job.LastError, job.SentAt, guardianName, studentName, lessonType);
+        job.ScheduledAt, job.Status, job.AttemptCount, job.LastError, job.SentAt, guardianName, studentName, lessonType,
+        UpdatedAt: job.UpdatedAt);
 }

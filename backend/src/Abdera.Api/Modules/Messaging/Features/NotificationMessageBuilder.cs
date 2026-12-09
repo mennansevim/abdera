@@ -255,7 +255,6 @@ public static class NotificationMessageBuilder
             ["period"] = BillingCycle.MessageLabel(receivable.Period),
             ["amount"] = receivable.Amount.ToString("N2", turkishCulture),
             ["currency"] = receivable.Currency,
-            ["due_date"] = receivable.DueDate.ToString("dd MMMM yyyy", turkishCulture),
         };
 
         return new BuiltMessage("payment_reminder", parameters);

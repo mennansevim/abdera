@@ -39,6 +39,8 @@ export interface NotificationJob {
   deliveryStatus?: string | null;
   deliveryError?: string | null;
   deliveryUpdatedAt?: string | null;
+  // Son durum değişikliği: başarısız/iptal satırının olay anı (gönderilende sentAt kullanılır).
+  updatedAt?: string | null;
 }
 
 // ARC-3 (docs/13-audit-fix-prompt.md): liste artık Take(200) ile sessizce kesilmiyor,
@@ -164,6 +166,45 @@ export function useWebhookEvents(status?: WebhookEventStatus, page: number = 1, 
   });
 }
 
+// Mesaj Merkezi > Gönderim kayıtları görünümleri (docs/10-decisions.md AP). Recent: gönderilen
+// ve başarısızlar, olay anına göre yeniden eskiye. Upcoming: sıradakiler, en yakından uzağa.
+// Problems: başarısız + vakti geçtiği halde gönderilmemiş. Anahtar ["notifications", ...] ile
+// başlar ki yeniden deneme hepsini (özet dahil) tazelesin.
+export type NotificationListView = "Recent" | "Upcoming" | "Problems" | "Cancelled";
+
+export function useNotificationList(view: NotificationListView, page: number, pageSize: number = 50) {
+  const params = new URLSearchParams({ view, page: String(page), pageSize: String(pageSize) });
+  return useQuery({
+    queryKey: ["notifications", "view", view, page, pageSize],
+    queryFn: () => api.get<PagedResponse<NotificationJob>>(`/api/notifications?${params.toString()}`),
+  });
+}
+
+export interface NotificationSummary {
+  recentCount: number;
+  upcomingCount: number;
+  problemCount: number;
+  cancelledCount: number;
+  failedCount: number;
+  overdueCount: number;
+  sentLast7Days: number;
+  upcomingNext7Days: number;
+  nextUpcomingAt: string | null;
+  lastUpcomingAt: string | null;
+  lessonReminderMinutesBefore: number;
+  lessonRemindersEnabled: boolean;
+  // Derslerin kaç ay ileriye kadar üretildiği (Scheduling:HorizonMonths) - bekleyen listesinin
+  // neden uzun olduğunu anlatırken kullanılır.
+  lessonHorizonMonths: number;
+}
+
+export function useNotificationSummary() {
+  return useQuery({
+    queryKey: ["notifications", "summary"],
+    queryFn: () => api.get<NotificationSummary>("/api/notifications/summary"),
+  });
+}
+
 export function useRetryNotification() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -192,5 +233,62 @@ export function useUpdateAutomationSettings() {
     mutationFn: (body: { lessonReminderMinutesBefore: number; isEnabled: boolean; allowAttendingLateResponse: boolean }) =>
       api.put<NotificationAutomationSettings>("/api/notification-automation-settings", body),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["notification-automation-settings"] }),
+  });
+}
+
+// Mesaj Merkezi > Şablonlar (docs/10-decisions.md AO): her WhatsApp şablonunun kime, ne zaman
+// gittiği ve alıcının telefonunda nasıl göründüğü. Gövde Meta'da onaylı metindir; {{ad}} yer
+// tutucuları variables'taki örnek değerlerle doldurulur.
+export type WhatsAppTemplateAudience = "Guardian" | "Teacher" | "Staff";
+
+export interface WhatsAppTemplateVariable {
+  name: string;
+  label: string;
+  sample: string;
+}
+
+export interface WhatsAppTemplate {
+  name: string;
+  title: string;
+  audience: WhatsAppTemplateAudience;
+  whenSent: string;
+  header: string | null;
+  body: string | null;
+  buttons: string[];
+  variables: WhatsAppTemplateVariable[];
+}
+
+export interface WhatsAppTemplateCatalog {
+  provider: string;
+  templates: WhatsAppTemplate[];
+  phoneOptions: { label: string; phoneNumber: string }[];
+  remainingAttempts: number;
+  maxAttempts: number;
+  windowMinutes: number;
+}
+
+export interface TestMessageResult {
+  success: boolean;
+  provider: string;
+  messageId: string | null;
+  error: string | null;
+  templateName: string;
+  remainingAttempts: number;
+}
+
+export function useWhatsAppTemplates() {
+  return useQuery({
+    queryKey: ["whatsapp-templates"],
+    queryFn: () => api.get<WhatsAppTemplateCatalog>("/api/whatsapp/templates"),
+  });
+}
+
+export function useSendTestMessage() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { phoneNumber: string; templateName: string; values: Record<string, string> }) =>
+      api.post<TestMessageResult>("/api/whatsapp/test-message", body),
+    // Kalan deneme sayısı katalogda; gönderimden sonra tazelenir.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["whatsapp-templates"] }),
   });
 }

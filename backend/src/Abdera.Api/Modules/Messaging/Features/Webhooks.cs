@@ -91,6 +91,18 @@ public static class Webhooks
 
         try
         {
+            // AO: Mesaj Merkezi > Şablonlar'dan gönderilen deneme mesajının düğmesi. Gerçek bir
+            // kaydı işaret etmez; her şeyden (yoklama, veli araması) önce yakalanır ve hiçbir şeye
+            // dokunmadan "düğme çalışıyor" yanıtı gider - gelen webhook zincirinin canlı denemesi.
+            if (message.ButtonPayload == WhatsAppTestButtonPayload.Value)
+            {
+                eventRecord.MarkProcessed(now);
+                await db.SaveChangesAsync();
+                await whatsAppClient.SendFreeTextAsync(message.FromPhoneNumber,
+                    $"✅ Deneme mesajı: \"{message.Body}\" düğmesine bastığınız Abdera'ya ulaştı. Bu bir deneme olduğu için hiçbir kayıt değişmedi.");
+                return;
+            }
+
             // AN: personelin yoklama butonu (Geldi/Gelmedi). Gönderen veli değil, bu yüzden veli
             // aramasından ÖNCE; konuşma penceresi ve whatsapp_messages (veli geçmişi) yazılmaz.
             if (message.ButtonPayload is { } staffPayload &&

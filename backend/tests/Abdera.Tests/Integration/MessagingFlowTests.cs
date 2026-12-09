@@ -818,6 +818,88 @@ public class MessagingFlowTests : IClassFixture<AbderaWebApplicationFactory>
         Assert.Equal(mine, ids.Where(mine.Contains).ToArray());
     }
 
+    // docs/10-decisions.md AP: Gönderim kayıtları varsayılan olarak son gönderilenleri gösterir
+    // (gerçek olay anına göre yeniden eskiye), sıradakiler en yakından uzağa akar; vadesi geçip
+    // gönderilmemiş bekleyen "sıradaki" değil "sorun" sayılır.
+    [Fact]
+    public async Task Notification_views_split_recent_upcoming_and_problems()
+    {
+        var admin = await CreateAdminClientAsync();
+        var realNow = DateTimeOffset.UtcNow;
+        // Olay anları (gönderim/başarısızlık) Recent'te öbür testlerin satırlarının önüne geçsin diye
+        // ileride; planlanan tarihler ise geçmişte, varsayılan sıralamayı kullanan testin
+        // "en ileri plan benim" varsayımını bozmasın.
+        var future = realNow.AddYears(6);
+        const string phone = "905550009901";
+
+        NotificationJob Job(DateTimeOffset scheduledAt, DateTimeOffset createdAt) => NotificationJob.Create(
+            NotificationJobType.PaymentReminder, phone, "views-test", Guid.NewGuid(), scheduledAt, createdAt);
+
+        var sentLate = Job(realNow.AddDays(-9), realNow.AddDays(-10));
+        sentLate.Claim(future.AddHours(-1));
+        sentLate.MarkSent(future.AddHours(-1));
+        // Planı daha yeni ama gönderimi daha eski: Recent olay anına göre dizer.
+        var sentEarly = Job(realNow.AddDays(-1), realNow.AddDays(-10));
+        sentEarly.Claim(future.AddDays(-2));
+        sentEarly.MarkSent(future.AddDays(-2));
+        var failed = Job(realNow.AddDays(-4), realNow.AddDays(-10));
+        failed.Claim(future.AddMinutes(-30));
+        failed.MarkFailed("boom", 1, future.AddMinutes(-30));
+        var soon = Job(realNow.AddDays(1), realNow);
+        var later = Job(realNow.AddDays(40), realNow);
+        // Gecikmiş (vadesi geçmiş, dokunulmamış) satır burada kurulmaz: testte işçi her saniye
+        // döner, satırı alır ve her denemede UpdatedAt'i yenileyerek onu "sırada"ya taşır.
+        // Gecikti/sırada ayrımı MessagingDomainTests'te saf birim testiyle korunur.
+        var cancelled = Job(realNow.AddDays(3), realNow);
+        cancelled.Cancel(realNow);
+
+        await using (var db = await _factory.CreateDbContextAsync())
+        {
+            db.NotificationJobs.AddRange(later, failed, sentEarly, soon, cancelled, sentLate);
+            await db.SaveChangesAsync();
+        }
+
+        async Task<List<Notifications.NotificationJobResponse>> AllAsync(string view)
+        {
+            var items = new List<Notifications.NotificationJobResponse>();
+            for (var pageNumber = 1; ; pageNumber++)
+            {
+                var page = await admin.GetFromJsonAsync<PagedResponse<Notifications.NotificationJobResponse>>(
+                    $"/api/notifications?view={view}&pageSize=200&page={pageNumber}", TestJson.Options);
+                items.AddRange(page!.Items);
+                if (page.Items.Count == 0 || items.Count >= page.TotalCount) return items;
+            }
+        }
+
+        var mine = new HashSet<Guid> { sentLate.Id, sentEarly.Id, failed.Id, soon.Id, later.Id, cancelled.Id };
+        Guid[] Mine(IEnumerable<Notifications.NotificationJobResponse> items) => items.Select(i => i.Id).Where(mine.Contains).ToArray();
+
+        var recentFirstPage = await admin.GetFromJsonAsync<PagedResponse<Notifications.NotificationJobResponse>>(
+            "/api/notifications?view=Recent&pageSize=3", TestJson.Options);
+        Assert.Equal(new[] { failed.Id, sentLate.Id, sentEarly.Id }, recentFirstPage!.Items.Select(i => i.Id).ToArray());
+
+        Assert.Equal(new[] { soon.Id, later.Id }, Mine(await AllAsync("Upcoming")));
+        Assert.Equal(new[] { failed.Id }, Mine(await AllAsync("Problems")));
+        Assert.Equal(new[] { cancelled.Id }, Mine(await AllAsync("Cancelled")));
+
+        var summary = await admin.GetFromJsonAsync<Notifications.SummaryResponse>("/api/notifications/summary", TestJson.Options);
+        Assert.True(summary!.ProblemCount >= 1);
+        Assert.Equal(summary.FailedCount + summary.OverdueCount, summary.ProblemCount);
+        Assert.True(summary.UpcomingCount >= 2);
+        Assert.NotNull(summary.LastUpcomingAt);
+        Assert.True(summary.LastUpcomingAt >= later.ScheduledAt.AddSeconds(-1));
+        Assert.True(summary.NextUpcomingAt <= soon.ScheduledAt.AddSeconds(1));
+        Assert.True(summary.LessonReminderMinutesBefore > 0);
+        Assert.InRange(summary.LessonHorizonMonths, 1, 24);
+    }
+
+    [Fact]
+    public async Task Notification_summary_requires_admin()
+    {
+        var response = await _factory.CreateClient().GetAsync("/api/notifications/summary");
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
     [Fact]
     public async Task Webhook_rejects_request_with_invalid_signature()
     {

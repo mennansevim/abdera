@@ -21,6 +21,7 @@ public static class MessagingModule
         app.MapMyNotificationPreferences();
         app.MapAutomationSettings();
         app.MapTestMessage();
+        app.MapWhatsAppTemplates();
 
         if (app.Environment.IsDevelopment())
         {

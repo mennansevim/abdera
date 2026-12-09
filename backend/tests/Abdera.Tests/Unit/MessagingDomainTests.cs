@@ -310,4 +310,45 @@ public class MessagingDomainTests
 
         Assert.Equal(minutes, settings.LessonReminderMinutesBefore);
     }
+
+    // docs/10-decisions.md AP: Pending satır yalnızca vadesi 15 dk'dan fazla geçmiş VE o süredir
+    // dokunulmamışsa "gecikti" (Sorunlu); aksi halde "sırada". Elle yeniden denenen satır
+    // ScheduledAt'i eski kalsa da sırada sayılır. İki kural birbirinin tam tersidir.
+    [Fact]
+    public void Overdue_and_upcoming_split_every_pending_job_exactly_once()
+    {
+        var isOverdue = Notifications.IsOverdue(Now).Compile();
+        var isUpcoming = Notifications.IsUpcoming(Now).Compile();
+
+        var stale = NotificationJob.Create(NotificationJobType.LessonReminder, "+905551234567", "lesson", Guid.NewGuid(), Now.AddHours(-2), Now.AddDays(-1));
+
+        var retried = NotificationJob.Create(NotificationJobType.LessonReminder, "+905551234567", "lesson", Guid.NewGuid(), Now.AddHours(-2), Now.AddDays(-1));
+        retried.Claim(Now.AddHours(-2));
+        retried.MarkFailed("boom", 1, Now.AddHours(-2));
+        retried.RetryManually(Now.AddMinutes(-1));
+
+        var future = NotificationJob.Create(NotificationJobType.LessonReminder, "+905551234567", "lesson", Guid.NewGuid(), Now.AddDays(3), Now.AddDays(-1));
+
+        var justDue = NotificationJob.Create(NotificationJobType.LessonReminder, "+905551234567", "lesson", Guid.NewGuid(), Now.AddMinutes(-5), Now.AddDays(-1));
+
+        var failed = NotificationJob.Create(NotificationJobType.LessonReminder, "+905551234567", "lesson", Guid.NewGuid(), Now.AddHours(-2), Now.AddDays(-1));
+        failed.Claim(Now.AddHours(-2));
+        failed.MarkFailed("boom", 1, Now.AddHours(-2));
+
+        Assert.True(isOverdue(stale));
+        Assert.False(isUpcoming(stale));
+
+        Assert.Equal(NotificationJobStatus.Pending, retried.Status);
+        Assert.False(isOverdue(retried));
+        Assert.True(isUpcoming(retried));
+
+        Assert.False(isOverdue(future));
+        Assert.True(isUpcoming(future));
+
+        Assert.False(isOverdue(justDue));
+        Assert.True(isUpcoming(justDue));
+
+        Assert.False(isOverdue(failed));
+        Assert.False(isUpcoming(failed));
+    }
 }

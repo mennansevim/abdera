@@ -14,7 +14,7 @@ Bu, sistemin en hataya açık tekrar eden işi — eksik bırakılan tek bir ad�
 3. **Zamanlama sınıfı** — bu bildirim ders hatırlatması gibi olay-tetiklemeli mi (`LESSON_REMINDER`), yoksa cron kaynaklı mı (`PAYMENT_REMINDER`, `BIRTHDAY`, `PACKAGE_ENDING` gibi)?
    - Cron kaynaklıysa → sessiz saat kontrolüne tabi (`Notifications__QuietHoursStart/End`, `docs/06-whatsapp.md` A6). Bu kontrolü atlama.
 4. **Rıza kontrolü** — job oluşturma use-case'i `Guardian.notification_consent == true` kontrolüyle başlıyor mu? Rızası kapalı veliye asla job açılmaz.
-5. **Template** — yeni template gerekiyorsa `message_templates` tablosuna ekle, Meta'ya onaylatılacak gövdeyi `docs/06-whatsapp.md`'ye yaz. Onay beklerken `Fake` provider ile geliştirmeye devam edilebilir (D2).
+5. **Template** — yeni template gerekiyorsa `message_templates` tablosuna ekle, Meta'ya onaylatılacak gövdeyi `docs/06-whatsapp.md`'ye yaz. Onay beklerken `Fake` provider ile geliştirmeye devam edilebilir (D2). Şablonu `WhatsAppTemplateCatalog`'a da ekle (başlık, düğme yazıları, alıcı, ne zaman gittiği, gövdedeki her yer tutucu için örnek değer) - Mesaj Merkezi > Şablonlar önizlemesi oradan okur; eksik kalırsa `WhatsAppTemplateCatalogTests` düşer (AO).
 6. **Konuşma penceresi** — bu bildirim serbest metin mi template mi kullanacak? Serbest metinse `Guardian.conversation_window_expires_at` kontrolü olmadan asla gönderilmez (A7).
 7. **İki implementasyon** — `IWhatsAppClient`'ın hem `FakeWhatsAppClient` hem `CloudApiWhatsAppClient` tarafını güncelle; biri unutulursa dev/prod davranışı ayrışır.
 8. **İptal senaryosu** — bu bildirimin kaynağı (ders, aidat, öğrenci) değişirse/silinirse bekleyen job iptal ediliyor mu? (Örnek: A4 — ders saati değişince eski `LESSON_REMINDER` iptali.)

@@ -111,6 +111,8 @@ PUT    /api/me/notification-preferences          ✅ {phoneNumber? (yalnızca Ad
 GET    /api/me/pending-lesson-notes               ✅ yalnızca Teacher (Admin 403) - yoklaması GELDİ girilmiş, bitmiş, notu yazılmamış dersler (son 14 gün) {items,lookbackDays} - N1
 
 GET    /api/notifications                        ✅ ?status=&page=&pageSize= (varsayılan 50, en fazla 200) - yanıt {items,totalCount,page,pageSize} zarfında (ARC-3)
+                                                    ?view=Recent|Upcoming|Problems|Cancelled - Mesaj Merkezi görünümleri (AP); view yoksa eski sıralama
+GET    /api/notifications/summary                ✅ görünüm sayıları, 7 günlük gönderim/sıradaki, en yakın/en uzak bekleyen, hatırlatma dakikası (AP)
 POST   /api/notifications/{notificationId}/retry ✅ yalnızca FAILED durumundan
 GET    /api/webhooks/whatsapp                    ✅ Meta abonelik doğrulama handshake'i
 POST   /api/webhooks/whatsapp                    ✅ imza doğrulama + idempotency + RSVP/opt-out/intent yönlendirme
