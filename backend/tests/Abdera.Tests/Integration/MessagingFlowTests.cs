@@ -893,6 +893,41 @@ public class MessagingFlowTests : IClassFixture<AbderaWebApplicationFactory>
         Assert.InRange(summary.LessonHorizonMonths, 1, 24);
     }
 
+    // AQ: personel mesajı (yoklama sorusu) ekran içi satırı işaret eder; listede alıcının adı
+    // satırın sahibi öğretmenden, öğrenci ve enstrüman satırın dersinden gelir.
+    [Fact]
+    public async Task Staff_attendance_check_row_shows_teacher_name_and_lesson_student()
+    {
+        var admin = await CreateAdminClientAsync();
+        var seeded = await SeedLessonAsync(admin, "personelsatiri", teacherEmail: "personelsatiri@test.local");
+        var now = DateTimeOffset.UtcNow;
+
+        NotificationJob job;
+        await using (var db = await _factory.CreateDbContextAsync())
+        {
+            var teacherUserId = await db.Teachers.Where(t => t.Id == seeded.TeacherId).Select(t => t.UserId!.Value).SingleAsync();
+            var notification = StaffNotification.Create(
+                teacherUserId, StaffNotificationType.AttendanceMissing, "Yoklama bekleniyor", "Ders bitti", "lesson", seeded.LessonId, now);
+            db.StaffNotifications.Add(notification);
+            job = NotificationJob.Create(NotificationJobType.StaffAttendanceCheck, "905550009902", "staff_notification", notification.Id, now.AddHours(-1), now.AddHours(-2));
+            job.Claim(now.AddYears(7));
+            // Gönderim anı ileride: Recent'in başında olsun. Plan geçmişte: varsayılan sıralamayı
+            // kullanan testin "en ileri plan benim" varsayımını bozmasın.
+            job.MarkSent(now.AddYears(7));
+            db.NotificationJobs.Add(job);
+            await db.SaveChangesAsync();
+        }
+
+        var page = await admin.GetFromJsonAsync<PagedResponse<Notifications.NotificationJobResponse>>(
+            "/api/notifications?view=Recent&pageSize=20", TestJson.Options);
+        var row = page!.Items.Single(item => item.Id == job.Id);
+
+        Assert.Equal("Öğretmenpersonelsatiri Soyad", row.RecipientName);
+        Assert.Equal("Öğrencipersonelsatiri Soyad", row.StudentName);
+        Assert.Equal("Piyano", row.LessonType);
+        Assert.Null(row.GuardianName);
+    }
+
     [Fact]
     public async Task Notification_summary_requires_admin()
     {

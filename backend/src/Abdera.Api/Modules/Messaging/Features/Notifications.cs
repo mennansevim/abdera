@@ -15,7 +15,8 @@ public static class Notifications
         DateTimeOffset ScheduledAt, NotificationJobStatus Status, int AttemptCount, string? LastError, DateTimeOffset? SentAt,
         string? GuardianName, string? StudentName, string? LessonType,
         string? DeliveryStatus = null, string? DeliveryError = null, DateTimeOffset? DeliveryUpdatedAt = null,
-        DateTimeOffset? UpdatedAt = null);
+        DateTimeOffset? UpdatedAt = null,
+        string? RecipientName = null, string? Summary = null);
 
     // Mesaj Merkezi > Gönderim kayıtları görünümleri (docs/10-decisions.md AP). Parametre yoksa
     // eski sıralama (durum filtresi + planlanan tarih, yeniden eskiye) aynen kalır.
@@ -139,7 +140,39 @@ public static class Notifications
             .Take(normalizedPageSize)
             .ToListAsync();
 
-        var lessonIds = jobs.Where(j => j.ReferenceType == "lesson").Select(j => j.ReferenceId).Distinct().ToList();
+        // Personel mesajları (AN) ekran içi satırı işaret eder: alıcının adı satırın sahibinden,
+        // öğrenci/enstrüman satırın dersinden gelir. Telefonla eşleştirilmez - künyedeki ve
+        // hesaptaki numaranın biçimi job'daki normalize numarayla aynı olmayabilir.
+        var staffNotificationIds = jobs.Where(j => j.ReferenceType == "staff_notification").Select(j => j.ReferenceId).Distinct().ToList();
+        var staffNotifications = await db.StaffNotifications.AsNoTracking()
+            .Where(n => staffNotificationIds.Contains(n.Id))
+            .Select(n => new { n.Id, n.UserId, n.ReferenceType, n.ReferenceId, n.Title })
+            .ToDictionaryAsync(n => n.Id);
+
+        // Öğretmene veli yanıtı dersi işaret eder; alıcı dersin öğretmenidir.
+        var teacherAlertLessonIds = jobs.Where(j => j.Type == NotificationJobType.TeacherRsvpAlert && j.ReferenceType == "lesson").Select(j => j.ReferenceId).Distinct().ToList();
+        var lessonTeacherNames = await db.Lessons.AsNoTracking()
+            .Where(l => teacherAlertLessonIds.Contains(l.Id))
+            .Join(db.Teachers, lesson => lesson.TeacherId, teacher => teacher.Id, (lesson, teacher) => new { lesson.Id, Name = teacher.FirstName + " " + teacher.LastName })
+            .ToDictionaryAsync(row => row.Id, row => row.Name);
+
+        var staffUserIds = staffNotifications.Values.Select(n => n.UserId).Distinct().ToList();
+        var teacherNamesByUser = await db.Teachers.AsNoTracking()
+            .Where(t => t.UserId != null && staffUserIds.Contains(t.UserId.Value))
+            .Select(t => new { UserId = t.UserId!.Value, Name = t.FirstName + " " + t.LastName })
+            .ToListAsync();
+        var userNames = await db.Users.AsNoTracking()
+            .Where(u => staffUserIds.Contains(u.Id))
+            .Select(u => new { u.Id, u.DisplayName, u.Email })
+            .ToListAsync();
+        var staffNames = userNames.ToDictionary(
+            u => u.Id,
+            u => string.IsNullOrWhiteSpace(u.DisplayName) ? u.Email : u.DisplayName);
+        foreach (var teacher in teacherNamesByUser) staffNames[teacher.UserId] = teacher.Name;
+
+        var lessonIds = jobs.Where(j => j.ReferenceType == "lesson").Select(j => j.ReferenceId)
+            .Concat(staffNotifications.Values.Where(n => n.ReferenceType == "lesson").Select(n => n.ReferenceId))
+            .Distinct().ToList();
         var lessonDisplays = await db.Lessons
             .Where(l => lessonIds.Contains(l.Id))
             .Join(db.Students, lesson => lesson.StudentId, student => student.Id, (lesson, student) => new { lesson.Id, lesson.StudentId, StudentName = student.FirstName + " " + student.LastName, lesson.InstrumentId })
@@ -174,7 +207,12 @@ public static class Notifications
         return Results.Ok(new PagedResponse<NotificationJobResponse>(
             jobs.Select(job =>
             {
-                lessonDisplays.TryGetValue(job.ReferenceId, out var lesson);
+                staffNotifications.TryGetValue(job.ReferenceId, out var staffNotification);
+                var lessonKey = staffNotification is { ReferenceType: "lesson" } ? staffNotification.ReferenceId : job.ReferenceId;
+                lessonDisplays.TryGetValue(lessonKey, out var lesson);
+                var recipientName = staffNotification is not null && staffNames.TryGetValue(staffNotification.UserId, out var staffName)
+                    ? staffName
+                    : lessonTeacherNames.GetValueOrDefault(job.ReferenceId);
                 guardianNames.TryGetValue(job.RecipientPhoneNumber, out var guardianName);
                 receivableStudents.TryGetValue(job.ReferenceId, out var receivableStudent);
                 deliveries.TryGetValue(job.Id, out var delivery);
@@ -183,6 +221,9 @@ public static class Notifications
                     DeliveryStatus = delivery?.Status,
                     DeliveryError = delivery is null ? null : DescribeDeliveryError(delivery),
                     DeliveryUpdatedAt = delivery?.ReceivedAt,
+                    RecipientName = recipientName,
+                    // Ders değişikliği mesajının ne söylediği (iptal / saat değişti / telafi).
+                    Summary = job.Type == NotificationJobType.StaffLessonChange ? staffNotification?.Title : null,
                 };
             }).ToList(), totalCount, normalizedPage, normalizedPageSize));
     }

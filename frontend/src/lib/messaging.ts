@@ -41,6 +41,10 @@ export interface NotificationJob {
   deliveryUpdatedAt?: string | null;
   // Son durum değişikliği: başarısız/iptal satırının olay anı (gönderilende sentAt kullanılır).
   updatedAt?: string | null;
+  // Personel mesajında alıcının adı (öğretmen/yönetici); veliye gidende guardianName dolar.
+  recipientName?: string | null;
+  // Personele ders değişikliğinde mesajın ne söylediği: "Ders iptal edildi" gibi.
+  summary?: string | null;
 }
 
 // ARC-3 (docs/13-audit-fix-prompt.md): liste artık Take(200) ile sessizce kesilmiyor,

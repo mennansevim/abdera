@@ -1,7 +1,8 @@
 "use client";
 
-import { Fragment, useState } from "react";
-import { Badge, EmptyState, type Tone } from "@/components/ui";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Icon } from "@/components/icons";
+import { Badge, EmptyState, Modal, type Tone } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import {
   useSendTestMessage,
@@ -9,6 +10,7 @@ import {
   type TestMessageResult,
   type WhatsAppTemplate,
   type WhatsAppTemplateAudience,
+  type WhatsAppTemplateCatalog,
 } from "@/lib/messaging";
 
 const AUDIENCE: Record<WhatsAppTemplateAudience, { label: string; tone: Tone }> = {
@@ -19,12 +21,13 @@ const AUDIENCE: Record<WhatsAppTemplateAudience, { label: string; tone: Tone }> 
 
 const OTHER_NUMBER = "__other__";
 
-// Mesaj Merkezi > Şablonlar (docs/10-decisions.md AO): şablonu seç, alıcının telefonunda nasıl
-// göründüğünü gör, örnek değerleri değiştir, seçtiğin numaraya deneme gönder. Gövde Meta'da
-// onaylı metindir; panelden düzenlenmez (T1).
+// Mesaj Merkezi > Şablonlar (docs/10-decisions.md AO, AQ): bütün şablonlar dolu halleriyle bir
+// galeride; karta dokununca şablonlar arasında kaydırarak gezilen pencere açılır. Örnek değerler
+// orada değiştirilir, seçilen numaraya deneme gönderilir. Gövde Meta'da onaylı metindir;
+// panelden düzenlenmez (T1).
 export function TemplatesPanel() {
   const { data, isLoading } = useWhatsAppTemplates();
-  const [selectedName, setSelectedName] = useState<string | null>(null);
+  const [openName, setOpenName] = useState<string | null>(null);
 
   if (isLoading) return <div className="space-y-2">{Array.from({ length: 4 }, (_, index) => <div key={index} className="skeleton h-12 rounded-xl" />)}</div>;
   if (!data?.templates.length) return <section className="app-card"><EmptyState icon="whatsapp" title="Gösterilecek şablon yok." /></section>;
@@ -33,68 +36,12 @@ export function TemplatesPanel() {
     { title: "Veliye giden", items: data.templates.filter((template) => template.audience === "Guardian") },
     { title: "Personele giden", items: data.templates.filter((template) => template.audience !== "Guardian") },
   ];
-  const selected = selectedName ? data.templates.find((template) => template.name === selectedName) : undefined;
-
-  // Sekme tüm şablonların dolu halleriyle açılır; bir karta dokununca değerleri değiştirip deneme
-  // gönderilen tek şablon görünümüne geçilir.
-  if (!selected) return <TemplateGallery groups={groups} onOpen={setSelectedName} />;
 
   return (
-    <div className="space-y-3">
-      <button type="button" onClick={() => setSelectedName(null)} className="pressable min-h-9 rounded-lg px-2 text-sm font-bold text-[var(--brand-strong)] hover:bg-[var(--brand-soft)]">
-        ← Tüm şablonlar
-      </button>
-      <div className="grid gap-3 lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-start">
-        {/* Telefonda dokuz satırlık liste önizlemeyi ekranın altına itiyordu: orada seçim kutusu. */}
-        <label className="block space-y-1.5 text-xs font-semibold text-[var(--muted)] lg:hidden">
-          Şablon
-          <select className="field text-sm" value={selected.name} onChange={(event) => setSelectedName(event.target.value)}>
-            {groups.map((group) => (
-              <optgroup key={group.title} label={group.title}>
-                {group.items.map((template) => <option key={template.name} value={template.name}>{template.title}</option>)}
-              </optgroup>
-            ))}
-          </select>
-        </label>
-
-        <nav aria-label="Şablonlar" className="app-card hidden overflow-hidden lg:block">
-          {groups.map((group) => (
-            <div key={group.title}>
-              <p className="border-b border-[var(--line)] bg-[var(--surface-muted)] px-4 py-2 text-[.7rem] font-bold tracking-wide text-[var(--muted)] uppercase">{group.title}</p>
-              <ul>
-                {group.items.map((template) => {
-                  const active = template.name === selected.name;
-                  return (
-                    <li key={template.name}>
-                      <button
-                        type="button"
-                        aria-current={active ? "true" : undefined}
-                        onClick={() => setSelectedName(template.name)}
-                        className={`pressable flex min-h-11 w-full flex-col items-start border-b border-[var(--line)] px-4 py-2 text-left ${active ? "bg-[var(--brand-soft)]" : "hover:bg-[var(--surface-muted)]"}`}
-                      >
-                        <span className={`text-sm font-bold ${active ? "text-[var(--brand-strong)]" : ""}`}>{template.title}</span>
-                        <span className="text-[.7rem] text-[var(--muted)]">{AUDIENCE[template.audience].label}{template.buttons.length > 0 && " · düğmeli"}</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
-        </nav>
-
-        {/* key: şablon değişince örnek değerler ve deneme sonucu sıfırlanır. */}
-        <TemplateDetail
-          key={selected.name}
-          template={selected}
-          provider={data.provider}
-          phoneOptions={data.phoneOptions}
-          remainingAttempts={data.remainingAttempts}
-          maxAttempts={data.maxAttempts}
-          windowMinutes={data.windowMinutes}
-        />
-      </div>
-    </div>
+    <>
+      <TemplateGallery groups={groups} onOpen={setOpenName} />
+      <TemplateCarousel templateName={openName} onClose={() => setOpenName(null)} />
+    </>
   );
 }
 
@@ -106,7 +53,7 @@ function sampleValues(template: WhatsAppTemplate) {
 function TemplateGallery({ groups, onOpen }: { groups: { title: string; items: WhatsAppTemplate[] }[]; onOpen: (name: string) => void }) {
   return (
     <div className="space-y-5">
-      <p className="text-meta">Her şablon örnek değerlerle dolu gösterilir; yeşil vurgulu kısımlar alıcıya göre değişir. Değerleri değiştirmek ya da deneme göndermek için bir şablona dokun.</p>
+      <p className="text-meta">Her şablon örnek değerlerle dolu gösterilir; yeşil vurgulu kısımlar alıcıya göre değişir. Şablonlar arasında kaydırarak gezmek, değerleri değiştirmek ya da deneme göndermek için bir şablona dokun.</p>
       {groups.filter((group) => group.items.length > 0).map((group) => (
         <section key={group.title} className="space-y-2">
           <h2 className="text-[.7rem] font-bold tracking-wide text-[var(--muted)] uppercase">{group.title}</h2>
@@ -133,70 +80,177 @@ function TemplateGallery({ groups, onOpen }: { groups: { title: string; items: W
   );
 }
 
-function TemplateDetail({ template, provider, phoneOptions, remainingAttempts, maxAttempts, windowMinutes }: {
+// Şablon penceresi: şablonlar yatayda kayan slaytlar (kaydırma, oklar, noktalar, ← → tuşları).
+// Gönderim kayıtlarındaki mesaj türüne dokununca da bu pencere o şablonda açılır. Etkin slaytın
+// örnek değerleri slaytın altında değiştirilir; slayttaki önizleme değişikliği anında gösterir.
+export function TemplateCarousel({ templateName, onClose }: { templateName: string | null; onClose: () => void }) {
+  const { data } = useWhatsAppTemplates();
+  const templates = data?.templates ?? [];
+  const open = templateName !== null && templates.length > 0;
+
+  return (
+    <Modal open={open} title="Şablonlar" description="Kaydırarak ya da oklarla şablonlar arasında gez." onClose={onClose} size="lg">
+      {open && data && <CarouselBody key={templateName} catalog={data} initialName={templateName} />}
+    </Modal>
+  );
+}
+
+function CarouselBody({ catalog, initialName }: { catalog: WhatsAppTemplateCatalog; initialName: string }) {
+  const templates = catalog.templates;
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [index, setIndex] = useState(() => Math.max(0, templates.findIndex((template) => template.name === initialName)));
+  const [edits, setEdits] = useState<Record<string, Record<string, string>>>({});
+  const [workbenchOpen, setWorkbenchOpen] = useState(false);
+  const active = templates[index];
+
+  // Açılışta seçilen şablona animasyonsuz git; sonraki geçişler kayarak.
+  useLayoutEffect(() => {
+    const track = trackRef.current;
+    if (track) track.scrollTo({ left: index * track.clientWidth, behavior: "instant" });
+    // Yalnızca açılışta.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function go(next: number) {
+    const clamped = Math.min(Math.max(next, 0), templates.length - 1);
+    trackRef.current?.scrollTo({ left: clamped * trackRef.current.clientWidth, behavior: "smooth" });
+    setIndex(clamped);
+  }
+
+  function onScroll() {
+    const track = trackRef.current;
+    // Pencere açılırken (portal yerleşirken) genişlik henüz 0 olabilir; o anki olay sayılmaz.
+    if (!track || track.clientWidth === 0) return;
+    const current = Math.round(track.scrollLeft / track.clientWidth);
+    if (current !== index) setIndex(current);
+  }
+
+  // ← → tuşları: odak pencerenin kendisinde de olsa çalışsın diye belgeden dinlenir; yazı alanında
+  // imleci oynatmak için kullanılırken slayt değişmez.
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.target instanceof Element && event.target.closest("input, select, textarea")) return;
+      if (event.key === "ArrowRight") { event.preventDefault(); go(index + 1); }
+      if (event.key === "ArrowLeft") { event.preventDefault(); go(index - 1); }
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  });
+
+  const valuesFor = (template: WhatsAppTemplate) => edits[template.name] ?? sampleValues(template);
+
+  return (
+    <div className="space-y-3">
+      <div className="relative">
+        <div ref={trackRef} onScroll={onScroll} className="flex snap-x snap-mandatory overflow-x-auto"
+          // globals.css'teki katmansız `* { scrollbar-width: thin }` Tailwind sınıfını ezer; satır içi stil kazanır.
+          style={{ scrollbarWidth: "none" }} aria-roledescription="kaydırmalı liste" aria-label="Şablonlar">
+          {templates.map((template, slide) => (
+            <section
+              key={template.name}
+              aria-roledescription="slayt"
+              aria-label={`${slide + 1} / ${templates.length}: ${template.title}`}
+              aria-hidden={slide !== index}
+              className="w-full shrink-0 snap-center px-1 sm:px-12"
+            >
+              <div className={`mx-auto max-w-md space-y-2 transition-[opacity,transform] duration-300 ${slide === index ? "scale-100 opacity-100" : "scale-95 opacity-40"}`}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-title">{template.title}</h3>
+                  <Badge tone={AUDIENCE[template.audience].tone}>{AUDIENCE[template.audience].label}</Badge>
+                </div>
+                <p className="text-sm"><span className="font-semibold">Ne zaman gider: </span>{template.whenSent}</p>
+                <PhonePreview template={template} values={valuesFor(template)} />
+                <p className="text-meta font-mono">{template.name}</p>
+              </div>
+            </section>
+          ))}
+        </div>
+        <button type="button" onClick={() => go(index - 1)} disabled={index === 0} aria-label="Önceki şablon" className="icon-btn icon-btn-quiet absolute top-1/2 left-0 hidden -translate-y-1/2 disabled:opacity-30 sm:grid">
+          <Icon name="arrow-left" className="h-4 w-4" />
+        </button>
+        <button type="button" onClick={() => go(index + 1)} disabled={index === templates.length - 1} aria-label="Sonraki şablon" className="icon-btn icon-btn-quiet absolute top-1/2 right-0 hidden -translate-y-1/2 disabled:opacity-30 sm:grid">
+          <Icon name="arrow-right" className="h-4 w-4" />
+        </button>
+      </div>
+
+      <div className="flex items-center justify-center gap-1.5" role="group" aria-label="Şablon seç">
+        {templates.map((template, dot) => (
+          <button
+            key={template.name}
+            type="button"
+            onClick={() => go(dot)}
+            aria-label={template.title}
+            aria-current={dot === index ? "true" : undefined}
+            className={`h-2 rounded-full transition-all ${dot === index ? "w-6 bg-[var(--brand)]" : "w-2 bg-[var(--line)] hover:bg-[var(--muted)]"}`}
+          />
+        ))}
+      </div>
+
+      <div className="rounded-xl border border-[var(--line)]">
+        <button type="button" onClick={() => setWorkbenchOpen((value) => !value)} aria-expanded={workbenchOpen} className="flex min-h-11 w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm font-bold">
+          {active.title}: değerleri değiştir, deneme gönder
+          <Icon name="chevron" className={`h-4 w-4 shrink-0 transition-transform ${workbenchOpen ? "-rotate-90" : "rotate-90"}`} />
+        </button>
+        {workbenchOpen && (
+          <div className="space-y-4 border-t border-[var(--line)] p-3">
+            <TemplateWorkbench
+              key={active.name}
+              template={active}
+              values={valuesFor(active)}
+              onChange={(values) => setEdits((current) => ({ ...current, [active.name]: values }))}
+              onReset={() => setEdits((current) => { const next = { ...current }; delete next[active.name]; return next; })}
+              catalog={catalog}
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function TemplateWorkbench({ template, values, onChange, onReset, catalog }: {
   template: WhatsAppTemplate;
-  provider: string;
-  phoneOptions: { label: string; phoneNumber: string }[];
-  remainingAttempts: number;
-  maxAttempts: number;
-  windowMinutes: number;
+  values: Record<string, string>;
+  onChange: (values: Record<string, string>) => void;
+  onReset: () => void;
+  catalog: WhatsAppTemplateCatalog;
 }) {
-  const samples = sampleValues(template);
-  const [values, setValues] = useState<Record<string, string>>(samples);
   const edited = template.variables.some((variable) => values[variable.name] !== variable.sample);
 
   return (
-    <section className="app-card min-w-0 space-y-4 p-4">
-      <div className="space-y-1.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-title">{template.title}</h2>
-          <Badge tone={AUDIENCE[template.audience].tone}>{AUDIENCE[template.audience].label}</Badge>
-        </div>
-        <p className="text-sm"><span className="font-semibold">Ne zaman gider: </span>{template.whenSent}</p>
-        <p className="text-meta font-mono">{template.name}</p>
-      </div>
+    <>
+      {template.variables.length > 0 && (
+        <fieldset className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <legend className="text-xs font-semibold text-[var(--muted)]">Örnek değerler (önizleme yukarıda değişir)</legend>
+            {edited && <button type="button" onClick={onReset} className="pressable min-h-9 rounded-lg px-2 text-xs font-bold text-[var(--brand-strong)] hover:bg-[var(--brand-soft)]">Örneklere dön</button>}
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {template.variables.map((variable) => (
+              <label key={variable.name} className="space-y-1 text-xs font-semibold text-[var(--muted)]">
+                {variable.label}
+                <input
+                  className="field text-sm"
+                  value={values[variable.name] ?? ""}
+                  maxLength={200}
+                  onChange={(event) => onChange({ ...values, [variable.name]: event.target.value })}
+                />
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-        <div className="space-y-1.5">
-          <p className="text-xs font-semibold text-[var(--muted)]">Alıcının telefonunda</p>
-          <PhonePreview template={template} values={values} />
-        </div>
-
-        <div className="min-w-0 space-y-4">
-          {template.variables.length > 0 && (
-            <fieldset className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <legend className="text-xs font-semibold text-[var(--muted)]">Örnek değerler</legend>
-                {edited && <button type="button" onClick={() => setValues(samples)} className="pressable min-h-9 rounded-lg px-2 text-xs font-bold text-[var(--brand-strong)] hover:bg-[var(--brand-soft)]">Örneklere dön</button>}
-              </div>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {template.variables.map((variable) => (
-                  <label key={variable.name} className="space-y-1 text-xs font-semibold text-[var(--muted)]">
-                    {variable.label}
-                    <input
-                      className="field text-sm"
-                      value={values[variable.name] ?? ""}
-                      maxLength={200}
-                      onChange={(event) => setValues((current) => ({ ...current, [variable.name]: event.target.value }))}
-                    />
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-          )}
-
-          <TestSendForm
-            template={template}
-            values={values}
-            provider={provider}
-            phoneOptions={phoneOptions}
-            remainingAttempts={remainingAttempts}
-            maxAttempts={maxAttempts}
-            windowMinutes={windowMinutes}
-          />
-        </div>
-      </div>
-    </section>
+      <TestSendForm
+        template={template}
+        values={values}
+        provider={catalog.provider}
+        phoneOptions={catalog.phoneOptions}
+        remainingAttempts={catalog.remainingAttempts}
+        maxAttempts={catalog.maxAttempts}
+        windowMinutes={catalog.windowMinutes}
+      />
+    </>
   );
 }
 
