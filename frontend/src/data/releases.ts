@@ -22,6 +22,15 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "2026.12.09",
+    date: "2026-12-09",
+    items: [
+      { audience: "admin", text: "Mesaj Merkezi'nin Gönderim kayıtları artık son gönderilen mesajlarla açılıyor, günlere ayrılmış ve en yenisi üstte; sıradaki, sorunlu ve iptal edilen mesajlar ayrı sekmelerde." },
+      { audience: "admin", text: "Sırada sekmesi bekleyen mesajların neden çok olduğunu anlatıyor: her dersin hatırlatması ders takvime eklenince sıraya girer ve dersten önce gider. Gönderilemeyen ya da vakti geçip çıkmayan mesajlar Sorunlu sekmesinde toplanıyor." },
+      { audience: "admin", text: "Mesaj Merkezi'ne Şablonlar sekmesi geldi: velinin ve öğretmenin telefonunda hangi mesajı nasıl göreceğini dolu haliyle görür, istersen seçtiğin numaraya deneme mesajı atarsın." },
+    ],
+  },
+  {
     version: "2026.12.08.3",
     date: "2026-12-08",
     items: [
