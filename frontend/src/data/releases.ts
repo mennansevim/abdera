@@ -22,6 +22,15 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "2026.12.09.2",
+    date: "2026-12-09",
+    items: [
+      { audience: "admin", text: "Gönderim kayıtları artık sade bir tablo: başlığa dokununca zamana, türe, alıcıya ya da duruma göre sıralanır, üstteki etiketlerle tek bir mesaj türünü süzersin." },
+      { audience: "admin", text: "Öğretmene ve yöneticiye giden mesajlarda telefon numarası yerine kişinin adı, boş çizgi yerine dersin öğrencisi ve enstrümanı görünüyor." },
+      { audience: "admin", text: "Şablonlar artık bir pencerede açılıyor ve kaydırarak birinden ötekine geçiyorsun; bir mesajın türüne dokununca o şablon açılır." },
+    ],
+  },
+  {
     version: "2026.12.09",
     date: "2026-12-09",
     items: [
