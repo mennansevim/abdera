@@ -60,7 +60,7 @@ public class TermReportFlowTests : IClassFixture<AbderaWebApplicationFactory>
         var student = (await (await admin.PostAsJsonAsync("/api/students",
                 new Students.CreateRequest($"Karne{suffix}", "Öğrenci", new DateOnly(2014, 1, 1))))
             .Content.ReadFromJsonAsync<Students.StudentResponse>(TestJson.Options))!;
-        var phone = $"0533{(Math.Abs(suffix.GetHashCode()) % 10_000_000):D7}";
+        var phone = TestPhones.Next("0533");
         var guardian = (await (await admin.PostAsJsonAsync("/api/guardians", new Guardians.CreateRequest($"Karne{suffix}", "Veli", phone)))
             .Content.ReadFromJsonAsync<Guardians.GuardianResponse>(TestJson.Options))!;
         await admin.PostAsJsonAsync($"/api/students/{student.Id}/guardians", new LinkGuardianToStudent.Request(guardian.Id, "anne", true));

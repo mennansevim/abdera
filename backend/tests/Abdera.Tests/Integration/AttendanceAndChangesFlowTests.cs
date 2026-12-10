@@ -68,7 +68,7 @@ public class AttendanceAndChangesFlowTests : IClassFixture<AbderaWebApplicationF
 
         // Telefon numarası E.164 formatına normalize edildiği için suffix'ten sayısal bir
         // numara türetiyoruz (ham suffix harf içerdiğinden doğrudan kullanılamaz).
-        var phoneDigits = (Math.Abs(suffix.GetHashCode()) % 10_000_000).ToString("D7");
+        var phoneDigits = TestPhones.NextDigits();
         var guardian = (await (await admin.PostAsJsonAsync("/api/guardians",
                 new Guardians.CreateRequest($"Veli{suffix}", "Soyad", $"0555{phoneDigits}")))
             .Content.ReadFromJsonAsync<Guardians.GuardianResponse>(TestJson.Options))!;

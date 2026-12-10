@@ -14,7 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Abdera.Tests.Integration;
 
 // Yeniden tasarlanan aidat akışı (docs/10-decisions.md H1). Tarife ve indirim politikası
-// migration ile seed edilir (Birebir 6.000, Grup 4.500, %5/%5, peşin 4 ay %5 / 10 ay %10),
+// migration ile seed edilir (Birebir 6.000, Grup 4.500, çoklu kurs %5 / kardeş %4, peşin 4 ay %5 / 10 ay %10),
 // bu yüzden testler "önce fiyat listesi kur, sonra ücret planı aç" adımlarını hiç içermez -
 // zaten yeni modelin amacı bu adımları ortadan kaldırmaktı.
 //
@@ -153,9 +153,11 @@ public class TuitionAndDuesFlowTests : IClassFixture<AbderaWebApplicationFactory
         Assert.Equal(4500m, groupRow.BaseAmount);
         Assert.Equal(4275m, groupRow.Amount);
 
+        // Kardeş %4 ve net tutar 50 TL'ye yuvarlanır: 6.000 -> 5.760 -> 5.750 (AR).
         var siblingRow = plan.Ready.Single(row => row.EnrollmentId == siblingEnrollment.Id);
-        Assert.Equal(5m, siblingRow.DiscountPercent);
-        Assert.Equal("Kardeş indirimi (%5)", siblingRow.DiscountReason);
+        Assert.Equal(4m, siblingRow.DiscountPercent);
+        Assert.Equal(5750m, siblingRow.Amount);
+        Assert.Equal("Kardeş indirimi (%4), 50 TL'ye yuvarlandı", siblingRow.DiscountReason);
 
         var unmarkedRow = plan.Ready.Single(row => row.EnrollmentId == unmarkedSibling.Id);
         Assert.Equal(0m, unmarkedRow.DiscountPercent);
@@ -761,7 +763,7 @@ public class TuitionAndDuesFlowTests : IClassFixture<AbderaWebApplicationFactory
 
         var current = await ReadAsync<BillingPolicy.PolicyResponse>(await admin.GetAsync("/api/billing-policy"));
         Assert.Equal(5m, current.MultiCourseDiscountPercent);
-        Assert.Equal(5m, current.SiblingDiscountPercent);
+        Assert.Equal(4m, current.SiblingDiscountPercent);
         Assert.Equal([4, 10], current.PrepayTiers.Select(tier => tier.MinMonths));
 
         var duplicate = await admin.PutAsJsonAsync("/api/billing-policy", new BillingPolicy.UpdateRequest(
@@ -783,7 +785,7 @@ public class TuitionAndDuesFlowTests : IClassFixture<AbderaWebApplicationFactory
 
         var restored = await ReadAsync<BillingPolicy.PolicyResponse>(await admin.PutAsJsonAsync(
             "/api/billing-policy", new BillingPolicy.UpdateRequest(
-                5m, 5m, 1, [new BillingPolicy.TierRequest(4, 5m), new BillingPolicy.TierRequest(10, 10m)])));
+                5m, 4m, 1, [new BillingPolicy.TierRequest(4, 5m), new BillingPolicy.TierRequest(10, 10m)])));
         Assert.Equal([4, 10], restored.PrepayTiers.Select(tier => tier.MinMonths));
     }
 
@@ -888,5 +890,62 @@ public class TuitionAndDuesFlowTests : IClassFixture<AbderaWebApplicationFactory
             log.Action == "receivable.repriced_after_enrollment_change" && log.EntityId == open.Id));
         // Açılışta bir kez çalıştı ve işaretini bıraktı.
         Assert.True(await check.AuditLogs.AnyAsync(log => log.Action == GroupDuesRepriceBackfill.MarkerAction));
+    }
+
+    // AR6: kardeş %4'e inmeden önce açılmış, ödenmemiş kardeş aidatı (5.700) tek seferlik düzeltmeyle
+    // yeni tutara (5.750) geçer; ödenmiş kardeş aidatı ve kardeş olmayan öğrencinin açık aidatı kalır.
+    [Fact]
+    public async Task Sibling_dues_backfill_reprices_open_sibling_rows_and_leaves_paid_ones()
+    {
+        var admin = await CreateAdminClientAsync();
+        var piano = await InstrumentIdAsync(admin, "PIANO");
+        var teacher = await CreateTeacherAsync(admin, "Kbf", piano);
+        var sibling = await CreateStudentAsync(admin, "Kbfkardes");
+        await SetSiblingDiscountAsync(admin, sibling, true);
+        var siblingEnrollment = await EnrollAsync(admin, sibling.Id, teacher.Id, piano);
+        var other = await CreateStudentAsync(admin, "Kbfdiger");
+        var otherEnrollment = await EnrollAsync(admin, other.Id, teacher.Id, piano);
+
+        var paid = await ReadAsync<Receivables.ReceivableResponse>(await admin.PostAsJsonAsync(
+            "/api/receivables", new Receivables.CreateRequest(siblingEnrollment.Id, "2027-10")));
+        var open = await ReadAsync<Receivables.ReceivableResponse>(await admin.PostAsJsonAsync(
+            "/api/receivables", new Receivables.CreateRequest(siblingEnrollment.Id, "2027-11")));
+        var otherOpen = await ReadAsync<Receivables.ReceivableResponse>(await admin.PostAsJsonAsync(
+            "/api/receivables", new Receivables.CreateRequest(otherEnrollment.Id, "2027-11")));
+
+        // Eski durum: iki kardeş aidatı da %5 ile (5.700) açılmış.
+        var oldSibling = new TuitionCalculator.Breakdown(6000m, 5m, "Kardeş indirimi (%5)", 5700m);
+        await using (var db = await _factory.CreateDbContextAsync())
+        {
+            foreach (var row in await db.Receivables.Where(r => r.Id == paid.Id || r.Id == open.Id).ToListAsync())
+                row.Reprice(oldSibling, null, DateTimeOffset.UtcNow);
+            await db.SaveChangesAsync();
+        }
+        (await PostPaymentAsync(admin, paid.Id,
+            new Payments.CreateRequest(5700m, new DateOnly(2027, 10, 1), PaymentMethod.Cash, null, null)))
+            .EnsureSuccessStatusCode();
+
+        await using (var db = await _factory.CreateDbContextAsync())
+        {
+            Assert.True(await SiblingDuesRepriceBackfill.RepriceSiblingDuesAsync(db, DateTimeOffset.UtcNow) >= 1);
+            await db.SaveChangesAsync();
+            Assert.Equal(0, await SiblingDuesRepriceBackfill.RepriceSiblingDuesAsync(db, DateTimeOffset.UtcNow));
+        }
+
+        await using var check = await _factory.CreateDbContextAsync();
+        var openAfter = await check.Receivables.AsNoTracking().SingleAsync(r => r.Id == open.Id);
+        Assert.Equal(5750m, openAfter.Amount);
+        Assert.Equal(4m, openAfter.DiscountPercent);
+        Assert.Equal("Kardeş indirimi (%4), 50 TL'ye yuvarlandı", openAfter.DiscountReason);
+        Assert.True(await check.AuditLogs.AnyAsync(log =>
+            log.Action == SiblingDuesRepriceBackfill.RepriceAction && log.EntityId == open.Id));
+
+        var paidAfter = await check.Receivables.AsNoTracking().SingleAsync(r => r.Id == paid.Id);
+        Assert.Equal(5700m, paidAfter.Amount);
+        Assert.Equal(ReceivableStatus.Paid, paidAfter.Status);
+        Assert.Equal(6000m, (await check.Receivables.AsNoTracking().SingleAsync(r => r.Id == otherOpen.Id)).Amount);
+
+        // Açılışta bir kez çalıştı ve işaretini bıraktı.
+        Assert.True(await check.AuditLogs.AnyAsync(log => log.Action == SiblingDuesRepriceBackfill.MarkerAction));
     }
 }

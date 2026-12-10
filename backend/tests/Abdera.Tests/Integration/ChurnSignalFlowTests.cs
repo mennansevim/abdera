@@ -47,7 +47,7 @@ public class ChurnSignalFlowTests : IClassFixture<AbderaWebApplicationFactory>
         var student = (await (await admin.PostAsJsonAsync("/api/students",
                 new Students.CreateRequest($"Ayrılma{suffix}", "Öğrenci", new DateOnly(2014, 1, 1))))
             .Content.ReadFromJsonAsync<Students.StudentResponse>(TestJson.Options))!;
-        var phoneDigits = (Math.Abs(suffix.GetHashCode()) % 10_000_000).ToString("D7");
+        var phoneDigits = TestPhones.NextDigits();
         var guardian = (await (await admin.PostAsJsonAsync("/api/guardians",
                 new Guardians.CreateRequest($"Ayrılma{suffix}", "Veli", $"0544{phoneDigits}")))
             .Content.ReadFromJsonAsync<Guardians.GuardianResponse>(TestJson.Options))!;

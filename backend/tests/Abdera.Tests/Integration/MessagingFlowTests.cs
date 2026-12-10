@@ -66,7 +66,7 @@ public class MessagingFlowTests : IClassFixture<AbderaWebApplicationFactory>
                 new Students.CreateRequest($"Öğrenci{suffix}", "Soyad", new DateOnly(2014, 1, 1))))
             .Content.ReadFromJsonAsync<Students.StudentResponse>(TestJson.Options))!;
 
-        var phoneDigits = (Math.Abs(suffix.GetHashCode()) % 10_000_000).ToString("D7");
+        var phoneDigits = TestPhones.NextDigits();
         var guardianPhone = $"0555{phoneDigits}";
         var guardian = (await (await admin.PostAsJsonAsync("/api/guardians",
                 new Guardians.CreateRequest($"Veli{suffix}", "Soyad", guardianPhone)))

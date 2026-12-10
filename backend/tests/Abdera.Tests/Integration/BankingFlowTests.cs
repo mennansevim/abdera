@@ -60,7 +60,7 @@ public class BankingFlowTests : IClassFixture<AbderaWebApplicationFactory>
                 new Students.CreateRequest($"BStudent{suffix}", "Soyad", new DateOnly(2014, 1, 1))))
             .Content.ReadFromJsonAsync<Students.StudentResponse>(TestJson.Options))!;
 
-        var phoneDigits = (Math.Abs(suffix.GetHashCode()) % 10_000_000).ToString("D7");
+        var phoneDigits = TestPhones.NextDigits();
         var guardian = (await (await admin.PostAsJsonAsync("/api/guardians",
                 new Guardians.CreateRequest($"BGuardian{suffix}", "Soyad", $"0555{phoneDigits}")))
             .Content.ReadFromJsonAsync<Guardians.GuardianResponse>(TestJson.Options))!;

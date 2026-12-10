@@ -77,7 +77,7 @@ public class PersonDeletionFlowTests : IClassFixture<AbderaWebApplicationFactory
         var student = await ReadAsync<Students.StudentResponse>(await admin.PostAsJsonAsync(
             "/api/students", new Students.CreateRequest($"Sil{suffix}", "Ogrenci", new DateOnly(2014, 1, 1))));
 
-        var phoneDigits = (Math.Abs(suffix.GetHashCode()) % 10_000_000).ToString("D7");
+        var phoneDigits = TestPhones.NextDigits();
         var guardian = await ReadAsync<Guardians.GuardianResponse>(await admin.PostAsJsonAsync(
             "/api/guardians", new Guardians.CreateRequest($"Veli{suffix}", "Soyad", $"0533{phoneDigits}")));
         (await admin.PostAsJsonAsync($"/api/students/{student.Id}/guardians",

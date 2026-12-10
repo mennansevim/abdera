@@ -255,7 +255,7 @@ public class AudioClipFlowTests : IClassFixture<AbderaWebApplicationFactory>
                 new Students.CreateRequest($"Öğrenci{suffix}", "Soyad", new DateOnly(2014, 1, 1))))
             .Content.ReadFromJsonAsync<Students.StudentResponse>(TestJson.Options))!;
 
-        var rawPhone = $"0544{Math.Abs(suffix.GetHashCode()) % 10_000_000:D7}";
+        var rawPhone = TestPhones.Next("0544");
         var guardian = (await (await admin.PostAsJsonAsync("/api/guardians",
                 new Guardians.CreateRequest($"Veli{suffix}", "Soyad", rawPhone)))
             .Content.ReadFromJsonAsync<Guardians.GuardianResponse>(TestJson.Options))!;
