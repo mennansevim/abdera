@@ -69,10 +69,10 @@ public class CollectionsFlowTests : IClassFixture<AbderaWebApplicationFactory>
         var admin = await AdminAsync();
         var (_, enrollment) = await EnrollAsync(admin, "Secim", sibling: true);
 
-        // Ocak normal tarifeyle (kardeş %4, 5.760 -> 5.750) açılmış, ödenmemiş.
+        // Ocak normal tarifeyle (kardeş %5) açılmış, ödenmemiş.
         var opened = await ReadAsync<Receivables.ReceivableResponse>(await admin.PostAsJsonAsync(
             "/api/receivables", new Receivables.CreateRequest(enrollment.Id, "2099-01")));
-        Assert.Equal(5750m, opened.Amount);
+        Assert.Equal(5700m, opened.Amount);
 
         // Varsayılanlar öğrencinin olgularından gelir: kardeş işaretli, tek kurs.
         var defaults = await ReadAsync<Collections.Quote>(await admin.GetAsync(
@@ -126,13 +126,13 @@ public class CollectionsFlowTests : IClassFixture<AbderaWebApplicationFactory>
         var first = await ReadAsync<Collections.CreateResponse>(await CollectAsync(admin, enrollment.Id, request, key));
         var retry = await ReadAsync<Collections.CreateResponse>(await CollectAsync(admin, enrollment.Id, request, key));
 
-        Assert.Equal(5750m, first.Total);
+        Assert.Equal(5700m, first.Total);
         Assert.Null(first.PrepayPlanId);
         Assert.True(retry.Replayed);
         Assert.Equal(1, await db.Payments.CountAsync(payment => payment.ReceivableId == opened.Id));
         var stored = await db.Receivables.AsNoTracking().SingleAsync(r => r.Id == opened.Id);
         Assert.Equal(ReceivableStatus.Paid, stored.Status);
-        Assert.Equal(5750m, stored.Amount);
+        Assert.Equal(5700m, stored.Amount);
     }
 
     [Fact]

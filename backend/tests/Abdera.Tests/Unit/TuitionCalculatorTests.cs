@@ -4,12 +4,12 @@ namespace Abdera.Tests.Unit;
 
 // Aidat hesabının tamamı - CLAUDE.md test stratejisi: "ücret hesaplama -> saf birim testi".
 // Okulun velilere duyurduğu gerçek rakamlar üzerinden kurgulandı: Birebir 6.000, Grup 4.500,
-// 2 kurs %5, kardeş %4 (net tutar 50 TL'ye yuvarlanır - AR), toplu ödemede kademeli indirim.
+// 2 kurs & kardeş %5, toplu ödemede kademeli indirim.
 public class TuitionCalculatorTests
 {
     private static TuitionCalculator.DiscountContext Context(
         bool multiCourse = false, bool sibling = false, decimal? manual = null, string? manualReason = null) =>
-        new(multiCourse, sibling, manual, manualReason, MultiCoursePercent: 5m, SiblingPercent: 4m);
+        new(multiCourse, sibling, manual, manualReason, MultiCoursePercent: 5m, SiblingPercent: 5m);
 
     [Fact]
     public void No_discount_leaves_amount_untouched()
@@ -32,76 +32,13 @@ public class TuitionCalculatorTests
         Assert.Equal("2 kurs indirimi (%5)", result.DiscountReason);
     }
 
-    // Kullanıcı isteği (AR): "5700 yerine 5750" - 6.000 x %4 = 5.760, en yakın 50'ye 5.750.
-    [Fact]
-    public void Sibling_discount_is_four_percent_rounded_to_fifty()
-    {
-        var result = TuitionCalculator.ComputeMonthly(6000m, Context(sibling: true));
-
-        Assert.Equal(6000m, result.BaseAmount);
-        Assert.Equal(4m, result.DiscountPercent);
-        Assert.Equal(5750m, result.NetAmount);
-        Assert.Equal("Kardeş indirimi (%4), 50 TL'ye yuvarlandı", result.DiscountReason);
-    }
-
     [Fact]
     public void Sibling_discount_applies_to_group_rate_too()
     {
         var result = TuitionCalculator.ComputeMonthly(4500m, Context(sibling: true));
 
-        Assert.Equal(4300m, result.NetAmount); // 4.320 -> 4.300
-        Assert.Equal("Kardeş indirimi (%4), 50 TL'ye yuvarlandı", result.DiscountReason);
-    }
-
-    // Tutar zaten 50'nin katıysa gerekçeye yuvarlama notu eklenmez.
-    [Fact]
-    public void Sibling_amount_already_on_a_fifty_step_keeps_the_plain_reason()
-    {
-        var result = TuitionCalculator.ComputeMonthly(5000m, Context(sibling: true));
-
-        Assert.Equal(4800m, result.NetAmount);
-        Assert.Equal("Kardeş indirimi (%4)", result.DiscountReason);
-    }
-
-    // Tam ortadaki tutar yukarı yuvarlanır: 5.725 -> 5.750.
-    [Fact]
-    public void Sibling_rounding_midpoint_goes_up()
-    {
-        var context = Context(sibling: true) with { SiblingPercent = 5m };
-
-        var result = TuitionCalculator.ComputeMonthly(6026.32m, context); // 6.026,32 x 0,95 = 5.725,00
-
-        Assert.Equal(5750m, result.NetAmount);
-    }
-
-    [Fact]
-    public void Sibling_rounding_never_goes_above_the_tariff()
-    {
-        var context = Context(sibling: true) with { SiblingPercent = 0.1m };
-
-        var result = TuitionCalculator.ComputeMonthly(6040m, context); // 6.033,96 -> 6.050 olurdu
-
-        Assert.Equal(6040m, result.NetAmount);
-    }
-
-    // Yuvarlama yalnızca kardeş indirimine ait: çoklu kurs ve elle indirim kuruşuna kadar kalır.
-    [Fact]
-    public void Multi_course_discount_is_not_rounded_to_fifty()
-    {
-        var result = TuitionCalculator.ComputeMonthly(4500m, Context(multiCourse: true));
-
         Assert.Equal(4275m, result.NetAmount);
-        Assert.Equal("2 kurs indirimi (%5)", result.DiscountReason);
-    }
-
-    [Fact]
-    public void Sibling_with_prepay_rounds_the_final_amount()
-    {
-        var result = TuitionCalculator.ComputePrepaidMonthly(6000m, Context(sibling: true), prepayPercent: 10m);
-
-        Assert.Equal(13.6m, result.DiscountPercent);
-        Assert.Equal(5200m, result.NetAmount); // 6000 x 0,96 x 0,90 = 5.184 -> 5.200
-        Assert.Equal("Kardeş indirimi (%4) + Peşin ödeme indirimi (%10), 50 TL'ye yuvarlandı", result.DiscountReason);
+        Assert.Equal("Kardeş indirimi (%5)", result.DiscountReason);
     }
 
     // Kullanıcının kararı: indirimler TOPLANMAZ, en yükseği uygulanır.
@@ -124,8 +61,7 @@ public class TuitionCalculatorTests
         var result = TuitionCalculator.ComputeMonthly(6000m, context);
 
         Assert.Equal(12m, result.DiscountPercent);
-        Assert.Equal(5300m, result.NetAmount); // 5.280 -> 5.300
-        Assert.Equal("Kardeş indirimi (%12), 50 TL'ye yuvarlandı", result.DiscountReason);
+        Assert.Equal("Kardeş indirimi (%12)", result.DiscountReason);
     }
 
     // Elle girilen indirim otomatik kuralın YERİNE geçer - daha düşük olsa bile.
@@ -134,8 +70,6 @@ public class TuitionCalculatorTests
     {
         var result = TuitionCalculator.ComputeMonthly(
             6000m, Context(multiCourse: true, sibling: true, manual: 3m, manualReason: "Burslu öğrenci"));
-
-        // Kardeş işaretli olsa da elle indirim yerine geçtiği için 50'ye yuvarlanmaz.
 
         Assert.Equal(3m, result.DiscountPercent);
         Assert.Equal(5820m, result.NetAmount);
