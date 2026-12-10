@@ -22,6 +22,15 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "2026.12.10.2",
+    date: "2026-12-10",
+    items: [
+      { audience: "all", text: "Gelişim günlüğünün en üstünde artık öğrencinin gelişim çizgisi var: iyi geçen dersler çizgiyi yükseltir, eksik geçenler indirir, takdir eşiği yatay bir çizgiyle görünür. Yanında puan, takdire kaç ders kaldığı ve son derslerin özeti duruyor." },
+      { audience: "all", text: "Ders notu yazarken \"Bu ders nasıldı?\" sorusuna Zayıf'tan Çok iyi'ye bir derece seçebilirsin; çizgi bu dereceyle hareket eder." },
+      { audience: "all", text: "Yapay zekâ yorumları artık 4 haftalık dönemler halinde, her dönem kendi kartında; eski dönemlerin yorumları kaybolmuyor, yan yana kaydırarak bakabilirsin." },
+    ],
+  },
+  {
     version: "2026.12.10",
     date: "2026-12-10",
     items: [
