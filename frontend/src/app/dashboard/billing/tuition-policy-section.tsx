@@ -160,7 +160,7 @@ function NewRateModal({ courseKind, onClose }: { courseKind: CourseKind; onClose
 }
 
 // İndirimler ayrı bir tablo değil, kurum geneli bir politika: "2 kursa katılanlar &
-// kardeşler için %5" ve "toplu ödemelerde indirim". Birlikte anlam taşıdıkları için tek
+// kardeşler için %4" ve "toplu ödemelerde indirim". Birlikte anlam taşıdıkları için tek
 // formda ve tek kaydetmede düzenlenirler - yarım kalmış bir politika bırakmasın.
 function DiscountPolicyCard() {
   const { data: policy, isLoading, isError, refetch, isFetching } = useBillingPolicy();
@@ -219,7 +219,7 @@ function DiscountPolicyCard() {
     <form onSubmit={handleSubmit} className="app-card space-y-3 p-4">
       <div>
         <h3 className="text-title">İndirim politikası</h3>
-        <p className="text-meta mt-0.5">Bir öğrenci birden fazla indirime uyuyorsa <strong>en yükseği</strong> uygulanır, toplanmaz. Bir kurs kaydına elle indirim girilmişse otomatik kurallar yerine o geçerlidir.</p>
+        <p className="text-meta mt-0.5">Bir öğrenci birden fazla indirime uyuyorsa <strong>en yükseği</strong> uygulanır, toplanmaz. Bir kurs kaydına elle indirim girilmişse otomatik kurallar yerine o geçerlidir. Kardeş indirimli aidat 50 TL&apos;nin katına yuvarlanır.</p>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">

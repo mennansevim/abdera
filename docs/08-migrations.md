@@ -398,3 +398,12 @@ email_enabled, created_at, updated_at, UNIQUE (user_id, topic))` ve `message_tem
 satırlarını siler, tabloyu ve kolonu düşürür. Kişi silmede tercih kullanıcıyla cascade gider;
 `reference_type = 'staff_notification'` job'ları silinen ekran içi satırlarla birlikte `PersonEraser`
 tarafından silinir.
+
+## Kardeş indirimi %4 (AR)
+
+**SiblingDiscountFourPercent** (`Modules/Billing/Persistence/Migrations`) - yalnızca veri, şema
+değişmez: `billing_settings.sibling_discount_percent` hâlâ seed edilmiş `5` ise `4`'e çekilir,
+`updated_by = NULL`, `updated_at = now()`. Önce aynı `WHERE` ile `audit_log`'a
+`billing_policy.updated` satırı yazılır (actor null, `BillingPolicy` uç noktasının anahtarları,
+önceki/yeni değer satırın gerçek kolonlarından `jsonb_build_object` ile). Yönetici başka bir oran
+girdiyse dokunulmaz. Yazılmış aidatlar değişmez (A1). `Down()` aynı yolla `4 → 5` döner.

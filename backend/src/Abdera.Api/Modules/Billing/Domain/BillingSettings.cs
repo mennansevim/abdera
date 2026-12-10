@@ -14,8 +14,9 @@ public class BillingSettings
     public Guid Id { get; private set; }
     // "2 kursa katılanlar için %5"
     public decimal MultiCourseDiscountPercent { get; private set; } = 5m;
-    // "kardeşler için %5"
-    public decimal SiblingDiscountPercent { get; private set; } = 5m;
+    // "kardeşler için %4" (2026-12-10'a kadar %5'ti; net tutar 50 TL'ye yuvarlanır -
+    // TuitionCalculator, docs/10-decisions.md AR).
+    public decimal SiblingDiscountPercent { get; private set; } = 4m;
     // Aidatın vade günü (ayın kaçı). Eskiden her ücret planında ayrı ayrı sorulan
     // DueDay alanıydı - okul genelinde tek bir gün yeterli, plan başına sormak
     // gereksiz bir soruydu. 1-28: şubat dahil her ayda var olan bir gün.
@@ -33,7 +34,7 @@ public class BillingSettings
     {
         Id = SingletonId,
         MultiCourseDiscountPercent = 5m,
-        SiblingDiscountPercent = 5m,
+        SiblingDiscountPercent = 4m,
         DueDayOfMonth = 1,
         UpdatedAt = now,
     };

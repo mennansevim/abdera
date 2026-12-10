@@ -173,7 +173,7 @@ export function CollectSheet({ row, year, initialPeriods, periodLabels, onClose,
         <div className="divide-y divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)] bg-white">
           <Toggle
             label={`Kardeş indirimi %${trimPercent(quote?.defaults.siblingPercent ?? 0)}`}
-            hint={row.siblingDiscount ? "Öğrenci kaydında kardeş işaretli" : "Öğrenci kaydında kardeş işaretli değil"}
+            hint={`${row.siblingDiscount ? "Öğrenci kaydında kardeş işaretli" : "Öğrenci kaydında kardeş işaretli değil"} · tutar 50 TL'ye yuvarlanır`}
             on={choice.sibling}
             onChange={(sibling) => setChoice((current) => ({ ...current, sibling }))}
           />

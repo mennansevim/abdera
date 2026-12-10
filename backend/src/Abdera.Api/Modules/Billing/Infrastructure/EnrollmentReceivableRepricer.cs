@@ -16,15 +16,22 @@ namespace Abdera.Api.Modules.Billing.Infrastructure;
 // Snapshot kuralını bozmaz: para girmiş (Paid/Partial ya da ödemesi olan Overdue), iptal
 // edilmiş veya peşin plana bağlı satıra dokunmaz. Değişen her satır audit_log'a yazılır.
 // Çağıran SaveChanges'i kendisi yapar; enrollment'ın yeni alanları bellekte uygulanmış olmalı.
+//
+// Politika değişikliğinin tek seferlik düzeltmesi de (SiblingDuesRepriceBackfill) aynı yoldan geçer:
+// `only` dokunulacak satırları daraltır, `auditAction` neden değiştiklerini söyler.
 public static class EnrollmentReceivableRepricer
 {
+    public const string EnrollmentChangeAction = "receivable.repriced_after_enrollment_change";
+
     public static async Task<int> RepriceUnpaidAsync(
-        Enrollment enrollment, AbderaDbContext db, Guid? actorId, DateTimeOffset now)
+        Enrollment enrollment, AbderaDbContext db, Guid? actorId, DateTimeOffset now,
+        Func<Receivable, bool>? only = null, string auditAction = EnrollmentChangeAction)
     {
         var candidates = await db.Receivables
             .Where(r => r.EnrollmentId == enrollment.Id && r.PrepayPlanId == null)
             .Where(r => r.Status == ReceivableStatus.Unpaid || r.Status == ReceivableStatus.Overdue)
             .ToListAsync();
+        if (only is not null) candidates = candidates.Where(only).ToList();
         if (candidates.Count == 0) return 0;
 
         var paid = await Receivables.ComputeTotalsPaidAsync(candidates.Select(r => r.Id), db);
@@ -54,7 +61,7 @@ public static class EnrollmentReceivableRepricer
             });
             receivable.Reprice(breakdown, null, now);
             db.AuditLogs.Add(AuditLog.Record(
-                actorId, "receivable.repriced_after_enrollment_change", nameof(Receivable), receivable.Id, now,
+                actorId, auditAction, nameof(Receivable), receivable.Id, now,
                 beforeJson: before,
                 afterJson: JsonSerializer.Serialize(new
                 {

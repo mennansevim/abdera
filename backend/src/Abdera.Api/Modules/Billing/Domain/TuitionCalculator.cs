@@ -6,8 +6,11 @@ namespace Abdera.Api.Modules.Billing.Domain;
 // İki bağımsız indirim ekseni var ve bilinçli olarak farklı davranırlar:
 //
 //   1. ÖĞRENCİ İNDİRİMİ (çoklu kurs / kardeş) - aylık tutarı düşürür. Karar: birden
-//      fazlası uygulanabiliyorsa EN YÜKSEĞİ alınır, toplanmaz (%5 + %5 = %5). Veliye
+//      fazlası uygulanabiliyorsa EN YÜKSEĞİ alınır, toplanmaz (%5 + %4 = %5). Veliye
 //      anlatması en kolay ve sürpriz indirim üretmeyen kural.
+//      Kardeş indirimi uygulanan aidatın net tutarı 50 TL'nin katına yuvarlanır (6.000 x
+//      %4 = 5.760 -> 5.750, docs/10-decisions.md AR). Yalnızca kardeş indirimi seçilmişse:
+//      çoklu kurs ve elle girilen indirim kuruşuna kadar hesaplanır.
 //      Elle girilen indirim (Enrollment.ManualDiscountPercent) bu kuralın YERİNE geçer -
 //      admin bilinçli bir karar vermiştir, otomatik kural onu ezmemeli.
 //
@@ -26,27 +29,37 @@ public static class TuitionCalculator
 
     public record Breakdown(decimal BaseAmount, decimal DiscountPercent, string? DiscountReason, decimal NetAmount);
 
+    // Kardeş indirimli aidatın yuvarlandığı adım ve gerekçeye eklenen not. Yuvarlama tutarı
+    // değiştirdiyse not gerekçeye yazılır: aidat satırına bakan kişi 6.000 x %4 = 5.760
+    // beklerken 5.750'yi gördüğünde nedenini satırın kendisinden okur (fiyat snapshot'ı).
+    public const decimal SiblingRoundingStep = 50m;
+    public const string SiblingRoundingNote = "50 TL'ye yuvarlandı";
+
+    private readonly record struct ResolvedDiscount(decimal Percent, string? Reason, bool RoundToStep);
+
     public static decimal Round(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
 
     // Tek bir ayın aidatı - peşin ödeme söz konusu değilken kullanılır.
     public static Breakdown ComputeMonthly(decimal baseAmount, DiscountContext context)
     {
-        var (percent, reason) = StudentDiscount(context);
-        return Build(baseAmount, percent, reason);
+        var student = ResolveStudentDiscount(context);
+        return Build(baseAmount, student.Percent, student.Reason, student.RoundToStep);
     }
 
     // Peşin ödeme kampanyasında bir ayın aidatı: öğrenci indirimi + peşin indirimi.
     public static Breakdown ComputePrepaidMonthly(decimal baseAmount, DiscountContext context, decimal prepayPercent)
     {
-        var (studentPercent, studentReason) = StudentDiscount(context);
-        if (prepayPercent <= 0) return Build(baseAmount, studentPercent, studentReason);
+        var student = ResolveStudentDiscount(context);
+        var (studentPercent, studentReason) = (student.Percent, student.Reason);
+        if (prepayPercent <= 0) return Build(baseAmount, studentPercent, studentReason, student.RoundToStep);
 
         // Bileşik: %5 ve %10 birlikte %15 değil %14,5 eder. Toplayıp yazmak tutarı
         // yanlış hesaplardı - önce birini, sonra kalana diğerini uygularız.
         var combined = Round(100m - (100m - studentPercent) * (100m - prepayPercent) / 100m);
         var prepayReason = $"Peşin ödeme indirimi (%{Trim(prepayPercent)})";
         var reason = studentReason is null ? prepayReason : $"{studentReason} + {prepayReason}";
-        return Build(baseAmount, combined, reason);
+        // Kardeş indirimi peşin indirimle birleşince de yuvarlanan, velinin ödediği son tutardır.
+        return Build(baseAmount, combined, reason, student.RoundToStep);
     }
 
     // Verilen ay sayısı için geçerli kademe: MinMonths'u aşmayan kademeler arasından
@@ -57,30 +70,38 @@ public static class TuitionCalculator
             .DefaultIfEmpty(0m)
             .Max();
 
-    // Öğrenci indirimi tek başına - peşin ödeme ekranı "bu öğrenci zaten %5 alıyor"
+    // Öğrenci indirimi tek başına - peşin ödeme ekranı "bu öğrenci zaten %4 alıyor"
     // bilgisini taban tutardan bağımsız göstermek için kullanır.
     public static (decimal Percent, string? Reason) StudentDiscount(DiscountContext context)
+    {
+        var resolved = ResolveStudentDiscount(context);
+        return (resolved.Percent, resolved.Reason);
+    }
+
+    private static ResolvedDiscount ResolveStudentDiscount(DiscountContext context)
     {
         if (context.ManualPercent is { } manual && manual > 0)
         {
             var reason = string.IsNullOrWhiteSpace(context.ManualReason)
                 ? $"Özel indirim (%{Trim(manual)})"
                 : $"{context.ManualReason.Trim()} (%{Trim(manual)})";
-            return (Round(manual), reason);
+            return new ResolvedDiscount(Round(manual), reason, RoundToStep: false);
         }
 
-        var candidates = new List<(decimal Percent, string Reason)>();
+        var candidates = new List<ResolvedDiscount>();
         if (context.AttendsMultipleCourses && context.MultiCoursePercent > 0)
-            candidates.Add((context.MultiCoursePercent, $"2 kurs indirimi (%{Trim(context.MultiCoursePercent)})"));
+            candidates.Add(new ResolvedDiscount(
+                context.MultiCoursePercent, $"2 kurs indirimi (%{Trim(context.MultiCoursePercent)})", RoundToStep: false));
         if (context.HasSibling && context.SiblingPercent > 0)
-            candidates.Add((context.SiblingPercent, $"Kardeş indirimi (%{Trim(context.SiblingPercent)})"));
+            candidates.Add(new ResolvedDiscount(
+                context.SiblingPercent, $"Kardeş indirimi (%{Trim(context.SiblingPercent)})", RoundToStep: true));
 
-        if (candidates.Count == 0) return (0m, null);
+        if (candidates.Count == 0) return new ResolvedDiscount(0m, null, RoundToStep: false);
 
         // "En yüksek olan uygulanır" - eşitlikte ilk sıradaki (çoklu kurs) kazanır,
         // böylece sonuç sıralamadan bağımsız ve tekrarlanabilir olur.
         var best = candidates.OrderByDescending(candidate => candidate.Percent).First();
-        return (Round(best.Percent), best.Reason);
+        return best with { Percent = Round(best.Percent) };
     }
 
     // Tahsilatta elle girilen tutar (kullanıcı isteği: "ödenecek rakamı o anda editleyebileyim,
@@ -144,12 +165,24 @@ public static class TuitionCalculator
         return new Breakdown(month.BaseAmount, percent, reason, Round(net));
     }
 
-    private static Breakdown Build(decimal baseAmount, decimal percent, string? reason)
+    private static Breakdown Build(decimal baseAmount, decimal percent, string? reason, bool roundToStep)
     {
         var rounded = Round(baseAmount);
         if (percent <= 0) return new Breakdown(rounded, 0m, null, rounded);
 
         var net = Round(rounded * (100m - percent) / 100m);
+        if (roundToStep)
+        {
+            // En yakın 50'ye (5.760 -> 5.750, tam ortada 5.725 -> 5.750). Tarifenin üstüne çıkamaz.
+            var stepped = Math.Round(net / SiblingRoundingStep, 0, MidpointRounding.AwayFromZero) * SiblingRoundingStep;
+            stepped = Math.Clamp(stepped, 0m, rounded);
+            if (stepped != net)
+            {
+                net = stepped;
+                reason = $"{reason}, {SiblingRoundingNote}";
+            }
+        }
+
         return new Breakdown(rounded, percent, reason, net);
     }
 
