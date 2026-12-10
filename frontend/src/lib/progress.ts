@@ -25,6 +25,7 @@ export interface ProgressEntry {
   pieceResourceVisibleToGuardian: boolean;
   parentComment: string | null;
   parentCommentApprovedAt: string | null;
+  rating: number | null;
 }
 
 export interface StudentProgress {
@@ -57,30 +58,74 @@ export function useStudentProgress(studentId: string) {
   });
 }
 
-// Gelişim ekranındaki "Genel gelişim" yorumu: öğretmen notlarından AI ile üretilir. Sunucu
-// yorumu kaydeder: ilk yorum 4 not girilince oluşur, sonrasında en fazla ayda bir yenilenir;
-// arada kayıtlı yorum anında döner. Üretildiği açılış birkaç saniye sürebilir.
-export interface ProgressSummary {
-  status: "Ready" | "NoNotes" | "NotEnoughNotes" | "Unavailable" | "Failed";
+// Yapay zekâ yorumları 4 haftalık dönemler halinde (backend StudentProgressSummary.cs,
+// docs/10-decisions.md AS): her dönem bitince bir kez üretilir, eski yorumlar kalır. En yeni
+// dönem önce gelir. Bir açılışta en fazla iki dönem üretildiği için birkaç saniye sürebilir.
+export type ProgressPeriodStatus = "Ready" | "Waiting" | "Queued" | "Unavailable" | "Failed";
+
+export interface ProgressPeriodSummary {
+  start: string;
+  // Dönemin son günü (dahil), YYYY-MM-DD.
+  end: string;
+  isCurrent: boolean;
+  noteCount: number;
+  status: ProgressPeriodStatus;
   summary: string | null;
   generatedAt: string | null;
-  // Yorumun kapsadığı not sayısı.
-  sourceNoteCount: number;
-  // Şu anki toplam not sayısı - fazlası bir sonraki aylık yenilemede yoruma girer.
-  noteCount: number;
-  minimumNotes: number;
-  // Kayıtlı yorumun en erken yenileneceği gün (YYYY-MM-DD).
-  nextRefreshOn: string | null;
   // Sağlayıcı geçici hata verdiyse son üretilen yorum döner; yeni notları henüz kapsamıyor.
   isStale: boolean;
 }
 
-export function useProgressSummary(studentId: string) {
+export interface ProgressSummaries {
+  aiAvailable: boolean;
+  periods: ProgressPeriodSummary[];
+}
+
+export function useProgressSummaries(studentId: string) {
   return useQuery({
-    queryKey: ["student-progress-summary", studentId],
-    queryFn: () => api.get<ProgressSummary>(`/api/students/${studentId}/progress-summary`),
+    queryKey: ["student-progress-summaries", studentId],
+    queryFn: () => api.get<ProgressSummaries>(`/api/students/${studentId}/progress-summaries`),
     enabled: !!studentId,
     staleTime: 5 * 60_000,
+  });
+}
+
+// Gelişim çizgisi (backend StudentGrowth.cs + GrowthTrack.cs, AS). Hesap sunucuda; ön yüz
+// yalnızca çizer. Her enstrümana ayrı çizgi.
+export type GrowthPointKind = "Rated" | "Unrated" | "Absent" | "Excused";
+
+export interface GrowthPoint {
+  lessonId: string;
+  startAt: string;
+  kind: GrowthPointKind;
+  rating: number | null;
+  ratingInferred: boolean;
+  delta: number;
+  score: number;
+  note: string | null;
+}
+
+export interface GrowthTrack {
+  instrumentId: string;
+  instrumentName: string;
+  score: number;
+  lessonsToTakdirGood: number;
+  lessonsToTakdirExcellent: number;
+  points: GrowthPoint[];
+}
+
+export interface StudentGrowth {
+  startScore: number;
+  takdirScore: number;
+  tesekkurScore: number;
+  tracks: GrowthTrack[];
+}
+
+export function useStudentGrowth(studentId: string) {
+  return useQuery({
+    queryKey: ["student-growth", studentId],
+    queryFn: () => api.get<StudentGrowth>(`/api/students/${studentId}/growth`),
+    enabled: !!studentId,
   });
 }
 
@@ -126,13 +171,15 @@ export function useCreateProgressNote(studentId: string) {
       pieceTargetDate?: string;
       pieceResourceUrl?: string;
       pieceResourceVisibleToGuardian?: boolean;
+      rating?: number;
     }) => {
       const { lessonId, ...note } = body;
       return api.post(`/api/lessons/${lessonId}/notes`, note);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["student-progress", studentId] });
-      queryClient.invalidateQueries({ queryKey: ["student-progress-summary", studentId] });
+      queryClient.invalidateQueries({ queryKey: ["student-progress-summaries", studentId] });
+      queryClient.invalidateQueries({ queryKey: ["student-growth", studentId] });
       queryClient.invalidateQueries({ queryKey: ["previous-lesson-note"] });
       queryClient.invalidateQueries({ queryKey: ["calendar"] });
       queryClient.invalidateQueries({ queryKey: ["pending-lesson-notes"] });
@@ -160,14 +207,15 @@ export function useRevokeParentComment(studentId: string) {
 }
 
 // Öğretmen yalnızca kendi yazdığı notu silebilir (backend LessonNotes.DeleteAsync). Silme
-// "Genel gelişim" yorumunu ve yorum bekleyen ders listesini de etkiler.
+// dönem yorumunu, gelişim çizgisini ve yorum bekleyen ders listesini de etkiler.
 export function useDeleteLessonNote(studentId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (noteId: string) => api.delete<void>(`/api/lesson-notes/${noteId}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["student-progress", studentId] });
-      queryClient.invalidateQueries({ queryKey: ["student-progress-summary", studentId] });
+      queryClient.invalidateQueries({ queryKey: ["student-progress-summaries", studentId] });
+      queryClient.invalidateQueries({ queryKey: ["student-growth", studentId] });
       queryClient.invalidateQueries({ queryKey: ["previous-lesson-note"] });
       queryClient.invalidateQueries({ queryKey: ["pending-lesson-notes"] });
       queryClient.invalidateQueries({ queryKey: ["lesson-notes"] });

@@ -280,7 +280,8 @@ public static class DevelopmentMockData
                             NextGoal(item.Instrument.Code, week),
                             piece,
                             difficulty,
-                            noteAt);
+                            noteAt,
+                            rating: MockRating(random));
 
                         // Notların bir kısmı veliye açılmış olsun: aksi halde demo ortamında
                         // veli portalinin gelişim sekmesi tamamen boş görünüyordu ve öğretmen
@@ -370,6 +371,17 @@ public static class DevelopmentMockData
         "GUITAR" => week % 3 == 0 ? "akor geçişleri" : week % 3 == 1 ? "sağ el ritmi" : "temiz entonasyon",
         "VIOLIN" => week % 3 == 0 ? "yay kontrolü" : week % 3 == 1 ? "entonasyon" : "cümleleme",
         _ => week % 3 == 0 ? "temel groove" : week % 3 == 1 ? "koordinasyon" : "dinamik kontrol",
+    };
+
+    // Gelişim çizgisi demo ortamında boş kalmasın (AS): çoğu ders İyi/Standart, arada Çok iyi
+    // ve birkaç Eksik/Zayıf.
+    private static int MockRating(Random random) => random.NextDouble() switch
+    {
+        < .16 => 5,
+        < .58 => 4,
+        < .86 => 3,
+        < .97 => 2,
+        _ => 1,
     };
 
     private static string ProgressNote(string studentName, int week, AttendanceStatus attendance, int difficulty)

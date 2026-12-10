@@ -30,10 +30,18 @@ public record ProgressSummaryNote(
     string? Practiced,
     string? Note,
     string? Homework,
-    string? NextGoal);
+    string? NextGoal,
+    // Öğretmenin seçtiği ders derecesi (1-5) ya da hızlı not cümlelerinden çıkarımı (GrowthTrack).
+    int? Rating = null);
 
 // Notlar eskiden yeniye sıralı gelir. Sağlayıcıya öğrencinin yalnızca adı gider - soyadı,
 // veli veya iletişim bilgisi gibi tanımlayıcı veri gönderilmez.
-public record ProgressSummaryRequest(string? StudentFirstName, IReadOnlyList<ProgressSummaryNote> Notes);
+//
+// Yorumlar 4 haftalık dönemler için üretilir (AS); PeriodStart/PeriodEnd modele dönemi söyler.
+public record ProgressSummaryRequest(
+    string? StudentFirstName,
+    IReadOnlyList<ProgressSummaryNote> Notes,
+    DateOnly? PeriodStart = null,
+    DateOnly? PeriodEnd = null);
 
 public record ProgressSummaryResult(bool Success, string? Summary, string? Error);

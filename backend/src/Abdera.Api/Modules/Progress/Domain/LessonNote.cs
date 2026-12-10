@@ -21,6 +21,9 @@ public class LessonNote
     public string? NextGoal { get; private set; }
     public string? PieceTitle { get; private set; }
     public int? PieceDifficulty { get; private set; }
+    // Ders derecesi 1-5 (Zayıf..Çok iyi), gelişim çizgisini hareket ettirir (GrowthTrack, AS).
+    // Boş olabilir: alan eklenmeden önce yazılan ve WhatsApp'tan gelen notlar.
+    public int? Rating { get; private set; }
     public string? PieceComposer { get; private set; }
     public RepertoireStatus? PieceStatus { get; private set; }
     public DateOnly? PieceTargetDate { get; private set; }
@@ -41,10 +44,13 @@ public class LessonNote
         RepertoireStatus? pieceStatus = null,
         DateOnly? pieceTargetDate = null,
         string? pieceResourceUrl = null,
-        bool pieceResourceVisibleToGuardian = false)
+        bool pieceResourceVisibleToGuardian = false,
+        int? rating = null)
     {
         if (pieceDifficulty is < 1 or > 5)
             throw new ArgumentOutOfRangeException(nameof(pieceDifficulty), "Eser zorluğu 1 ile 5 arasında olmalı.");
+        if (!GrowthTrack.IsValidRating(rating))
+            throw new ArgumentOutOfRangeException(nameof(rating), "Ders derecesi 1 ile 5 arasında olmalı.");
         if (!string.IsNullOrWhiteSpace(pieceResourceUrl) &&
             (!Uri.TryCreate(pieceResourceUrl, UriKind.Absolute, out var resourceUri) ||
              resourceUri.Scheme is not ("https" or "http")))
@@ -61,6 +67,7 @@ public class LessonNote
             NextGoal = Trim(nextGoal),
             PieceTitle = Trim(pieceTitle),
             PieceDifficulty = pieceDifficulty,
+            Rating = rating,
             PieceComposer = Trim(pieceComposer),
             PieceStatus = pieceStatus,
             PieceTargetDate = pieceTargetDate,

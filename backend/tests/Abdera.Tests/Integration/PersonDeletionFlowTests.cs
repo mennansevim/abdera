@@ -164,7 +164,7 @@ public class PersonDeletionFlowTests : IClassFixture<AbderaWebApplicationFactory
         Assert.NotEmpty(paymentIds);
         // Test ortamında AI kapalı; önbellek satırı elle kurulur ki silme kapsamı sınansın.
         db.ProgressSummaries.Add(ProgressSummary.Create(
-            seeded.StudentId, null, "Genel gelişim yorumu.", 1, DateTimeOffset.UtcNow, "test-model", DateTimeOffset.UtcNow));
+            seeded.StudentId, null, ProgressPeriod.StartFor(DateOnly.FromDateTime(DateTime.UtcNow)), "Genel gelişim yorumu.", 1, DateTimeOffset.UtcNow, "test-model", DateTimeOffset.UtcNow));
         // Dönem karnesi öğrenciye ve kurs kaydına bağlıdır (issue #15).
         var karne = TermReport.Create(seeded.StudentId, seeded.EnrollmentId, seeded.TeacherId,
             ReportTerm.Containing(DateOnly.FromDateTime(DateTime.UtcNow)), DateTimeOffset.UtcNow);
@@ -335,7 +335,7 @@ public class PersonDeletionFlowTests : IClassFixture<AbderaWebApplicationFactory
         Assert.NotNull(userId);
         // Öğretmen kapsamlı AI yorum önbelleği FK ile öğretmene bağlı; silmeyi engellememeli.
         db.ProgressSummaries.Add(ProgressSummary.Create(
-            seeded.StudentId, seeded.TeacherId, "Genel gelişim yorumu.", 1, DateTimeOffset.UtcNow, "test-model", DateTimeOffset.UtcNow));
+            seeded.StudentId, seeded.TeacherId, ProgressPeriod.StartFor(DateOnly.FromDateTime(DateTime.UtcNow)), "Genel gelişim yorumu.", 1, DateTimeOffset.UtcNow, "test-model", DateTimeOffset.UtcNow));
         // Haftalık ders ödemesi (O1): ücret ve ödeme satırı öğretmene bağlı, silinmeli; gider
         // defterindeki karşılığı okulun kaydıdır ve kalmalı.
         var now = DateTimeOffset.UtcNow;

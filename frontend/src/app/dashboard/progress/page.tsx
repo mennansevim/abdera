@@ -10,11 +10,12 @@ import { FormActions, FormMessage, Modal, PageHeader } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { byDisplayName, useStudents, useTeacherOverviews, type Student, type Teacher } from "@/lib/people";
 import { buildProgressAnalysis, type PieceInsight, type ProgressAnalysis } from "@/lib/progress-analysis";
-import { useCreateProgressNote, useDeleteLessonNote, useRevokeParentComment, useProgressSummary, useSetParentComment, useStudentProgress, type ProgressEntry } from "@/lib/progress";
+import { useCreateProgressNote, useDeleteLessonNote, useRevokeParentComment, useSetParentComment, useStudentProgress, type ProgressEntry } from "@/lib/progress";
 import { useCalendar, type CalendarLesson } from "@/lib/scheduling";
 import { useMe } from "@/lib/use-auth";
 import { useSessionState } from "@/lib/use-session-state";
 import { PendingLessonNotes } from "../pending-lesson-notes";
+import { ProgressOverview } from "./progress-overview";
 import { TermReportsPanel } from "./term-reports-panel";
 
 type TimelineFilter = "all" | "pieces" | "homework";
@@ -135,11 +136,6 @@ function ProgressPageContent() {
         description="Ders notları, ödevler ve çalışılan eserler."
       />
 
-      {/* Ana ekrandan buraya taşındı (kullanıcı isteği: "bildirimleri ana ekrandan kaldır").
-          Liste yalnızca öğretmen hesabında vardır; yönetici için uç 403 döner. */}
-      {canWrite && <PendingLessonNotes />}
-      {(canWrite || isAdmin) && <TermReportsPanel isAdmin={isAdmin} />}
-
       <StudentBar
         students={visibleStudents}
         student={activeStudent}
@@ -155,6 +151,16 @@ function ProgressPageContent() {
         onSelect={(studentId) => { setSelectedStudentId(studentId); setShowComposer(false); setTimelineFilter("all"); }}
         onAdd={canWrite ? () => setShowComposer(true) : undefined}
       />
+
+      {/* Tek gelişim ekranı (AS): en üstte gelişim çizgisi + küçük ayrıntılar, altında
+          4 haftalık yapay zekâ yorumları. */}
+      {activeStudent && <ProgressOverview key={`overview-${activeStudent.id}`} studentId={activeStudent.id} />}
+
+      {/* Ana ekrandan buraya taşındı (kullanıcı isteği: "bildirimleri ana ekrandan kaldır").
+          Liste yalnızca öğretmen hesabında vardır; yönetici için uç 403 döner. Grafik en üstte
+          kalsın diye öğrenci seçicinin ve gelişim çizgisinin altına alındı. */}
+      {canWrite && <PendingLessonNotes />}
+      {(canWrite || isAdmin) && <TermReportsPanel isAdmin={isAdmin} />}
 
       {!studentsLoading && !studentsError && !activeStudent ? (
         <div className="app-card grid min-h-64 place-items-center p-8 text-center">
@@ -176,7 +182,7 @@ function ProgressPageContent() {
             {!progressLoading && !progressError && <CurrentFocus entries={entries} />}
             {!progressLoading && !progressError && entries.length > 0 && (
               <div className="xl:sticky xl:top-4 xl:col-start-2 xl:row-span-2 xl:row-start-1">
-                <SummaryCard analysis={analysis} studentId={activeStudent.id} />
+                <SummaryCard analysis={analysis} />
               </div>
             )}
             <Timeline
@@ -338,7 +344,7 @@ function FocusItem({ label, tone, text, entry }: { label: string; tone: "warning
 
 // Eski dört istatistik kartı + koyu özet paneli tek, açık zeminli "Genel gelişim" kartına indi:
 // öğretmen notlarından üretilen yapay zekâ yorumu, üç sayı ve repertuvar.
-function SummaryCard({ analysis, studentId }: { analysis: ProgressAnalysis; studentId: string }) {
+function SummaryCard({ analysis }: { analysis: ProgressAnalysis }) {
   const [showAllPieces, setShowAllPieces] = useState(false);
   const pieces = showAllPieces ? analysis.pieces : analysis.pieces.slice(0, PIECE_PREVIEW_COUNT);
   const stats = [
@@ -351,7 +357,6 @@ function SummaryCard({ analysis, studentId }: { analysis: ProgressAnalysis; stud
     <section className="app-card overflow-hidden" aria-labelledby="general-progress-title">
       <div className="p-4">
         <h2 id="general-progress-title" className="text-title">Genel gelişim</h2>
-        <AiProgressSummary studentId={studentId} />
         <dl className="mt-3 grid grid-cols-3 divide-x divide-[var(--line)] rounded-xl bg-[var(--surface-muted)]/60 py-2.5 text-center">
           {stats.map((stat) => (
             <div key={stat.label} title={stat.hint} className="px-1">
@@ -381,55 +386,6 @@ function SummaryCard({ analysis, studentId }: { analysis: ProgressAnalysis; stud
       </div>
 
     </section>
-  );
-}
-
-// Yorum sunucuda üretilip kaydedilir: ilk yorum 4 nottan sonra, sonrasında ayda bir yenilenir.
-// Kural tabanlı eski özet metni (buildProgressAnalysis.summary) burada artık gösterilmiyor:
-// "yapay zekâ" etiketi yalnızca gerçekten modelden gelen metnin üstünde durmalı.
-function AiProgressSummary({ studentId }: { studentId: string }) {
-  const { data, isLoading, isError, isFetching, refetch } = useProgressSummary(studentId);
-  if (!isLoading && !isError && data?.status === "NoNotes") return null;
-
-  return (
-    <div className="mt-3 rounded-xl border border-[var(--brand)]/20 bg-[var(--brand-soft)]/45 p-3" aria-live="polite" aria-busy={isLoading}>
-      <p className="flex items-center gap-1.5 text-[.75rem] font-bold uppercase tracking-[.06em] text-[var(--brand-strong)]">
-        <Icon name="sparkles" className="h-3.5 w-3.5 shrink-0" /> Yapay zekâ yorumu
-      </p>
-      {isLoading ? (
-        <div className="mt-2 space-y-1.5">
-          <div className="skeleton h-3.5 rounded" />
-          <div className="skeleton h-3.5 rounded" />
-          <div className="skeleton h-3.5 w-2/3 rounded" />
-          <p className="pt-1 text-[.75rem] text-[var(--muted)]">Ders notları yorumlanıyor…</p>
-        </div>
-      ) : data?.status === "NotEnoughNotes" ? (
-        <p className="mt-1.5 text-sm text-[var(--muted)]">
-          Yapay zekâ yorumu {data.minimumNotes} öğretmen notu girildikten sonra oluşur ({data.noteCount}/{data.minimumNotes}). Sonrasında ayda bir yenilenir.
-        </p>
-      ) : data?.status === "Unavailable" ? (
-        // Gizlemek yerine yerini gösterir: kutu hiç görünmeyince "yapay zekâ yorumu nerede?"
-        // sorusu cevapsız kalıyordu. Sunucuda Ai__Provider=OpenAi + Ai__ApiKey tanımlanınca dolar.
-        <p className="mt-1.5 text-sm text-[var(--muted)]">Yapay zekâ yorumu şu an kapalı. Okul için bir yapay zekâ anahtarı tanımlandığında öğretmen notlarından otomatik oluşur.</p>
-      ) : isError || data?.status === "Failed" || !data?.summary ? (
-        <div className="mt-1.5">
-          <p className="text-sm text-[var(--muted)]">Yorum şu an hazırlanamadı.</p>
-          <button type="button" onClick={() => void refetch()} disabled={isFetching} className="mt-1 min-h-11 text-xs font-bold text-[var(--brand-strong)] underline disabled:opacity-50">{isFetching ? "Deneniyor…" : "Tekrar dene"}</button>
-        </div>
-      ) : (
-        <>
-          <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed">{data.summary}</p>
-          <p className="mt-2 text-[.75rem] text-[var(--muted)]">
-            {data.isStale
-              ? "Son notları henüz kapsamıyor; bir sonraki açılışta yenilenecek."
-              : `${data.sourceNoteCount} öğretmen notundan üretildi${data.generatedAt ? ` · ${formatDate(data.generatedAt, true)}` : ""}`}
-            {!data.isStale && data.nextRefreshOn && (
-              <> · Ayda bir yenilenir, sonraki {formatDate(data.nextRefreshOn, true)}{data.noteCount > data.sourceNoteCount ? ` (${data.noteCount - data.sourceNoteCount} yeni not eklenecek)` : ""}</>
-            )}
-          </p>
-        </>
-      )}
-    </div>
   );
 }
 
@@ -467,6 +423,7 @@ function ProgressComposer({ studentId, lessons, onClose }: { studentId: string; 
   const [note, setNote] = useState("");
   const [homework, setHomework] = useState("");
   const [nextGoal, setNextGoal] = useState("");
+  const [rating, setRating] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const activeLessonId = lessonId || lessons[0]?.id || "";
 
@@ -475,6 +432,7 @@ function ProgressComposer({ studentId, lessons, onClose }: { studentId: string; 
     if (patch.practiced !== undefined) setPracticed(patch.practiced);
     if (patch.homework !== undefined) setHomework(patch.homework);
     if (patch.nextGoal !== undefined) setNextGoal(patch.nextGoal);
+    if (patch.rating !== undefined) setRating(patch.rating);
   }
 
   async function handleSubmit(event: FormEvent) {
@@ -483,7 +441,7 @@ function ProgressComposer({ studentId, lessons, onClose }: { studentId: string; 
     if (!note && !practiced && !homework && !nextGoal) { setError("En az bir gelişim alanı doldurmalısın."); return; }
     setError(null);
     try {
-      await createNote.mutateAsync({ lessonId: activeLessonId, practiced: practiced || undefined, note: note || undefined, homework: homework || undefined, nextGoal: nextGoal || undefined });
+      await createNote.mutateAsync({ lessonId: activeLessonId, practiced: practiced || undefined, note: note || undefined, homework: homework || undefined, nextGoal: nextGoal || undefined, rating: rating ?? undefined });
       onClose();
     } catch (err) {
       setError(err instanceof ApiError ? err.detail ?? err.title : "Gelişim notu kaydedilemedi.");
@@ -493,7 +451,7 @@ function ProgressComposer({ studentId, lessons, onClose }: { studentId: string; 
   return <form onSubmit={handleSubmit}>
     {!lessons.length ? <p className="text-sm text-[var(--muted)]">Bu öğrenci için yakın tarihli ders bulunamadı. Önce takvimden bir ders oluşturmalısın.</p> : <div className="grid gap-3.5">
       <label className="form-label sm:max-w-md">Ders<select value={activeLessonId} onChange={(event) => setLessonId(event.target.value)} className="field text-sm">{lessons.map((lesson) => <option key={lesson.id} value={lesson.id}>{formatDate(lesson.startAt, true)} · {formatTime(lesson.startAt)} · {lesson.instrumentName}</option>)}</select></label>
-      <QuickNoteBar key={activeLessonId} lessonId={activeLessonId} draft={{ note, practiced, homework, nextGoal }} onApply={applyQuick} />
+      <QuickNoteBar key={activeLessonId} lessonId={activeLessonId} draft={{ note, practiced, homework, nextGoal, rating }} onApply={applyQuick} />
       <label className="form-label"><span>Ne çalışıldı?</span><input value={practiced} onChange={(event) => setPracticed(event.target.value)} className="field text-sm" placeholder="Örn. Sol majör gam, legato" /></label>
       <label className="form-label rounded-xl border border-[var(--line)] bg-[var(--surface-muted)]/55 p-3"><span>Öğretmen notu <span className="font-medium">· yalnızca okul ekibi görür</span></span><textarea value={note} onChange={(event) => setNote(event.target.value)} rows={3} className="field resize-y bg-white text-sm" placeholder="Bugünkü ilerleme, güçlü taraflar ve dikkat edilmesi gerekenler…" /><span className="text-meta mt-1.5 block">Bu alan veli portalına gönderilmez. Veliye paylaşılacak metin, kayıt sonrasında ayrı olarak hazırlanır ve onaylanır.</span></label>
       <div className="grid gap-3 sm:grid-cols-2"><label className="form-label"><span>Ödev</span><textarea value={homework} onChange={(event) => setHomework(event.target.value)} rows={2} className="field resize-y text-sm" placeholder="Bir sonraki derse kadar" /></label><label className="form-label"><span>Sonraki hedef</span><textarea value={nextGoal} onChange={(event) => setNextGoal(event.target.value)} rows={2} className="field resize-y text-sm" placeholder="Bir sonraki odak" /></label></div>

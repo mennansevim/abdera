@@ -70,6 +70,7 @@ function PendingLessonNoteForm({ lessonId }: { lessonId: string }) {
   const [practiced, setPracticed] = useState("");
   const [homework, setHomework] = useState("");
   const [nextGoal, setNextGoal] = useState("");
+  const [rating, setRating] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   function applyQuick(patch: QuickNotePatch) {
@@ -77,6 +78,7 @@ function PendingLessonNoteForm({ lessonId }: { lessonId: string }) {
     if (patch.practiced !== undefined) setPracticed(patch.practiced);
     if (patch.homework !== undefined) setHomework(patch.homework);
     if (patch.nextGoal !== undefined) setNextGoal(patch.nextGoal);
+    if (patch.rating !== undefined) setRating(patch.rating);
   }
 
   async function handleSave() {
@@ -91,6 +93,7 @@ function PendingLessonNoteForm({ lessonId }: { lessonId: string }) {
         practiced: practiced.trim() || undefined,
         homework: homework.trim() || undefined,
         nextGoal: nextGoal.trim() || undefined,
+        rating: rating ?? undefined,
       });
     } catch (err) {
       setError(err instanceof ApiError ? err.detail ?? err.title : "Kaydedilemedi.");
@@ -99,7 +102,7 @@ function PendingLessonNoteForm({ lessonId }: { lessonId: string }) {
 
   return (
     <div className="space-y-3 border-t border-[var(--line)] bg-[var(--surface-muted)] p-3 sm:p-4">
-      <QuickNoteBar lessonId={lessonId} draft={{ note, practiced, homework, nextGoal }} onApply={applyQuick} />
+      <QuickNoteBar lessonId={lessonId} draft={{ note, practiced, homework, nextGoal, rating }} onApply={applyQuick} />
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="sm:col-span-2"><span className="text-meta mb-1.5 block font-bold">Öğretmen notu <span className="font-medium">· yalnızca ekip görür</span></span><textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} placeholder="Dersteki ilerleme, dikkat edilmesi gerekenler…" className="field resize-y text-xs" /></label>
         <label><span className="text-meta mb-1.5 block font-bold">Ne çalışıldı?</span><input value={practiced} onChange={(event) => setPracticed(event.target.value)} className="field text-xs" placeholder="Örn. Gam ve etüt" /></label>

@@ -1,34 +1,35 @@
 namespace Abdera.Api.Modules.Progress.Domain;
 
-// Gelişim ekranındaki "Genel gelişim" yorumunun önbelleği (docs/10-decisions.md C3 güncellemesi).
+// Gelişim ekranındaki yapay zekâ yorumları: her 4 haftalık dönem için bir yorum
+// (docs/10-decisions.md AS; C3/L bölümündeki "ayda bir yenilenen tek yorum" politikasının yerini aldı).
 //
-// Yorum öğretmen notlarından AI ile üretilir; her ekran açılışında sağlayıcıya gitmemek için
-// son üretilen metin burada durur ve yalnızca kaynak notlar değiştiğinde yenilenir. Notlar
-// güncellenmez (LessonNotes), bu yüzden "not sayısı + en yeni notun zamanı" parmak izi yeni
-// bir not girildiğini güvenle yakalar. Not silinince bu satır da silinir (LessonNotes.DeleteAsync):
-// silinen notu özetleyen yorum ay sonuna kadar gösterilmesin.
+// Kullanıcı isteği: "her yapay zeka yorumunu 4 haftalık paletlerde ekranda gösterebilelim."
+// Eskiden öğrenci başına tek satır vardı ve her ay üzerine yazılıyordu; artık her dönem kendi
+// satırını tutar, eski yorumlar kaybolmaz. Dönemi ProgressPeriod belirler (sabit pazartesiden
+// 28 günlük bloklar, ders gününe göre).
+//
+// Yorum dönemin notlarından üretilir. Parmak izi ("dönemdeki not sayısı + en yeni notun zamanı")
+// döneme sonradan yazılan bir notu yakalar. Not silinince yalnızca o dönemin satırı silinir
+// (LessonNotes.DeleteAsync): silinen notu özetleyen yorum gösterilmesin.
 //
 // TeacherId kapsamı: öğretmen gelişim ekranında yalnızca KENDİ notlarını görür
 // (StudentProgress.ListAsync). Başka öğretmenin notlarından üretilmiş bir yorumu ona göstermek
-// o notları dolaylı yoldan sızdırırdı; bu yüzden özet (öğrenci, öğretmen) başına tutulur.
+// o notları dolaylı yoldan sızdırırdı; bu yüzden yorum (öğrenci, öğretmen, dönem) başına tutulur.
 // TeacherId null = tüm notlar (yönetici görünümü).
-//
-// Yenileme politikası (kullanıcı isteği: "ilk kez 4 yorum girildikten sonra takip eden her ay
-// yapay zekâ yorumu alınsın, zaten varsa önbellekten gösterilsin"): eskiden HER yeni notta
-// yeniden üretiliyordu. Artık Decide() tek karar noktası:
-//   - 4 nottan azsa ve kayıtlı yorum yoksa üretilmez (NotEnoughNotes).
-//   - Kayıtlı yorum aynı notları kapsıyorsa ya da bu ay (okulun yerel takvimi) üretildiyse
-//     olduğu gibi gösterilir; yeni notlar bir sonraki ay yoruma girer.
-//   - Ay değişmiş ve yeni not varsa bir kez üretilir.
-public enum ProgressSummaryDecision { NotEnoughNotes, ServeCached, Generate }
+public enum ProgressSummaryDecision
+{
+    // Dönem sürüyor ve henüz yorum yok: 4 hafta dolunca üretilir.
+    Waiting,
+    ServeCached,
+    Generate,
+}
 
 public class ProgressSummary
 {
-    public const int MinimumNotes = 4;
-
     public Guid Id { get; private set; }
     public Guid StudentId { get; private set; }
     public Guid? TeacherId { get; private set; }
+    public DateOnly PeriodStart { get; private set; }
     public string Summary { get; private set; } = null!;
     public int SourceNoteCount { get; private set; }
     public DateTimeOffset SourceLatestNoteAt { get; private set; }
@@ -39,19 +40,26 @@ public class ProgressSummary
     private ProgressSummary() { }
 
     public static ProgressSummary Create(
-        Guid studentId, Guid? teacherId, string summary, int sourceNoteCount,
-        DateTimeOffset sourceLatestNoteAt, string model, DateTimeOffset now) => new()
+        Guid studentId, Guid? teacherId, DateOnly periodStart, string summary, int sourceNoteCount,
+        DateTimeOffset sourceLatestNoteAt, string model, DateTimeOffset now)
     {
-        Id = Guid.NewGuid(),
-        StudentId = studentId,
-        TeacherId = teacherId,
-        Summary = summary,
-        SourceNoteCount = sourceNoteCount,
-        SourceLatestNoteAt = sourceLatestNoteAt,
-        Model = model,
-        CreatedAt = now,
-        UpdatedAt = now,
-    };
+        if (ProgressPeriod.StartFor(periodStart) != periodStart)
+            throw new ArgumentException("Dönem başlangıcı bir 4 haftalık dönemin ilk günü olmalı.", nameof(periodStart));
+
+        return new ProgressSummary
+        {
+            Id = Guid.NewGuid(),
+            StudentId = studentId,
+            TeacherId = teacherId,
+            PeriodStart = periodStart,
+            Summary = summary,
+            SourceNoteCount = sourceNoteCount,
+            SourceLatestNoteAt = sourceLatestNoteAt,
+            Model = model,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+    }
 
     // PostgreSQL timestamptz mikrosaniyeye yuvarlar; .NET tarafındaki değer 100ns hassasiyetinde
     // olabilir. Aynı anı temsil eden iki değer yuvarlama yüzünden "farklı" görünüp her açılışta
@@ -60,26 +68,19 @@ public class ProgressSummary
         SourceNoteCount == noteCount &&
         Math.Abs((SourceLatestNoteAt - latestNoteAt).Ticks) < TimeSpan.TicksPerMillisecond;
 
+    // Bir dönemin yorumu için tek karar noktası:
+    //   - Dönem bitmeden yorum üretilmez (maliyet bugünkü "ayda bir" düzeyinde kalır). Önceki
+    //     politikadan dönemine taşınmış bir yorum varsa o gösterilir.
+    //   - Dönem bitmiş ve kayıtlı yorum aynı notları kapsıyorsa olduğu gibi gösterilir.
+    //   - Dönem bitmiş ve yorum yoksa ya da döneme sonradan not yazılmışsa bir kez üretilir.
     public static ProgressSummaryDecision Decide(
-        ProgressSummary? cached, int noteCount, DateTimeOffset latestNoteAt,
-        DateTimeOffset now, Func<DateTimeOffset, DateTimeOffset> toSchoolLocal)
+        ProgressSummary? cached, int noteCount, DateTimeOffset latestNoteAt, bool periodEnded)
     {
-        if (cached is null)
-            return noteCount >= MinimumNotes ? ProgressSummaryDecision.Generate : ProgressSummaryDecision.NotEnoughNotes;
-        if (cached.IsCurrentFor(noteCount, latestNoteAt))
+        if (!periodEnded)
+            return cached is null ? ProgressSummaryDecision.Waiting : ProgressSummaryDecision.ServeCached;
+        if (cached is not null && cached.IsCurrentFor(noteCount, latestNoteAt))
             return ProgressSummaryDecision.ServeCached;
-
-        var generated = toSchoolLocal(cached.UpdatedAt);
-        var today = toSchoolLocal(now);
-        var sameMonth = generated.Year == today.Year && generated.Month == today.Month;
-        return sameMonth ? ProgressSummaryDecision.ServeCached : ProgressSummaryDecision.Generate;
-    }
-
-    // Kayıtlı yorumun en erken yenilenebileceği gün: üretildiği ayı izleyen ayın 1'i (yerel).
-    public DateOnly NextRefreshOn(Func<DateTimeOffset, DateTimeOffset> toSchoolLocal)
-    {
-        var generated = toSchoolLocal(UpdatedAt);
-        return new DateOnly(generated.Year, generated.Month, 1).AddMonths(1);
+        return ProgressSummaryDecision.Generate;
     }
 
     public void Refresh(string summary, int sourceNoteCount, DateTimeOffset sourceLatestNoteAt, string model, DateTimeOffset now)

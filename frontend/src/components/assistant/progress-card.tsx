@@ -3,11 +3,11 @@
 import { STATE_STYLE, StateLegend } from "@/components/analysis";
 import { rate, sum, useStudentAnalysis, type AnalysisLessonState } from "@/lib/analysis";
 import type { AssistantStudent } from "@/lib/assistant";
-import { useProgressSummary, useStudentProgress, type SkillAssessmentEntry } from "@/lib/progress";
+import { useProgressSummaries, useStudentProgress, type SkillAssessmentEntry } from "@/lib/progress";
 import { Actions, AssistantCard, ErrorLine, GoLink, Loading, StudentHeading } from "./shared";
 
 // "Mennan Sevim'in gelişimini getir": son 3 ayın devamı, beceri değişimi, eser, son not ve
-// öğretmen notlarından üretilmiş özet - üç mevcut uçtan (analysis, progress, progress-summary).
+// öğretmen notlarından üretilmiş özet - üç mevcut uçtan (analysis, progress, progress-summaries).
 // Öğretmen oturumunda uçlar zaten yalnızca kendi notlarını döndürür.
 const MONTHS = 3;
 const RECENT_LESSONS = 16;
@@ -16,7 +16,7 @@ const MARKED_STATES: AnalysisLessonState[] = ["Present", "Makeup", "Excused", "A
 export function ProgressCard({ student }: { student: AssistantStudent }) {
   const analysis = useStudentAnalysis(student.studentId, MONTHS);
   const progress = useStudentProgress(student.studentId);
-  const summary = useProgressSummary(student.studentId);
+  const summaries = useProgressSummaries(student.studentId);
 
   if (analysis.isLoading || progress.isLoading) return <AssistantCard><StudentHeading student={student} /><Loading>Gelişim bilgileri getiriliyor…</Loading></AssistantCard>;
   if (analysis.isError || progress.isError || !analysis.data || !progress.data) {
@@ -34,6 +34,8 @@ export function ProgressCard({ student }: { student: AssistantStudent }) {
   const skills = skillChanges(progress.data.skillAssessments);
   const piece = analysis.data.pieces.filter((item) => !item.finished).at(-1);
   const lastEntry = progress.data.entries[0];
+  // En yeni hazır 4 haftalık dönem yorumu (AS).
+  const latestSummary = summaries.data?.periods.find((period) => period.status === "Ready" && period.summary);
   const since = analysis.data.enrolledSince
     ? `Kayıt: ${new Date(analysis.data.enrolledSince).toLocaleDateString("tr-TR", { month: "long", year: "numeric" })}`
     : undefined;
@@ -91,16 +93,13 @@ export function ProgressCard({ student }: { student: AssistantStudent }) {
         </div>
       )}
 
-      {summary.data?.status === "Ready" && summary.data.summary && (
+      {latestSummary && (
         <div className="space-y-1 rounded-xl bg-[var(--brand-soft)] px-3 py-2.5 text-sm">
           <p className="text-xs font-bold text-[var(--brand-strong)]">
-            Öğretmen notlarından özet{summary.data.generatedAt ? ` · ${new Date(summary.data.generatedAt).toLocaleDateString("tr-TR", { day: "numeric", month: "long" })}` : ""} · {summary.data.sourceNoteCount} not
+            Öğretmen notlarından özet · {periodLabel(latestSummary.start, latestSummary.end)} · {latestSummary.noteCount} not
           </p>
-          <p>{summary.data.summary}</p>
+          <p>{latestSummary.summary}</p>
         </div>
-      )}
-      {summary.data?.status === "NotEnoughNotes" && (
-        <p className="text-meta text-xs">Genel özet {summary.data.minimumNotes} not girilince oluşur ({summary.data.noteCount}/{summary.data.minimumNotes}).</p>
       )}
 
       <Actions>
@@ -109,6 +108,11 @@ export function ProgressCard({ student }: { student: AssistantStudent }) {
       </Actions>
     </AssistantCard>
   );
+}
+
+function periodLabel(start: string, end: string) {
+  const format = (value: string) => new Date(`${value}T12:00:00`).toLocaleDateString("tr-TR", { day: "numeric", month: "short" });
+  return `${format(start)} – ${format(end)}`;
 }
 
 function Kpi({ label, value }: { label: string; value: string }) {

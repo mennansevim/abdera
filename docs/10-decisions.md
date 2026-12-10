@@ -231,6 +231,8 @@ Kullanıcı isteği: "öğretmenler kendi programları yapsınlar, ders programl
 
 ## L — "Genel gelişim" AI yorumu (2026-09-24)
 
+> L3-L4'teki tek yorum / aylık yenileme kuralı AS3 ile 4 haftalık dönem yorumlarına geçti.
+
 Kullanıcı isteği: "Veli yorumunu yapıcı metne çeviren yapay zekâ kısmını kaldır. Sadece öğretmen yorumlarına göre, gelişim girdikçe yapay zekâdan destek alan bir özet yorum alalım; gpt-4o-mini yeterli."
 
 | # | Konu | Karar |
@@ -590,6 +592,18 @@ Kullanıcı isteği: "kardeş indirimi %5 değil de %4 gibi hesaplansın ve 50'n
 | AR4 | Snapshot | `discount_percent` politikanın yüzdesini (ya da peşinle bileşiğini) taşır; yuvarlama tutarı değiştirdiyse gerekçeye ", 50 TL'ye yuvarlandı" eklenir - satıra bakan kişi 5.760 beklerken 5.750'yi gördüğünde nedenini satırın kendisinden okur (A1). |
 | AR5 | Açılmış aidatlar | Para girmiş aidat değişmez (A1): ödenmiş ya da kısmi ödenmiş kardeş aidatı 5.700'de kalır. |
 | AR6 | Açık kardeş aidatları yeni tutara geçer | Kullanıcı kararı: "Açıkları da güncelle". Açılışta bir kez çalışan `SiblingDuesRepriceBackfill` (işaret `maintenance.sibling_dues_repriced_backfill`, migration'dan sonra), künyesinde kardeş işareti olan öğrencinin **gerekçesi kardeş indirimi olan**, ödeme görmemiş açık aidatını (aylık ve dönem) `EnrollmentReceivableRepricer` ile yeniden fiyatlar: 5.700 → 5.750. Ödeme görmüş, iptal edilmiş, peşin plana bağlı satır ve kardeş olmayan öğrencinin aidatı kalır. Her değişen satır `receivable.repriced_after_policy_change` olarak audit'e yazılır. Aidat hatırlatması tutarı gönderim anında aidattan okur, yeni tutarla gider. Veli eski tutarla (5.700) havale ederse tutar artık birebir tutmaz: sanal IBAN eşleşmesi tek net aday bulamazsa havale `NeedsReview`'da kalır (E1), yönetici elle işler. |
+
+## AS - Ders derecesi, gelişim çizgisi ve 4 haftalık AI yorumları (2026-12-10)
+
+Kullanıcı isteği: "öğrenciler için gelişim grafiği hazırlayalım ... iyi not girildiği derslerde gelişim yukarı çıkarken, standart kaldığı ya da eksiği varsa yatay ya da yorumun derecesine göre yatay ya da aşağı yönlü hareket edebilecek ... takdir noktanı yatay çizgi olarak kullan" (üç örnekten "Bölgeli eğri" seçildi) ve "her yapay zeka yorumunu 4 haftalık paletlerde ekranda gösterebilelim. gelişim günlüğü ekranını güncelleyelim iki ayrı gelişim ekranı olmasın. en üstte grafik ve ufak detaylar görünsün."
+
+| # | Konu | Karar |
+|---|---|---|
+| AS1 | Ders derecesi | `lesson_notes.rating` (1-5, boş olabilir): Zayıf · Eksik · Standart · İyi · Çok iyi. Not formlarında (bugünkü dersler, yorum bekleyen dersler, gelişim notu) "Bu ders nasıldı?" seçimi; hızlı not cümlesi derece seçilmemişse öneri olarak işaretler, öğretmenin seçimini ezmez. Derecesiz notlarda sunucu aynı cümlelerden çıkarım yapar (`GrowthTrack.InferRating`; çizgide "nottan çıkarıldı" diye görünür), cümle yoksa ders derecesiz kalır. |
+| AS2 | Çizgi modeli | Ortalama değil **birikim**, hesabın tek yeri `GrowthTrack`. Herkes 50'den başlar, çizgi 0-100 arası. Çok iyi: kalan mesafenin %20'si, İyi: %8'i kadar yükseltir (takdire yaklaştıkça adım küçülür, 100 aşılmaz); Standart düz bırakır; Eksik −2, Zayıf −5. Gelmedi, Mazeretli ve derecesiz ders adım atmaz (boş halka). Takdir eşiği **85** (yatay kesikli çizgi, üstü altın), Teşekkür 70. Sürekli İyi 15 derste, sürekli Çok iyi 6 derste takdire ulaşır. Enstrüman başına ayrı çizgi. Öğretmen oturumu yalnızca kendi dersleri ve notlarıyla hesaplanır (L4 ile aynı kapsam). `GET /api/students/{id}/growth`. Yalnızca okul ekibi; veli portalına gitmez. |
+| AS3 | 4 haftalık dönem | L'nin "öğrenci + kapsam başına tek yorum, ayda bir yenilenir" kuralı yerine **dönem başına bir yorum**: 28 günlük sabit bloklar, çapa pazartesi `2025-12-29`, dersin okul yerel günü (`ProgressPeriod`). Yorum dönem **bittikten sonra** bir kez, yalnızca o dönemin notlarından üretilir; süren dönem "Dönem sürüyor" der. Biten döneme sonradan not girilirse ya da not silinirse yalnızca o dönemin yorumu bir kez yenilenir. Eski yorumlar kalır, ekranda yan yana kaydırılan kartlar olarak görünür. `GET /api/students/{id}/progress-summaries` (eski `/progress-summary` kaldırıldı). |
+| AS4 | Maliyet sınırı | Bir açılışta en fazla **2** dönem üretilir (`MaxGenerationsPerRequest`), kalanı "Yorum hazırlanıyor" der ve sonraki açılışta dolar; yalnızca son **6** dönem geriye doldurulur (`BackfillPeriods`). Modele dönem aralığı ve ders derecesi de gider; kişi adı olarak yalnızca ilk ad (L2). |
+| AS5 | Tek gelişim ekranı | Gelişim günlüğünün en üstünde öğrenci seçicinin altında çizgi + küçük ayrıntılar (puan, bant, takdire kalan ders, son 4 ders, son 4 haftanın net değişimi), altında 4 haftalık yorum kartları (her kartta dönemin net değişimi). "Genel gelişim" kartındaki tek AI yorumu kaldırıldı; yorum bekleyen dersler ve dönem karneleri grafiğin altına indi. Asistanın gelişim kartı en yeni hazır dönem yorumunu gösterir. |
 
 ## Master prompt'un "Required First Response" listesiyle eşleme
 

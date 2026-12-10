@@ -18,6 +18,7 @@ public static class ProgressModule
         app.MapPendingLessonNotes();
         app.MapStudentProgress();
         app.MapStudentProgressSummary();
+        app.MapStudentGrowth();
         app.MapSkillAssessments();
         app.MapPracticeAssignments();
         app.MapPracticeJournal();

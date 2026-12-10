@@ -399,8 +399,23 @@ lesson_notes
   parent_comment text null
   parent_comment_approved_at timestamptz null
   parent_comment_approved_by uuid fk -> teachers(id) null
+  rating         smallint null       -- 1..5 ders derecesi (Zayıf..Çok iyi), gelişim çizgisi (AS)
   created_at     timestamptz
   updated_at     timestamptz
+  CHECK (rating IS NULL OR rating BETWEEN 1 AND 5)
+
+progress_summaries                      -- 4 haftalık AI yorumu, dönem başına bir satır (L, AS)
+  id                    uuid pk
+  student_id            uuid fk -> students(id)
+  teacher_id            uuid fk -> teachers(id) null   -- null = yönetici görünümü (tüm notlar)
+  period_start          date            -- 28 günlük dönemin ilk günü (pazartesi, çapa 2025-12-29)
+  summary               varchar(2000)
+  source_note_count     int
+  source_latest_note_at timestamptz
+  model                 text
+  created_at            timestamptz
+  updated_at            timestamptz
+  UNIQUE (student_id, teacher_id, period_start) NULLS NOT DISTINCT
 
 skill_assessments
   id                    uuid pk

@@ -162,8 +162,8 @@ function StatusBadge({ lesson }: { lesson: CalendarLesson }) {
 // Yarım kalan not taslağı sekme kapanana kadar saklanır: kart kapanınca ya da sayfa değişince
 // yazılanlar kayboluyordu, oysa çevrimdışı uyarısı "yazdıkların korunur" diyor (issue #16).
 // Kalıcı kayıt değil - yalnızca bu cihazdaki bu sekme için kolaylık.
-interface LessonDraft { status: AttendanceStatus | null; note: string; practiced: string; homework: string; nextGoal: string }
-const EMPTY_DRAFT: LessonDraft = { status: null, note: "", practiced: "", homework: "", nextGoal: "" };
+interface LessonDraft { status: AttendanceStatus | null; note: string; practiced: string; homework: string; nextGoal: string; rating: number | null }
+const EMPTY_DRAFT: LessonDraft = { status: null, note: "", practiced: "", homework: "", nextGoal: "", rating: null };
 const draftKey = (lessonId: string) => `abdera.lessonDraft:${lessonId}`;
 
 function readDraft(lessonId: string): LessonDraft {
@@ -177,7 +177,7 @@ function readDraft(lessonId: string): LessonDraft {
 
 function writeDraft(lessonId: string, draft: LessonDraft) {
   try {
-    const empty = !draft.status && !draft.note && !draft.practiced && !draft.homework && !draft.nextGoal;
+    const empty = !draft.status && !draft.note && !draft.practiced && !draft.homework && !draft.nextGoal && !draft.rating;
     if (empty) window.sessionStorage.removeItem(draftKey(lessonId));
     else window.sessionStorage.setItem(draftKey(lessonId), JSON.stringify(draft));
   } catch {
@@ -215,6 +215,7 @@ function LessonActions({ lesson, initialMode, onDone }: { lesson: CalendarLesson
   const [note, setNote] = useState(initialDraft.note);
   const [homework, setHomework] = useState(initialDraft.homework);
   const [nextGoal, setNextGoal] = useState(initialDraft.nextGoal);
+  const [rating, setRating] = useState<number | null>(initialDraft.rating);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [showChangeForm, setShowChangeForm] = useState(false);
@@ -234,14 +235,15 @@ function LessonActions({ lesson, initialMode, onDone }: { lesson: CalendarLesson
   const restoredDraft = Boolean(initialDraft.note || initialDraft.practiced || initialDraft.homework || initialDraft.nextGoal);
 
   useEffect(() => {
-    if (!saved) writeDraft(lesson.id, { status: correcting ? null : status, note, practiced, homework, nextGoal });
-  }, [lesson.id, status, note, practiced, homework, nextGoal, saved, correcting]);
+    if (!saved) writeDraft(lesson.id, { status: correcting ? null : status, note, practiced, homework, nextGoal, rating });
+  }, [lesson.id, status, note, practiced, homework, nextGoal, rating, saved, correcting]);
 
   function applyQuick(patch: QuickNotePatch) {
     if (patch.note !== undefined) setNote(patch.note);
     if (patch.practiced !== undefined) setPracticed(patch.practiced);
     if (patch.homework !== undefined) setHomework(patch.homework);
     if (patch.nextGoal !== undefined) setNextGoal(patch.nextGoal);
+    if (patch.rating !== undefined) setRating(patch.rating);
   }
 
   async function handleSave() {
@@ -262,7 +264,8 @@ function LessonActions({ lesson, initialMode, onDone }: { lesson: CalendarLesson
     setError(null);
     try {
       if (status && statusChanged) await markAttendance.mutateAsync({ status, note: note || undefined });
-      if (practiced || note || homework || nextGoal) await createNote.mutateAsync({ practiced: practiced || undefined, note: note || undefined, homework: homework || undefined, nextGoal: nextGoal || undefined });
+      // Derece yalnızca bir notla birlikte kaydedilir; metinsiz not açılmaz.
+      if (practiced || note || homework || nextGoal) await createNote.mutateAsync({ practiced: practiced || undefined, note: note || undefined, homework: homework || undefined, nextGoal: nextGoal || undefined, rating: rating ?? undefined });
       writeDraft(lesson.id, EMPTY_DRAFT);
       setSaved(true);
       window.setTimeout(onDone, 650);
@@ -321,7 +324,7 @@ function LessonActions({ lesson, initialMode, onDone }: { lesson: CalendarLesson
             </div>
             {correcting && <p className="text-meta mt-2">Mazeretli&apos;ye çevrilen derse 21 günlük telafi hakkı açılır; Mazeretli&apos;den çıkarsan kullanılmamış hak geri alınır.</p>}
           </div>}
-          <QuickNoteBar lessonId={lesson.id} draft={{ note, practiced, homework, nextGoal }} onApply={applyQuick} />
+          <QuickNoteBar lessonId={lesson.id} draft={{ note, practiced, homework, nextGoal, rating }} onApply={applyQuick} />
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="sm:col-span-2"><span className="text-meta mb-1.5 block font-bold">Öğretmen notu <span className="font-medium">· yalnızca ekip görür{status === "Present" ? " · Geldi için zorunlu" : ""}</span></span><textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} placeholder="Bugünkü ilerleme, dikkat edilmesi gerekenler…" className="field resize-y text-xs" /></label>
             <label><span className="text-meta mb-1.5 block font-bold">Ne çalışıldı?</span><input value={practiced} onChange={(event) => setPracticed(event.target.value)} className="field text-xs" placeholder="Örn. Gam ve etüt" /></label>

@@ -27,7 +27,9 @@ public static class LessonNotes
         RepertoireStatus? PieceStatus = null,
         DateOnly? PieceTargetDate = null,
         string? PieceResourceUrl = null,
-        bool PieceResourceVisibleToGuardian = false);
+        bool PieceResourceVisibleToGuardian = false,
+        // Ders derecesi 1-5 (Zayıf..Çok iyi): gelişim çizgisini hareket ettirir (GrowthTrack, AS).
+        int? Rating = null);
 
     public record ParentCommentRequest(string ParentComment, bool Approve);
 
@@ -67,7 +69,8 @@ public static class LessonNotes
         DateTimeOffset? ParentCommentApprovedAt,
         Guid? ParentCommentApprovedBy,
         DateTimeOffset CreatedAt,
-        DateTimeOffset UpdatedAt);
+        DateTimeOffset UpdatedAt,
+        int? Rating);
 
     public static void MapLessonNotes(this IEndpointRouteBuilder app)
     {
@@ -153,6 +156,13 @@ public static class LessonNotes
                 [nameof(request.PieceDifficulty)] = ["Eser zorluğu 1 ile 5 arasında olmalı."],
             });
         }
+        if (!GrowthTrack.IsValidRating(request.Rating))
+        {
+            throw new ValidationFailedException(new Dictionary<string, string[]>
+            {
+                [nameof(request.Rating)] = ["Ders derecesi 1 ile 5 arasında olmalı."],
+            });
+        }
         if (!string.IsNullOrWhiteSpace(request.PieceResourceUrl) &&
             (!Uri.TryCreate(request.PieceResourceUrl, UriKind.Absolute, out var resourceUri) ||
              resourceUri.Scheme is not ("https" or "http")))
@@ -177,7 +187,8 @@ public static class LessonNotes
             request.PieceStatus,
             request.PieceTargetDate,
             request.PieceResourceUrl,
-            request.PieceResourceVisibleToGuardian);
+            request.PieceResourceVisibleToGuardian,
+            request.Rating);
         // Audit, yoklama, kayıt, tahakkuk ve zil hatırlatması WhatsApp'tan gelen notla ortak (AN10).
         await LessonNoteWriter.WriteAsync(db, clock, notifier, lesson, note, AuthContext.GetUserId(principal), "lesson_note.created");
 
@@ -281,10 +292,12 @@ public static class LessonNotes
         if (teacherId != note.TeacherId)
             throw new ForbiddenException("Bu ders notu size ait değil.");
 
-        var studentId = await db.Lessons
+        var noteLesson = await db.Lessons
             .Where(lesson => lesson.Id == note.LessonId)
-            .Select(lesson => lesson.StudentId)
+            .Select(lesson => new { lesson.StudentId, lesson.StartAt })
             .SingleAsync();
+        var studentId = noteLesson.StudentId;
+        var periodStart = ProgressPeriod.StartFor(DateOnly.FromDateTime(clock.ToSchoolLocal(noteLesson.StartAt).DateTime));
 
         db.LessonNotes.Remove(note);
         // Not içeriği audit'e kopyalanmaz (oluşturmadaki gibi yalnızca bayraklar) - silinen
@@ -305,11 +318,13 @@ public static class LessonNotes
                 HasParentComment = note.ParentComment is not null,
                 note.ParentCommentApprovedAt,
             })));
-        // Kayıtlı "Genel gelişim" yorumu silinen notu da özetliyor olabilir; aylık yenileme
-        // politikası onu ay sonuna kadar göstermeye devam ederdi. Öğrencinin tüm kapsamlardaki
-        // önbelleği düşer, bir sonraki açılışta kalan notlardan yeniden üretilir.
+        // Notun dönemine ait yapay zekâ yorumu silinen notu da özetliyor olabilir. Yalnızca o
+        // dönemin yorumu (tüm kapsamlarda) düşer; diğer dönemlerin yorumları kalır (AS). Dönem
+        // bitmişse bir sonraki açılışta kalan notlardan yeniden üretilir.
         db.ProgressSummaries.RemoveRange(
-            await db.ProgressSummaries.Where(summary => summary.StudentId == studentId).ToListAsync());
+            await db.ProgressSummaries
+                .Where(summary => summary.StudentId == studentId && summary.PeriodStart == periodStart)
+                .ToListAsync());
         await db.SaveChangesAsync();
 
         // Silinen not dersi yeniden "yorum bekliyor" yapabilir: zildeki metin onu da saysın.
@@ -346,5 +361,6 @@ public static class LessonNotes
         note.ParentCommentApprovedAt,
         note.ParentCommentApprovedBy,
         note.CreatedAt,
-        note.UpdatedAt);
+        note.UpdatedAt,
+        note.Rating);
 }

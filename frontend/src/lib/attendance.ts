@@ -159,7 +159,7 @@ export type PieceStatus = "Learning" | "Polishing" | "PerformanceReady" | "Archi
 export function useCreateLessonNote(lessonId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: { practiced?: string; note?: string; homework?: string; nextGoal?: string; pieceTitle?: string; pieceDifficulty?: number; pieceComposer?: string; pieceStatus?: PieceStatus }) =>
+    mutationFn: (body: { practiced?: string; note?: string; homework?: string; nextGoal?: string; pieceTitle?: string; pieceDifficulty?: number; pieceComposer?: string; pieceStatus?: PieceStatus; rating?: number }) =>
       api.post(`/api/lessons/${lessonId}/notes`, body),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["pending-lesson-notes"] });
@@ -170,6 +170,9 @@ export function useCreateLessonNote(lessonId: string) {
       queryClient.invalidateQueries({ queryKey: ["staff-notifications"] });
       queryClient.invalidateQueries({ queryKey: ["calendar"] });
       queryClient.invalidateQueries({ queryKey: ["lesson-notes", lessonId] });
+      // Derece ve not gelişim çizgisini ve dönem yorumunu değiştirir.
+      queryClient.invalidateQueries({ queryKey: ["student-growth"] });
+      queryClient.invalidateQueries({ queryKey: ["student-progress-summaries"] });
     },
   });
 }

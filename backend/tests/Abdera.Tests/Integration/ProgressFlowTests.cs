@@ -194,25 +194,26 @@ public class ProgressFlowTests : IClassFixture<AbderaWebApplicationFactory>
         Assert.True(await db.LessonNotes.AnyAsync(item => item.Id == note.Id));
     }
 
-    // Silinen notu özetleyen yorum ay sonuna kadar gösterilmemeli: önbellek düşer, kalan
-    // notlardan yeniden üretilir.
+    // Silinen notu özetleyen yorum gösterilmemeli: dönemin yorumu düşer, kalan notlardan
+    // yeniden üretilir.
     [Fact]
-    public async Task Deleting_a_note_drops_the_cached_progress_summary()
+    public async Task Deleting_a_note_regenerates_its_period_summary_from_the_remaining_notes()
     {
         var generator = new FakeSummaryGenerator();
         using var factory = WithSummaryGenerator(generator);
         var admin = await CreateAdminClientAsync(factory);
-        var seeded = await SeedLessonAsync(admin, "summary-delete");
+        var seeded = await SeedLessonAsync(admin, "summary-regen");
         using var teacher = await LoginTeacherAsync(seeded.TeacherEmail, seeded.TeacherTemporaryPassword, factory);
-        await CreateNotesAsync(teacher, seeded.LessonId, 4, "Ders notu");
+        await MoveLessonAsync(seeded.LessonId, daysAgo: 40);
+        await CreateNotesAsync(teacher, seeded.LessonId, 2, "Ders notu");
         var extra = await CreateNoteAsync(teacher, seeded.LessonId, "Silinecek not.");
-        Assert.Equal("Yorum #1", (await GetSummaryAsync(teacher, seeded.StudentId)).Summary);
+        Assert.Equal("Yorum #1", Assert.Single((await GetSummariesAsync(teacher, seeded.StudentId)).Periods).Summary);
 
         (await teacher.DeleteAsync($"/api/lesson-notes/{extra.Id}")).EnsureSuccessStatusCode();
-        var after = await GetSummaryAsync(teacher, seeded.StudentId);
+        var after = Assert.Single((await GetSummariesAsync(teacher, seeded.StudentId)).Periods);
 
         Assert.Equal("Yorum #2", after.Summary);
-        Assert.Equal(4, after.SourceNoteCount);
+        Assert.Equal(2, after.NoteCount);
         Assert.DoesNotContain(generator.Requests[1].Notes, item => item.Note == "Silinecek not.");
     }
 
@@ -492,83 +493,103 @@ public class ProgressFlowTests : IClassFixture<AbderaWebApplicationFactory>
             (await unrelatedTeacher.PatchAsync($"/api/practice-assignments/{created.Id}/complete", null)).StatusCode);
     }
 
-    // --- "Genel gelişim" AI yorumu ---
+    // --- 4 haftalık yapay zekâ yorumları (AS) ---
     // Test ortamında Ai:Provider ayarlanmadığı için DisabledProgressSummaryGenerator aktif;
     // üretim yolunu sınayan testler sahte bir üreteci WithWebHostBuilder ile enjekte eder.
+    // Dönem dersin gününe göre belirlenir; testler dersleri MoveLessonAsync ile geçmişe taşır.
 
     [Fact]
-    public async Task Progress_summary_reports_no_notes_and_unavailable_provider_without_failing()
+    public async Task Running_period_waits_and_ended_period_reports_unavailable_provider_without_failing()
     {
         var admin = await CreateAdminClientAsync();
         var seeded = await SeedLessonAsync(admin, "summary-disabled");
         using var teacher = await LoginTeacherAsync(seeded.TeacherEmail, seeded.TeacherTemporaryPassword);
 
-        var empty = await GetSummaryAsync(teacher, seeded.StudentId);
-        Assert.Equal(StudentProgressSummary.SummaryStatus.NoNotes, empty.Status);
+        var empty = await GetSummariesAsync(teacher, seeded.StudentId);
+        Assert.Empty(empty.Periods);
+        Assert.False(empty.AiAvailable);
 
         await CreateNoteAsync(teacher, seeded.LessonId, "Sol el zayıf, tempo dalgalı.");
-        // İlk yorum için 4 not gerekli (kullanıcı kuralı) - sağlayıcıya hiç gidilmez.
-        var tooFew = await GetSummaryAsync(teacher, seeded.StudentId);
-        Assert.Equal(StudentProgressSummary.SummaryStatus.NotEnoughNotes, tooFew.Status);
-        Assert.Equal(1, tooFew.NoteCount);
-        Assert.Equal(4, tooFew.MinimumNotes);
+        await MoveLessonAsync(seeded.LessonId, daysAgo: 0);
+        var running = Assert.Single((await GetSummariesAsync(teacher, seeded.StudentId)).Periods);
+        Assert.Equal(StudentProgressSummary.PeriodStatus.Waiting, running.Status);
+        Assert.True(running.IsCurrent);
+        Assert.Equal(1, running.NoteCount);
 
-        await CreateNotesAsync(teacher, seeded.LessonId, 3, "Ek not");
-        var disabled = await GetSummaryAsync(teacher, seeded.StudentId);
-
-        Assert.Equal(StudentProgressSummary.SummaryStatus.Unavailable, disabled.Status);
-        Assert.Null(disabled.Summary);
-        Assert.Equal(4, disabled.SourceNoteCount);
+        await MoveLessonAsync(seeded.LessonId, daysAgo: 40);
+        var ended = Assert.Single((await GetSummariesAsync(teacher, seeded.StudentId)).Periods);
+        Assert.Equal(StudentProgressSummary.PeriodStatus.Unavailable, ended.Status);
+        Assert.False(ended.IsCurrent);
+        Assert.Null(ended.Summary);
+        Assert.Equal(ended.Start.AddDays(27), ended.End);
     }
 
     [Fact]
-    public async Task Progress_summary_is_generated_after_four_notes_then_refreshed_at_most_monthly()
+    public async Task Each_ended_period_keeps_its_own_summary_and_a_late_note_refreshes_only_that_period()
     {
         var generator = new FakeSummaryGenerator();
         using var factory = WithSummaryGenerator(generator);
         var admin = await CreateAdminClientAsync(factory);
-        var seeded = await SeedLessonAsync(admin, "summary-cache");
+        var seeded = await SeedLessonAsync(admin, "summary-periods");
         using var teacher = await LoginTeacherAsync(seeded.TeacherEmail, seeded.TeacherTemporaryPassword, factory);
-        await CreateNoteAsync(teacher, seeded.LessonId, "İlk ders: ritim dağınık.");
-        await CreateNotesAsync(teacher, seeded.LessonId, 3, "Ara ders");
+        var lessonIds = await GetLessonIdsAsync(admin, seeded.TeacherId);
+        await MoveLessonAsync(lessonIds[0], daysAgo: 70);
+        await MoveLessonAsync(lessonIds[1], daysAgo: 35);
+        await CreateNoteAsync(teacher, lessonIds[0], "İlk ders: ritim dağınık.");
+        await CreateNoteAsync(teacher, lessonIds[1], "Ritim oturuyor.", rating: 4);
 
-        var first = await GetSummaryAsync(teacher, seeded.StudentId);
-        var second = await GetSummaryAsync(teacher, seeded.StudentId);
+        var first = await GetSummariesAsync(teacher, seeded.StudentId);
+        var second = await GetSummariesAsync(teacher, seeded.StudentId);
 
-        Assert.Equal(StudentProgressSummary.SummaryStatus.Ready, first.Status);
-        Assert.Equal("Yorum #1", first.Summary);
-        Assert.Equal("Yorum #1", second.Summary);
-        Assert.Single(generator.Requests);
-        Assert.Equal("Öğrencisummary-Cache", generator.Requests[0].StudentFirstName);
-
-        // Aynı ay içinde yeni not: kayıtlı yorum gösterilir, sağlayıcıya gidilmez.
-        await CreateNoteAsync(teacher, seeded.LessonId, "Son ders: ritim oturuyor.");
-        var sameMonth = await GetSummaryAsync(teacher, seeded.StudentId);
-        Assert.Equal("Yorum #1", sameMonth.Summary);
-        Assert.Equal(4, sameMonth.SourceNoteCount);
-        Assert.Equal(5, sameMonth.NoteCount);
-        Assert.False(sameMonth.IsStale);
-        Assert.NotNull(sameMonth.NextRefreshOn);
-        Assert.Single(generator.Requests);
-
-        // Ay değişti (yorum geçen ay üretilmiş gibi): yeni notlarla bir kez yeniden üretilir.
-        await using var db = await _factory.CreateDbContextAsync();
-        await db.ProgressSummaries.Where(summary => summary.StudentId == seeded.StudentId)
-            .ExecuteUpdateAsync(set => set.SetProperty(summary => summary.UpdatedAt, DateTimeOffset.UtcNow.AddDays(-40)));
-        var refreshed = await GetSummaryAsync(teacher, seeded.StudentId);
-
-        Assert.Equal("Yorum #2", refreshed.Summary);
-        Assert.Equal(5, refreshed.SourceNoteCount);
-        Assert.False(refreshed.IsStale);
-        // Notlar eskiden yeniye gider - model zaman içindeki değişimi okuyabilsin.
-        Assert.Equal("İlk ders: ritim dağınık.", generator.Requests[1].Notes.First().Note);
-        Assert.Equal("Son ders: ritim oturuyor.", generator.Requests[1].Notes.Last().Note);
-        Assert.Equal("Yorum #2", (await GetSummaryAsync(teacher, seeded.StudentId)).Summary);
+        Assert.Equal(2, first.Periods.Count);
+        Assert.True(first.Periods[0].Start > first.Periods[1].Start);
+        Assert.All(first.Periods, period => Assert.Equal(StudentProgressSummary.PeriodStatus.Ready, period.Status));
+        Assert.Equal(first.Periods.Select(period => period.Summary), second.Periods.Select(period => period.Summary));
         Assert.Equal(2, generator.Requests.Count);
+        // En yeni dönem önce üretilir ve modele dönem sınırı ile ders derecesi gider.
+        Assert.Equal(first.Periods[0].Start, generator.Requests[0].PeriodStart);
+        Assert.Equal(first.Periods[0].End, generator.Requests[0].PeriodEnd);
+        Assert.Equal(4, Assert.Single(generator.Requests[0].Notes).Rating);
+        Assert.Equal("Öğrencisummary-Periods", generator.Requests[0].StudentFirstName);
 
-        var row = await db.ProgressSummaries.SingleAsync(summary => summary.StudentId == seeded.StudentId);
-        Assert.Equal(seeded.TeacherId, row.TeacherId);
-        Assert.Equal("fake-model", row.Model);
+        // Eski döneme sonradan yazılan not yalnızca o dönemin yorumunu bir kez yeniler.
+        await CreateNoteAsync(teacher, lessonIds[0], "Geç girilen not.");
+        var refreshed = await GetSummariesAsync(teacher, seeded.StudentId);
+        Assert.Equal(3, generator.Requests.Count);
+        Assert.Equal(2, generator.Requests[2].Notes.Count);
+        Assert.Equal(first.Periods[0].Summary, refreshed.Periods[0].Summary);
+        Assert.Equal("Yorum #3", refreshed.Periods[1].Summary);
+        Assert.Equal(2, refreshed.Periods[1].NoteCount);
+
+        await using var db = await _factory.CreateDbContextAsync();
+        var rows = await db.ProgressSummaries.Where(summary => summary.StudentId == seeded.StudentId).ToListAsync();
+        Assert.Equal(2, rows.Count);
+        Assert.All(rows, row => Assert.Equal(seeded.TeacherId, row.TeacherId));
+        Assert.All(rows, row => Assert.Equal("fake-model", row.Model));
+    }
+
+    [Fact]
+    public async Task Generation_is_capped_per_request_so_old_students_fill_in_over_several_opens()
+    {
+        var generator = new FakeSummaryGenerator();
+        using var factory = WithSummaryGenerator(generator);
+        var admin = await CreateAdminClientAsync(factory);
+        var seeded = await SeedLessonAsync(admin, "summary-cap");
+        using var teacher = await LoginTeacherAsync(seeded.TeacherEmail, seeded.TeacherTemporaryPassword, factory);
+        var lessonIds = await GetLessonIdsAsync(admin, seeded.TeacherId);
+        for (var index = 0; index < 3; index++)
+        {
+            await MoveLessonAsync(lessonIds[index], daysAgo: 35 + 28 * index);
+            await CreateNoteAsync(teacher, lessonIds[index], $"Not {index}.");
+        }
+
+        var firstOpen = await GetSummariesAsync(teacher, seeded.StudentId);
+        Assert.Equal(StudentProgressSummary.MaxGenerationsPerRequest, generator.Requests.Count);
+        Assert.Equal(StudentProgressSummary.PeriodStatus.Queued, firstOpen.Periods[^1].Status);
+
+        var secondOpen = await GetSummariesAsync(teacher, seeded.StudentId);
+        Assert.All(secondOpen.Periods, period => Assert.Equal(StudentProgressSummary.PeriodStatus.Ready, period.Status));
+        Assert.Equal(3, generator.Requests.Count);
     }
 
     [Fact]
@@ -581,10 +602,11 @@ public class ProgressFlowTests : IClassFixture<AbderaWebApplicationFactory>
         var admin = await CreateAdminClientAsync(factory);
         var seeded = await SeedLessonAsync(admin, "summary-scope");
         using var teacher = await LoginTeacherAsync(seeded.TeacherEmail, seeded.TeacherTemporaryPassword, factory);
-        await CreateNotesAsync(teacher, seeded.LessonId, 4, "Ders notu");
+        await MoveLessonAsync(seeded.LessonId, daysAgo: 40);
+        await CreateNotesAsync(teacher, seeded.LessonId, 2, "Ders notu");
 
-        await GetSummaryAsync(admin, seeded.StudentId);
-        await GetSummaryAsync(teacher, seeded.StudentId);
+        await GetSummariesAsync(admin, seeded.StudentId);
+        await GetSummariesAsync(teacher, seeded.StudentId);
 
         Assert.Equal(2, generator.Requests.Count);
         await using var db = await _factory.CreateDbContextAsync();
@@ -602,34 +624,111 @@ public class ProgressFlowTests : IClassFixture<AbderaWebApplicationFactory>
         var admin = await CreateAdminClientAsync(factory);
         var seeded = await SeedLessonAsync(admin, "summary-failure");
         using var teacher = await LoginTeacherAsync(seeded.TeacherEmail, seeded.TeacherTemporaryPassword, factory);
-        await CreateNotesAsync(teacher, seeded.LessonId, 4, "Not");
-        await GetSummaryAsync(teacher, seeded.StudentId);
+        await MoveLessonAsync(seeded.LessonId, daysAgo: 40);
+        await CreateNotesAsync(teacher, seeded.LessonId, 2, "Not");
+        await GetSummariesAsync(teacher, seeded.StudentId);
 
         generator.Fail = true;
-        await CreateNoteAsync(teacher, seeded.LessonId, "Beşinci not.");
-        await using (var db = await _factory.CreateDbContextAsync())
-        {
-            await db.ProgressSummaries.Where(summary => summary.StudentId == seeded.StudentId)
-                .ExecuteUpdateAsync(set => set.SetProperty(summary => summary.UpdatedAt, DateTimeOffset.UtcNow.AddDays(-40)));
-        }
-        var afterFailure = await GetSummaryAsync(teacher, seeded.StudentId);
+        await CreateNoteAsync(teacher, seeded.LessonId, "Üçüncü not.");
+        var afterFailure = Assert.Single((await GetSummariesAsync(teacher, seeded.StudentId)).Periods);
 
-        Assert.Equal(StudentProgressSummary.SummaryStatus.Ready, afterFailure.Status);
+        Assert.Equal(StudentProgressSummary.PeriodStatus.Ready, afterFailure.Status);
         Assert.Equal("Yorum #1", afterFailure.Summary);
         Assert.True(afterFailure.IsStale);
     }
 
     [Fact]
-    public async Task Progress_summary_is_refused_for_an_unassigned_teacher()
+    public async Task Deleting_a_note_drops_only_the_summary_of_its_period()
+    {
+        var generator = new FakeSummaryGenerator();
+        using var factory = WithSummaryGenerator(generator);
+        var admin = await CreateAdminClientAsync(factory);
+        var seeded = await SeedLessonAsync(admin, "summary-delete");
+        using var teacher = await LoginTeacherAsync(seeded.TeacherEmail, seeded.TeacherTemporaryPassword, factory);
+        var lessonIds = await GetLessonIdsAsync(admin, seeded.TeacherId);
+        await MoveLessonAsync(lessonIds[0], daysAgo: 70);
+        await MoveLessonAsync(lessonIds[1], daysAgo: 35);
+        var oldNote = await CreateNoteAsync(teacher, lessonIds[0], "Eski dönem.");
+        await CreateNoteAsync(teacher, lessonIds[0], "Eski dönem, ikinci not.");
+        await CreateNoteAsync(teacher, lessonIds[1], "Yeni dönem.");
+        var before = await GetSummariesAsync(teacher, seeded.StudentId);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await teacher.DeleteAsync($"/api/lesson-notes/{oldNote.Id}")).StatusCode);
+
+        await using var db = await _factory.CreateDbContextAsync();
+        var remaining = Assert.Single(await db.ProgressSummaries.Where(summary => summary.StudentId == seeded.StudentId).ToListAsync());
+        Assert.Equal(before.Periods[0].Start, remaining.PeriodStart);
+    }
+
+    [Fact]
+    public async Task Progress_summaries_are_refused_for_an_unassigned_teacher()
     {
         var admin = await CreateAdminClientAsync();
         var owner = await SeedLessonAsync(admin, "summary-owner");
         var unrelated = await SeedLessonAsync(admin, "summary-stranger");
         using var strangerTeacher = await LoginTeacherAsync(unrelated.TeacherEmail, unrelated.TeacherTemporaryPassword);
 
-        var response = await strangerTeacher.GetAsync($"/api/students/{owner.StudentId}/progress-summary");
+        Assert.Equal(HttpStatusCode.Forbidden, (await strangerTeacher.GetAsync($"/api/students/{owner.StudentId}/progress-summaries")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await strangerTeacher.GetAsync($"/api/students/{owner.StudentId}/growth")).StatusCode);
+    }
 
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    // --- Gelişim çizgisi (AS) ---
+
+    [Fact]
+    public async Task Growth_line_moves_with_lesson_ratings_and_ignores_future_lessons()
+    {
+        var admin = await CreateAdminClientAsync();
+        var seeded = await SeedLessonAsync(admin, "growth-line");
+        using var teacher = await LoginTeacherAsync(seeded.TeacherEmail, seeded.TeacherTemporaryPassword);
+        var lessonIds = await GetLessonIdsAsync(admin, seeded.TeacherId);
+        await MoveLessonAsync(lessonIds[0], daysAgo: 21);
+        await MoveLessonAsync(lessonIds[1], daysAgo: 14);
+        await MoveLessonAsync(lessonIds[2], daysAgo: 7);
+        var rated = await CreateNoteAsync(teacher, lessonIds[0], "Gam temiz.", rating: 5);
+        Assert.Equal(5, rated.Rating);
+        // Derecesiz not: hızlı not cümlesinden Eksik çıkarılır.
+        await CreateNoteAsync(teacher, lessonIds[1], "Ödevini yapmamış.");
+        await CreateNoteAsync(teacher, lessonIds[2], "Aynı bölümde çalıştık.");
+
+        var response = await admin.GetAsync($"/api/students/{seeded.StudentId}/growth");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var growth = (await response.Content.ReadFromJsonAsync<StudentGrowth.Response>(TestJson.Options))!;
+
+        Assert.Equal(85, growth.TakdirScore);
+        var track = Assert.Single(growth.Tracks);
+        Assert.Equal(seeded.InstrumentName, track.InstrumentName);
+        Assert.Equal(3, track.Points.Count);
+        Assert.Equal([60, 58, 58], track.Points.Select(point => point.Score));
+        Assert.Equal([GrowthPointKind.Rated, GrowthPointKind.Rated, GrowthPointKind.Unrated], track.Points.Select(point => point.Kind));
+        Assert.True(track.Points[1].RatingInferred);
+        Assert.Equal("Ödevini yapmamış.", track.Points[1].Note);
+        Assert.Equal(58, track.Score);
+        Assert.Equal(GrowthTrack.LessonsToTakdir(58, GrowthTrack.Good), track.LessonsToTakdirGood);
+
+        var invalid = await teacher.PostAsJsonAsync(
+            $"/api/lessons/{lessonIds[0]}/notes",
+            new LessonNotes.CreateRequest(null, "Not", null, null, Rating: 7));
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+    }
+
+    private async Task MoveLessonAsync(Guid lessonId, int daysAgo)
+    {
+        var startAt = DateTimeOffset.UtcNow.AddDays(-daysAgo).AddHours(-2);
+        await using var db = await _factory.CreateDbContextAsync();
+        await db.Lessons.Where(lesson => lesson.Id == lessonId).ExecuteUpdateAsync(set => set
+            .SetProperty(lesson => lesson.StartAt, startAt)
+            .SetProperty(lesson => lesson.EndAt, startAt.AddMinutes(45)));
+    }
+
+    private static async Task<List<Guid>> GetLessonIdsAsync(HttpClient admin, Guid teacherId)
+    {
+        var response = await admin.GetAsync(
+            $"/api/calendar?from={Uri.EscapeDataString(DateTimeOffset.UtcNow.AddDays(-1).ToString("O"))}" +
+            $"&to={Uri.EscapeDataString(DateTimeOffset.UtcNow.AddDays(90).ToString("O"))}" +
+            $"&teacherId={teacherId}");
+        response.EnsureSuccessStatusCode();
+        var lessons = await response.Content.ReadFromJsonAsync<List<Calendar.LessonResponse>>(TestJson.Options);
+        return lessons!.OrderBy(item => item.StartAt).Select(item => item.Id).ToList();
     }
 
     private static async Task CreateNotesAsync(HttpClient teacher, Guid lessonId, int count, string prefix)
@@ -638,9 +737,9 @@ public class ProgressFlowTests : IClassFixture<AbderaWebApplicationFactory>
             await CreateNoteAsync(teacher, lessonId, $"{prefix} {index}.");
     }
 
-    private static async Task<StudentProgressSummary.Response> GetSummaryAsync(HttpClient client, Guid studentId)
+    private static async Task<StudentProgressSummary.Response> GetSummariesAsync(HttpClient client, Guid studentId)
     {
-        var response = await client.GetAsync($"/api/students/{studentId}/progress-summary");
+        var response = await client.GetAsync($"/api/students/{studentId}/progress-summaries");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<StudentProgressSummary.Response>(TestJson.Options))!;
     }
@@ -675,11 +774,11 @@ public class ProgressFlowTests : IClassFixture<AbderaWebApplicationFactory>
         }
     }
 
-    private static async Task<LessonNotes.LessonNoteResponse> CreateNoteAsync(HttpClient teacher, Guid lessonId, string note)
+    private static async Task<LessonNotes.LessonNoteResponse> CreateNoteAsync(HttpClient teacher, Guid lessonId, string note, int? rating = null)
     {
         var response = await teacher.PostAsJsonAsync(
             $"/api/lessons/{lessonId}/notes",
-            new LessonNotes.CreateRequest(null, note, null, null));
+            new LessonNotes.CreateRequest(null, note, null, null, Rating: rating));
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<LessonNotes.LessonNoteResponse>(TestJson.Options))!;
     }

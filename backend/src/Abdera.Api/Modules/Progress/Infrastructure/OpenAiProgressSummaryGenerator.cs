@@ -39,7 +39,8 @@ public class OpenAiProgressSummaryGenerator(
         "anlatmak değil, öğrencinin genel gidişatını ve bundan sonra nasıl gelişebileceğini göstermek. Kurallar: " +
         "(1) Yalnızca Türkçe yaz; sıcak, yapıcı ve nesnel bir ton kullan, öğrenciden üçüncü kişi olarak söz et " +
         "(\"biz\" dili kullanma). " +
-        "(2) Tek paragraf, 3-4 cümle, en fazla 80 kelime. " +
+        "(2) Tek paragraf, 3-4 cümle, en fazla 80 kelime. Notlar öğrencinin 4 haftalık tek bir dönemine aittir; " +
+        "yorum bu dönemi anlatır. " +
         "(3) Tarih, gün adı veya \"şu derste\" gibi tek bir derse işaret eden ifade KULLANMA; notları bir bütün " +
         "olarak oku ve eğilimi anlat (ör. \"dönemin başında... zamanla...\", \"giderek\", \"çoğu derste\"). " +
         "(4) Sıra: önce genel gidişat (repertuvarda ve teknikte nereden nereye gelindi, istikrar nasıl), " +
@@ -47,7 +48,9 @@ public class OpenAiProgressSummaryGenerator(
         "tek ve somut bir gelişim odağı. Odak en son notlardaki hedef ve ödevlerle uyumlu olsun. " +
         "(5) \"Verimli bir ders oldu\", \"Belirgin ilerleme var\", \"Ödevini yapmış\", \"Evde daha çok çalışmalı\", " +
         "\"Dikkati dağınıktı\" gibi cümleler öğretmenin işaretlediği hazır seçeneklerdir: bunları alıntılama, " +
-        "kaç derste ve dönemin hangi kısmında görüldüklerine bakarak eğilimi yorumla. " +
+        "kaç derste ve dönemin hangi kısmında görüldüklerine bakarak eğilimi yorumla. \"Ders derecesi\" öğretmenin " +
+        "derse verdiği değerlendirmedir (Zayıf, Eksik, Standart, İyi, Çok iyi); derecelerin dönem içindeki seyrini " +
+        "gidişatı anlatırken kullan ama dereceleri sayı ya da liste olarak tekrarlama. " +
         "(6) Yalnızca notlardaki bilgiye dayan; notta olmayan eser, başarı, ölçüm veya olay UYDURMA. Notlar az ya da " +
         "kısaysa yorumu buna göre kısa tut ve bunu bir yan cümleyle belirt. " +
         "(7) Teşhis koyma, öğrenciyi kişilik özelliğiyle etiketleme, başka öğrencilerle kıyaslama. " +
@@ -126,6 +129,10 @@ public class OpenAiProgressSummaryGenerator(
         var builder = new StringBuilder();
         if (!string.IsNullOrWhiteSpace(request.StudentFirstName))
             builder.Append("Öğrencinin adı: ").AppendLine(request.StudentFirstName);
+        if (request.PeriodStart is { } periodStart && request.PeriodEnd is { } periodEnd)
+            builder.Append("Dönem (4 hafta): ")
+                .Append(periodStart.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).Append(" – ")
+                .AppendLine(periodEnd.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         builder.Append("Ders notları (eskiden yeniye, ").Append(request.Notes.Count).AppendLine(" kayıt):");
 
         foreach (var note in request.Notes.TakeLast(MaxNotes))
@@ -136,6 +143,7 @@ public class OpenAiProgressSummaryGenerator(
             AppendField(builder, "Eser", note.PieceTitle is null
                 ? null
                 : note.PieceDifficulty is { } difficulty ? $"{note.PieceTitle} (zorluk {difficulty}/5)" : note.PieceTitle);
+            AppendField(builder, "Ders derecesi", RatingLabel(note.Rating));
             AppendField(builder, "Çalışılan", note.Practiced);
             AppendField(builder, "Öğretmen notu", note.Note);
             AppendField(builder, "Ödev", note.Homework);
@@ -144,6 +152,16 @@ public class OpenAiProgressSummaryGenerator(
 
         return builder.ToString();
     }
+
+    private static string? RatingLabel(int? rating) => rating switch
+    {
+        GrowthTrack.Excellent => "Çok iyi",
+        GrowthTrack.Good => "İyi",
+        GrowthTrack.Standard => "Standart",
+        GrowthTrack.Lacking => "Eksik",
+        GrowthTrack.Weak => "Zayıf",
+        _ => null,
+    };
 
     private static void AppendField(StringBuilder builder, string label, string? value)
     {

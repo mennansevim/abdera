@@ -18,6 +18,8 @@ export interface QuickNoteDraft {
   practiced: string;
   homework: string;
   nextGoal: string;
+  // Ders derecesi 1-5 (Zayıf..Çok iyi): gelişim çizgisini hareket ettirir (docs/10-decisions.md AS).
+  rating?: number | null;
 }
 
 export type QuickNotePatch = Partial<QuickNoteDraft>;
@@ -32,6 +34,26 @@ const NOTE_PHRASES = [
   "Dikkati dağınıktı.",
 ];
 
+// Hızlı not cümlesi derece seçilmemişse dereceyi önerir. Öğretmenin seçtiği derece ezilmez.
+// Sunucu derecesiz eski notlarda aynı cümlelerden çıkarım yapar (GrowthTrack.InferRating).
+const PHRASE_RATINGS: Record<string, number> = {
+  "Belirgin ilerleme var.": 5,
+  "Verimli bir ders oldu.": 4,
+  "Ödevini yapmış.": 4,
+  "Ödevini yapmamış.": 2,
+  "Evde daha çok çalışmalı.": 2,
+  "Dikkati dağınıktı.": 2,
+};
+
+// Zayıftan Çok iyiye. Çizgi: İyi ve Çok iyi yükseltir, Standart düz bırakır, Eksik ve Zayıf indirir.
+export const LESSON_RATINGS = [
+  { value: 1, label: "Zayıf", glyph: "▼▼", tone: "down" },
+  { value: 2, label: "Eksik", glyph: "▼", tone: "down" },
+  { value: 3, label: "Standart", glyph: "▬", tone: "flat" },
+  { value: 4, label: "İyi", glyph: "▲", tone: "up" },
+  { value: 5, label: "Çok iyi", glyph: "▲▲", tone: "up" },
+] as const;
+
 // "Ne çalışıldı?" alanına virgülle eklenir.
 const PRACTICE_TOPICS = ["Gam", "Etüt", "Ritim", "Nota okuma", "Teknik", "Eser"];
 
@@ -39,9 +61,14 @@ export function QuickNoteBar({ lessonId, draft, onApply }: { lessonId: string; d
   const { data } = usePreviousLessonNote(lessonId);
   const previous = data?.previous ?? null;
   const [continued, setContinued] = useState<string | null>(null);
+  // Öğretmen dereceyi kendisi seçtiyse hızlı not cümleleri artık onu değiştirmez.
+  const [ratingPicked, setRatingPicked] = useState(false);
+  const rating = draft.rating ?? null;
 
+  // min-w-0: grid içindeki formlarda "Ders devam ediyor" satırının uzun metni kısaltılmadan
+  // tüm formu yatayda genişletiyordu (mobilde içerik ekrandan taşıyordu).
   return (
-    <div className="space-y-2.5">
+    <div className="min-w-0 space-y-2.5">
       {previous && (
         <ContinueButton
           previous={previous}
@@ -52,10 +79,33 @@ export function QuickNoteBar({ lessonId, draft, onApply }: { lessonId: string; d
           }}
         />
       )}
+      <div role="radiogroup" aria-label="Bu ders nasıldı?" className="flex flex-wrap items-center gap-1.5">
+        <span className="text-meta mr-0.5 font-bold">Bu ders nasıldı?</span>
+        {LESSON_RATINGS.map((item) => {
+          const active = rating === item.value;
+          const glyphColor = item.tone === "up" ? "text-[var(--success-strong)]" : item.tone === "down" ? "text-[var(--danger)]" : "text-[var(--muted)]";
+          return (
+            <button
+              key={item.value}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => { setRatingPicked(!active); onApply({ rating: active ? null : item.value }); }}
+              className={`pressable min-h-8 rounded-full border px-2.5 text-[.75rem] font-bold ${active ? "border-[var(--foreground)] bg-[var(--foreground)] text-white" : "border-[var(--line)] bg-white text-[var(--muted)]"}`}
+            >
+              <span aria-hidden className={`mr-1 ${active ? "" : glyphColor}`}>{item.glyph}</span>{item.label}
+            </button>
+          );
+        })}
+      </div>
       <ChipRow label="Hızlı not">
         {NOTE_PHRASES.map((phrase) => {
           const active = draft.note.includes(phrase);
-          return <Chip key={phrase} active={active} onClick={() => onApply({ note: toggleSentence(draft.note, phrase) })}>{phrase.replace(/\.$/, "")}</Chip>;
+          return <Chip key={phrase} active={active} onClick={() => {
+            const patch: QuickNotePatch = { note: toggleSentence(draft.note, phrase) };
+            if (!active && !ratingPicked && PHRASE_RATINGS[phrase]) patch.rating = PHRASE_RATINGS[phrase];
+            onApply(patch);
+          }}>{phrase.replace(/\.$/, "")}</Chip>;
         })}
       </ChipRow>
       <ChipRow label="Çalışılan">

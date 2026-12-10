@@ -2848,6 +2848,10 @@ namespace Abdera.Api.Modules.Auth.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("practiced");
 
+                    b.Property<int?>("Rating")
+                        .HasColumnType("integer")
+                        .HasColumnName("rating");
+
                     b.Property<Guid>("TeacherId")
                         .HasColumnType("uuid")
                         .HasColumnName("teacher_id");
@@ -2860,7 +2864,10 @@ namespace Abdera.Api.Modules.Auth.Persistence.Migrations
 
                     b.HasIndex("LessonId");
 
-                    b.ToTable("lesson_notes", (string)null);
+                    b.ToTable("lesson_notes", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_lesson_notes_rating", "rating IS NULL OR rating BETWEEN 1 AND 5");
+                        });
                 });
 
             modelBuilder.Entity("Abdera.Api.Modules.Progress.Domain.PracticeAssignment", b =>
@@ -2977,6 +2984,10 @@ namespace Abdera.Api.Modules.Auth.Persistence.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("model");
 
+                    b.Property<DateOnly>("PeriodStart")
+                        .HasColumnType("date")
+                        .HasColumnName("period_start");
+
                     b.Property<DateTimeOffset>("SourceLatestNoteAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("source_latest_note_at");
@@ -3007,10 +3018,10 @@ namespace Abdera.Api.Modules.Auth.Persistence.Migrations
 
                     b.HasIndex("TeacherId");
 
-                    b.HasIndex("StudentId", "TeacherId")
+                    b.HasIndex("StudentId", "TeacherId", "PeriodStart")
                         .IsUnique();
 
-                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("StudentId", "TeacherId"), false);
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("StudentId", "TeacherId", "PeriodStart"), false);
 
                     b.ToTable("progress_summaries", null, t =>
                         {

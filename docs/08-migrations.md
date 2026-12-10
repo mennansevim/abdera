@@ -407,3 +407,22 @@ değişmez: `billing_settings.sibling_discount_percent` hâlâ seed edilmiş `5`
 `billing_policy.updated` satırı yazılır (actor null, `BillingPolicy` uç noktasının anahtarları,
 önceki/yeni değer satırın gerçek kolonlarından `jsonb_build_object` ile). Yönetici başka bir oran
 girdiyse dokunulmaz. Yazılmış aidatlar değişmez (A1). `Down()` aynı yolla `4 → 5` döner.
+
+## Ders derecesi ve 4 haftalık AI yorumları (AS)
+
+**ProgressRatingsAndPeriods** (`Modules/Progress/Persistence/Migrations`):
+
+```
+lesson_notes.rating smallint NULL
+CHECK ck_lesson_notes_rating (rating IS NULL OR rating BETWEEN 1 AND 5)
+progress_summaries.period_start date NOT NULL
+UNIQUE (student_id, teacher_id, period_start) NULLS NOT DISTINCT   -- eski (student_id, teacher_id) yerine
+```
+
+Mevcut yorum satırları silinmez: `period_start`, `source_latest_note_at`'ın Europe/Istanbul gününün
+düştüğü 28 günlük döneme (çapa `2025-12-29`) yazılır - `ProgressPeriod.StartFor` ile aynı hesap.
+Eski kurala göre (öğrenci, kapsam) başına tek satır vardı, yeni benzersizlik bu yüzden çakışmaz.
+Derecesi olmayan eski notlar gelişim çizgisinde hızlı not cümlelerinden çıkarımla yer alır
+(`GrowthTrack.InferRating`); şema bunun için değişmez. `Down()` önce (öğrenci, kapsam) başına
+en yeni dönem dışındaki yorumları siler (önbellek, yeniden üretilebilir), sonra eski benzersizliği
+kurar ve iki kolonu düşürür. İleri → geri → ileri geçici bir Postgres 16'da denendi (2026-12-10).

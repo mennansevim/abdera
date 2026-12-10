@@ -19,6 +19,7 @@ public class LessonNoteConfiguration : IEntityTypeConfiguration<LessonNote>
         builder.Property(n => n.NextGoal).HasColumnName("next_goal");
         builder.Property(n => n.PieceTitle).HasColumnName("piece_title");
         builder.Property(n => n.PieceDifficulty).HasColumnName("piece_difficulty");
+        builder.Property(n => n.Rating).HasColumnName("rating");
         builder.Property(n => n.PieceComposer).HasColumnName("piece_composer").HasMaxLength(200);
         builder.Property(n => n.PieceStatus).HasColumnName("piece_status").HasConversion<string>().HasMaxLength(30);
         builder.Property(n => n.PieceTargetDate).HasColumnName("piece_target_date");
@@ -31,5 +32,6 @@ public class LessonNoteConfiguration : IEntityTypeConfiguration<LessonNote>
         builder.Property(n => n.UpdatedAt).HasColumnName("updated_at");
 
         builder.HasIndex(n => n.LessonId);
+        builder.ToTable(table => table.HasCheckConstraint("ck_lesson_notes_rating", "rating IS NULL OR rating BETWEEN 1 AND 5"));
     }
 }

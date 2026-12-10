@@ -31,7 +31,8 @@ public static class StudentProgress
         string? PieceResourceUrl,
         bool PieceResourceVisibleToGuardian,
         string? ParentComment,
-        DateTimeOffset? ParentCommentApprovedAt);
+        DateTimeOffset? ParentCommentApprovedAt,
+        int? Rating);
 
     public record SkillAssessmentEntryResponse(
         Guid Id,
@@ -122,7 +123,8 @@ public static class StudentProgress
                 item.note.PieceResourceUrl,
                 item.note.PieceResourceVisibleToGuardian,
                 item.note.ParentComment,
-                item.note.ParentCommentApprovedAt))
+                item.note.ParentCommentApprovedAt,
+                item.note.Rating))
             .ToListAsync();
 
         var skillAssessments = await (
