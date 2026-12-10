@@ -254,7 +254,7 @@ public class TeacherPayoutFlowTests : IClassFixture<AbderaWebApplicationFactory>
         using var teacher = _factory.CreateClient();
         (await teacher.PostAsJsonAsync("/api/auth/login", new Login.Request(teacherEmail, teacherCreate.TemporaryPassword!))).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Created, (await teacher.PostAsJsonAsync($"/api/lessons/{marked.Id}/attendance",
-            new Abdera.Api.Modules.Attendance.Features.MarkAttendance.MarkRequest(Abdera.Api.Modules.Attendance.Domain.AttendanceStatus.Present, null))).StatusCode);
+            new Abdera.Api.Modules.Attendance.Features.MarkAttendance.MarkRequest(Abdera.Api.Modules.Attendance.Domain.AttendanceStatus.Present, "Derse geldi."))).StatusCode);
 
         var url = $"/api/teacher-payouts/my-week?weekStart={week.Start:yyyy-MM-dd}";
         var myWeek = (await teacher.GetFromJsonAsync<TeacherPayouts.MyWeekResponse>(url, TestJson.Options))!;

@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { Icon } from "@/components/icons";
 import { ApiError } from "@/lib/api";
-import { ATTENDANCE_LABELS, useMarkAttendance, type AttendanceStatus } from "@/lib/attendance";
+import { PresentCommentForm } from "@/components/present-comment-form";
+import { ATTENDANCE_LABELS, useCreateLessonNote, useMarkAttendance, type AttendanceStatus } from "@/lib/attendance";
 import { usePendingLessonNotes } from "@/lib/progress";
 import { useMyTeacherWeek, type MyTeacherWeek, type MyWeekLesson } from "@/lib/teacher-payouts";
 
@@ -78,16 +79,35 @@ export function TeacherWeekCard() {
 // düzeltmeyi audit'e yazar ve Mazeretli'ye giriş/çıkışta telafi hakkını açar/geri alır.
 function WeekLessonRow({ lesson, paid }: { lesson: MyWeekLesson; paid: boolean }) {
   const markAttendance = useMarkAttendance(lesson.lessonId);
+  const createNote = useCreateLessonNote(lesson.lessonId);
   const [error, setError] = useState<string | null>(null);
+  // AN11: Geldi yorum yazılmadan kaydedilmez; önce yorum formu açılır.
+  const [askComment, setAskComment] = useState(false);
   const start = new Date(lesson.startAt);
   const missing = lesson.attendanceStatus === null;
 
   function choose(status: AttendanceStatus) {
     if (status === lesson.attendanceStatus) return;
     setError(null);
+    if (status === "Present") {
+      setAskComment(true);
+      return;
+    }
+    setAskComment(false);
     markAttendance.mutate({ status }, {
       onError: (err) => setError(err instanceof ApiError ? (err.detail ?? err.title) : "Yoklama kaydedilemedi."),
     });
+  }
+
+  async function savePresent(note: string) {
+    setError(null);
+    try {
+      await markAttendance.mutateAsync({ status: "Present", note });
+      await createNote.mutateAsync({ note });
+      setAskComment(false);
+    } catch (err) {
+      setError(err instanceof ApiError ? (err.detail ?? err.title) : "Yoklama kaydedilemedi.");
+    }
   }
 
   return (
@@ -108,6 +128,7 @@ function WeekLessonRow({ lesson, paid }: { lesson: MyWeekLesson; paid: boolean }
           );
         })}
       </div>
+      {askComment && <PresentCommentForm studentName={lesson.studentName} pending={markAttendance.isPending || createNote.isPending} onSubmit={(note) => void savePresent(note)} onCancel={() => setAskComment(false)} />}
       {missing && !paid && <p className="text-meta mt-1.5">Yoklama girilmedi; girilmeden bu ders ödemeye sayılmaz.</p>}
       {error && <p role="alert" className="mt-1.5 text-[.75rem] font-semibold text-[var(--danger-strong)]">{error}</p>}
     </li>

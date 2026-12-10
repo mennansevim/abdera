@@ -314,6 +314,144 @@ public class StaffWhatsAppFlowTests : IClassFixture<AbderaWebApplicationFactory>
         }
     }
 
+    private async Task TapAsync(string fromPhone, string action, Guid lessonId)
+    {
+        using var anonymous = _factory.CreateClient();
+        (await anonymous.PostAsJsonAsync("/api/dev/whatsapp/simulate-rsvp", new { fromPhoneNumber = fromPhone, action, lessonId }))
+            .EnsureSuccessStatusCode();
+    }
+
+    private async Task TextAsync(string fromPhone, string body)
+    {
+        using var anonymous = _factory.CreateClient();
+        (await anonymous.PostAsJsonAsync("/api/dev/whatsapp/simulate-text", new { fromPhoneNumber = fromPhone, body }))
+            .EnsureSuccessStatusCode();
+    }
+
+    // payload_json jsonb - LIKE çevrilmez; son olaylar bellekte süzülür.
+    private static async Task<WhatsAppWebhookEvent> LatestEventFromAsync(AbderaDbContext db, string phoneDigits) =>
+        (await db.WhatsAppWebhookEvents.AsNoTracking()
+            .OrderByDescending(e => e.ReceivedAt).Take(20).ToListAsync())
+        .First(e => e.PayloadJson.Contains(phoneDigits));
+
+    // AN10 - kullanıcı isteği: "yoklama alınsın, Geldi desin sonra da öğrenci ile ilgili yorumunu
+    // yazsın bu da sisteme işlensin". Geldi'den sonra yazılan her mesaj o dersin ders notuna ayrı bir
+    // satır olarak düşer; velinin göreceği yoruma gitmez.
+    [Fact]
+    public async Task Comment_typed_after_present_tap_becomes_a_lesson_note_of_that_lesson()
+    {
+        var admin = await LoginAsync("admin@test.local", "Test1234!");
+        var seeded = await SeedAsync(admin, "note", "0532 777 88 99");
+        var lessonId = seeded.LessonIds[0];
+        await MoveAsync(lessonId, DateTimeOffset.UtcNow.AddHours(-1));
+
+        await TapAsync("0532 777 88 99", AttendanceButtonPayload.PresentAction, lessonId);
+        await TextAsync("0532 777 88 99", "Bugün gamlarda çok iyiydi, ritim çalışmalı.");
+
+        await using (var db = await _factory.CreateDbContextAsync())
+        {
+            var note = await db.LessonNotes.AsNoTracking().SingleAsync(n => n.LessonId == lessonId);
+            Assert.Equal("Bugün gamlarda çok iyiydi, ritim çalışmalı.", note.Note);
+            Assert.Equal(seeded.TeacherId, note.TeacherId);
+            Assert.Null(note.ParentComment);
+            Assert.True(await db.AuditLogs.AnyAsync(a => a.Action == "lesson_note.created_via_whatsapp" && a.EntityId == note.Id));
+            Assert.Equal(WebhookEventStatus.Processed, (await LatestEventFromAsync(db, "905327778899")).Status);
+            // Yoklama dokunulmadan Geldi kalır.
+            Assert.Equal(AttendanceStatus.Present, (await db.LessonAttendances.SingleAsync(a => a.LessonId == lessonId)).Status);
+        }
+
+        // Pencere açıkken ikinci mesaj ikinci bir not satırıdır (notlar güncellenmez).
+        await TextAsync("0532 777 88 99", "Ödev: Czerny 3. etüt.");
+        await using (var db = await _factory.CreateDbContextAsync())
+        {
+            var notes = await db.LessonNotes.AsNoTracking().Where(n => n.LessonId == lessonId).Select(n => n.Note).ToListAsync();
+            Assert.Equal(2, notes.Count);
+            Assert.Contains("Ödev: Czerny 3. etüt.", notes);
+        }
+    }
+
+    // Yorum hangi derse ait olduğu kesin değilse yazılmaz: Gelmedi'den sonra, pencere kapandıktan
+    // sonra, art arda iki derse Geldi denmişken, başka bir numaradan ya da butona yönetici bastıysa.
+    [Fact]
+    public async Task Comment_is_not_recorded_when_the_lesson_is_not_unambiguous()
+    {
+        var admin = await LoginAsync("admin@test.local", "Test1234!");
+
+        // Gelmedi'den sonra yazılan metin not olmaz; eski "yazılı yanıt işlenmez" akışı sürer.
+        var absent = await SeedAsync(admin, "nabs", "0532 777 00 01");
+        await MoveAsync(absent.LessonIds[0], DateTimeOffset.UtcNow.AddHours(-1));
+        await TapAsync("0532 777 00 01", AttendanceButtonPayload.AbsentAction, absent.LessonIds[0]);
+        await TextAsync("0532 777 00 01", "Haber vermeden gelmedi.");
+        await using (var db = await _factory.CreateDbContextAsync())
+        {
+            Assert.False(await db.LessonNotes.AnyAsync(n => n.LessonId == absent.LessonIds[0]));
+            var webhookEvent = await LatestEventFromAsync(db, "905327770001");
+            Assert.Equal(WebhookEventStatus.Failed, webhookEvent.Status);
+            Assert.Contains("Personel numarasından", webhookEvent.ProcessingError);
+        }
+
+        // Pencere (1 saat) kapandıysa not yazılmaz.
+        var late = await SeedAsync(admin, "nlate", "0532 777 00 02");
+        await MoveAsync(late.LessonIds[0], DateTimeOffset.UtcNow.AddHours(-3));
+        await TapAsync("0532 777 00 02", AttendanceButtonPayload.PresentAction, late.LessonIds[0]);
+        await using (var db = await _factory.CreateDbContextAsync())
+        {
+            var attendanceId = await db.LessonAttendances.Where(a => a.LessonId == late.LessonIds[0]).Select(a => a.Id).SingleAsync();
+            await db.AuditLogs
+                .Where(a => a.Action == "lesson.attendance_marked_via_whatsapp" && a.EntityId == attendanceId)
+                .ExecuteUpdateAsync(set => set.SetProperty(a => a.CreatedAt, DateTimeOffset.UtcNow.AddHours(-2)));
+        }
+        await TextAsync("0532 777 00 02", "Geç kalan yorum.");
+        await using (var db = await _factory.CreateDbContextAsync())
+        {
+            Assert.False(await db.LessonNotes.AnyAsync(n => n.LessonId == late.LessonIds[0]));
+        }
+
+        // Art arda iki derse Geldi: hangisi olduğu tahmin edilmez.
+        var twice = await SeedAsync(admin, "ntwo", "0532 777 00 03");
+        await MoveAsync(twice.LessonIds[0], DateTimeOffset.UtcNow.AddHours(-3));
+        await MoveAsync(twice.LessonIds[1], DateTimeOffset.UtcNow.AddHours(-2));
+        await TapAsync("0532 777 00 03", AttendanceButtonPayload.PresentAction, twice.LessonIds[0]);
+        await TapAsync("0532 777 00 03", AttendanceButtonPayload.PresentAction, twice.LessonIds[1]);
+        await TextAsync("0532 777 00 03", "Hangi derse?");
+        await using (var db = await _factory.CreateDbContextAsync())
+        {
+            Assert.False(await db.LessonNotes.AnyAsync(n => n.LessonId == twice.LessonIds[0] || n.LessonId == twice.LessonIds[1]));
+            var webhookEvent = await LatestEventFromAsync(db, "905327770003");
+            Assert.Equal(WebhookEventStatus.Failed, webhookEvent.Status);
+            Assert.Contains("birden fazla", webhookEvent.ProcessingError);
+        }
+
+        // Geldi'ye öğretmen bastı ama metin başka bir numaradan geldi.
+        var other = await SeedAsync(admin, "noth", "0532 777 00 04");
+        await MoveAsync(other.LessonIds[0], DateTimeOffset.UtcNow.AddHours(-1));
+        await TapAsync("0532 777 00 04", AttendanceButtonPayload.PresentAction, other.LessonIds[0]);
+        await TextAsync("0532 777 00 05", "Başkasının yorumu.");
+        await using (var db = await _factory.CreateDbContextAsync())
+        {
+            Assert.False(await db.LessonNotes.AnyAsync(n => n.LessonId == other.LessonIds[0]));
+        }
+
+        // Butona yönetici kendi numarasından bastıysa yazdığı metin not olmaz (notu yalnızca öğretmen yazar).
+        var byAdmin = await SeedAsync(admin, "nadm", "0532 777 00 06");
+        await MoveAsync(byAdmin.LessonIds[0], DateTimeOffset.UtcNow.AddHours(-1));
+        try
+        {
+            Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync("/api/me/notification-preferences",
+                new MyNotificationPreferences.UpdateRequest("0532 777 00 07", null))).StatusCode);
+            await TapAsync("0532 777 00 07", AttendanceButtonPayload.PresentAction, byAdmin.LessonIds[0]);
+            await TextAsync("0532 777 00 07", "Yöneticinin yorumu.");
+            await using var db = await _factory.CreateDbContextAsync();
+            Assert.Equal(AttendanceStatus.Present, (await db.LessonAttendances.SingleAsync(a => a.LessonId == byAdmin.LessonIds[0])).Status);
+            Assert.False(await db.LessonNotes.AnyAsync(n => n.LessonId == byAdmin.LessonIds[0]));
+        }
+        finally
+        {
+            // Paylaşılan yönetici hesabını öbür testler için eski hâline döndür.
+            await admin.PutAsJsonAsync("/api/me/notification-preferences", new MyNotificationPreferences.UpdateRequest("", null));
+        }
+    }
+
     private static async Task<NotificationJob> WaitForFinalAsync(AbderaDbContext db, Guid notificationId)
     {
         for (var i = 0; i < 30; i++)

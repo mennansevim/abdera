@@ -254,6 +254,11 @@ function LessonActions({ lesson, initialMode, onDone }: { lesson: CalendarLesson
       setError(initialMode === "attendance" && !attendanceTaken && attendanceOpen ? "Yoklama durumu seçmelisin." : "Kaydetmek için kısa bir not eklemelisin.");
       return;
     }
+    // AN11: Geldi seçilince öğrenci yorumu zorunlu (derse daha önce yazılmış yorum sayılır).
+    if (status === "Present" && statusChanged && !note.trim() && !notes.some((item) => item.note)) {
+      setError("Geldi olarak kaydetmek için öğrenci hakkında yorum yazmalısın.");
+      return;
+    }
     setError(null);
     try {
       if (status && statusChanged) await markAttendance.mutateAsync({ status, note: note || undefined });
@@ -318,7 +323,7 @@ function LessonActions({ lesson, initialMode, onDone }: { lesson: CalendarLesson
           </div>}
           <QuickNoteBar lessonId={lesson.id} draft={{ note, practiced, homework, nextGoal }} onApply={applyQuick} />
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="sm:col-span-2"><span className="text-meta mb-1.5 block font-bold">Öğretmen notu <span className="font-medium">· yalnızca ekip görür</span></span><textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} placeholder="Bugünkü ilerleme, dikkat edilmesi gerekenler…" className="field resize-y text-xs" /></label>
+            <label className="sm:col-span-2"><span className="text-meta mb-1.5 block font-bold">Öğretmen notu <span className="font-medium">· yalnızca ekip görür{status === "Present" ? " · Geldi için zorunlu" : ""}</span></span><textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} placeholder="Bugünkü ilerleme, dikkat edilmesi gerekenler…" className="field resize-y text-xs" /></label>
             <label><span className="text-meta mb-1.5 block font-bold">Ne çalışıldı?</span><input value={practiced} onChange={(event) => setPracticed(event.target.value)} className="field text-xs" placeholder="Örn. Gam ve etüt" /></label>
             <label><span className="text-meta mb-1.5 block font-bold">Ödev</span><input value={homework} onChange={(event) => setHomework(event.target.value)} className="field text-xs" placeholder="Bir sonraki derse kadar" /></label>
             <label className="sm:col-span-2"><span className="text-meta mb-1.5 block font-bold">Sonraki hedef</span><input value={nextGoal} onChange={(event) => setNextGoal(event.target.value)} className="field text-xs" placeholder="Bir sonraki dersin odağı" /></label>

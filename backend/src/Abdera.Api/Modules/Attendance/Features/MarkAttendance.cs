@@ -44,6 +44,21 @@ public static class MarkAttendance
         var isAdmin = AuthContext.IsAdmin(principal);
         await EnsureTeacherOwnsLessonAsync(lesson.TeacherId, principal, db);
 
+        // docs/10-decisions.md AN11 - kullanıcı isteği: "öğrenci yorumunu zorunlu kıl, öğretmenler yorum
+        // yazmak zorundalar kaydetmek için" (Geldi seçilince). Öğretmen bir derse Geldi yazarken yorum
+        // boş olamaz; derse daha önce ders notu yazılmışsa o yorum sayılır. Yöneticinin düzeltmesi ve
+        // WhatsApp düğmesi (yorum Geldi'den sonra yazılır, AN10) bu uçtan geçmez/muaf.
+        if (!isAdmin && request.Status == AttendanceStatus.Present && string.IsNullOrWhiteSpace(request.Note))
+        {
+            var alreadyPresent = await db.LessonAttendances.AnyAsync(a => a.LessonId == lessonId && a.Status == AttendanceStatus.Present);
+            var hasNote = await db.LessonNotes.AnyAsync(n => n.LessonId == lessonId && n.Note != null);
+            if (!alreadyPresent && !hasNote)
+                throw new ValidationFailedException(new Dictionary<string, string[]>
+                {
+                    ["note"] = ["Geldi olarak kaydetmek için öğrenci hakkında yorum yazmalısın."],
+                });
+        }
+
         var actorUserId = AuthContext.GetUserId(principal);
         var outcome = await AttendanceRecorder.RecordAsync(
             db, clock, config, notifier, lesson, request.Status, request.Note, actorUserId,

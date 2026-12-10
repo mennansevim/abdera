@@ -5,7 +5,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { Icon, type IconName } from "./icons";
 import { Modal } from "./ui";
 import { ApiError } from "@/lib/api";
-import { useMarkAttendance } from "@/lib/attendance";
+import { useCreateLessonNote, useMarkAttendance } from "@/lib/attendance";
+import { PresentCommentForm } from "./present-comment-form";
 import {
   useMarkAllStaffNotificationsRead,
   useMarkStaffNotificationRead,
@@ -56,10 +57,29 @@ function isOpenQuestion(notification: StaffNotification) {
 // sunucu yoklamayla birlikte soruyu kapatır, liste yenilenince satır düşer.
 function AttendanceQuestion({ notification, onAnswered }: { notification: StaffNotification; onAnswered?: () => void }) {
   const markAttendance = useMarkAttendance(notification.referenceId);
+  const createNote = useCreateLessonNote(notification.referenceId);
   const [error, setError] = useState<string | null>(null);
+  // AN11: Geldi yorum yazılmadan kaydedilmez; önce yorum formu açılır.
+  const [askComment, setAskComment] = useState(false);
+
+  async function savePresent(note: string) {
+    setError(null);
+    try {
+      await markAttendance.mutateAsync({ status: "Present", note });
+      await createNote.mutateAsync({ note });
+      onAnswered?.();
+    } catch (err) {
+      setError(err instanceof ApiError ? (err.detail ?? err.title) : "Yoklama kaydedilemedi.");
+    }
+  }
 
   function answer(status: "Present" | "Absent" | "Excused") {
     setError(null);
+    if (status === "Present") {
+      setAskComment(true);
+      return;
+    }
+    setAskComment(false);
     markAttendance.mutate({ status }, {
       onSuccess: () => onAnswered?.(),
       onError: (err) => setError(err instanceof ApiError ? (err.detail ?? err.title) : "Yoklama kaydedilemedi."),
@@ -91,6 +111,7 @@ function AttendanceQuestion({ notification, onAnswered }: { notification: StaffN
           {pending && markAttendance.variables?.status === "Excused" ? "Kaydediliyor…" : "Mazeretli"}
         </button>
       </div>
+      {askComment && <div className="pl-11"><PresentCommentForm pending={markAttendance.isPending || createNote.isPending} onSubmit={(note) => void savePresent(note)} onCancel={() => setAskComment(false)} /></div>}
       {error && <p role="alert" className="mt-2 pl-11 text-[.75rem] font-semibold text-[var(--danger-strong)]">{error}</p>}
     </div>
   );

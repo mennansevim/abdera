@@ -89,8 +89,11 @@ public class LessonNoteReminderFlowTests : IClassFixture<AbderaWebApplicationFac
 
         using var teacher = _factory.CreateClient();
         (await teacher.PostAsJsonAsync("/api/auth/login", new Login.Request(seeded.TeacherEmail, seeded.TeacherPassword))).EnsureSuccessStatusCode();
+        // AN11: öğretmen yorumsuz Geldi kaydedemez (yöneticinin düzeltmesi muaf).
+        Assert.Equal(HttpStatusCode.BadRequest, (await teacher.PostAsJsonAsync($"/api/lessons/{seeded.PresentLessonId}/attendance",
+            new MarkAttendance.MarkRequest(AttendanceStatus.Present, "  "))).StatusCode);
         Assert.Equal(HttpStatusCode.Created, (await teacher.PostAsJsonAsync($"/api/lessons/{seeded.PresentLessonId}/attendance",
-            new MarkAttendance.MarkRequest(AttendanceStatus.Present, null))).StatusCode);
+            new MarkAttendance.MarkRequest(AttendanceStatus.Present, "Derse geldi."))).StatusCode);
         // Gelmeyen öğrencinin dersinden yorum beklenmez.
         Assert.Equal(HttpStatusCode.Created, (await teacher.PostAsJsonAsync($"/api/lessons/{seeded.AbsentLessonId}/attendance",
             new MarkAttendance.MarkRequest(AttendanceStatus.Absent, null))).StatusCode);
@@ -171,7 +174,7 @@ public class LessonNoteReminderFlowTests : IClassFixture<AbderaWebApplicationFac
         (await teacher.PostAsJsonAsync("/api/auth/login", new Login.Request(seeded.TeacherEmail, seeded.TeacherPassword))).EnsureSuccessStatusCode();
         foreach (var lessonId in new[] { seeded.PresentLessonId, seeded.AbsentLessonId })
             Assert.Equal(HttpStatusCode.Created, (await teacher.PostAsJsonAsync($"/api/lessons/{lessonId}/attendance",
-                new MarkAttendance.MarkRequest(AttendanceStatus.Present, null))).StatusCode);
+                new MarkAttendance.MarkRequest(AttendanceStatus.Present, "Derse geldi."))).StatusCode);
 
         await RunReminderTurnAsync();
         var reminder = await SingleReminderAsync(teacher);

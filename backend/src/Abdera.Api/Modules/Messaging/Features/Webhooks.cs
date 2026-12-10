@@ -4,6 +4,7 @@ using Abdera.Api.Modules.Messaging.Domain;
 using Abdera.Api.Shared;
 using Microsoft.EntityFrameworkCore;
 using Abdera.Api.Modules.Attendance.Features;
+using Abdera.Api.Modules.Progress.Features;
 
 namespace Abdera.Api.Modules.Messaging.Features;
 
@@ -114,6 +115,19 @@ public static class Webhooks
                 return;
             }
 
+            // AN10: öğretmenin Geldi'den sonra yazdığı yorum o dersin ders notuna işlenir. Veli
+            // aramasından ÖNCE - numara bir veliye de aitse (okulda çocuğu olan öğretmen) yorum
+            // velinin niyet akışına düşmemeli. Açık bir yorum penceresi yoksa akış aynen devam eder.
+            if (message.ButtonPayload is null &&
+                await WhatsAppLessonNote.TryHandleAsync(
+                    message.Body, message.FromPhoneNumber, db, clock, staffNotifier, whatsAppClient) is { } noteOutcome)
+            {
+                if (noteOutcome.Recorded) eventRecord.MarkProcessed(now);
+                else eventRecord.MarkFailed(noteOutcome.FailureReason ?? "Ders notu yazılmadı.", now);
+                await db.SaveChangesAsync();
+                return;
+            }
+
             var guardian = await db.Guardians.SingleOrDefaultAsync(g => g.PhoneNumber == message.FromPhoneNumber);
             if (guardian is null)
             {
@@ -124,11 +138,12 @@ public static class Webhooks
                 if (await StaffContacts.IsActiveStaffPhoneAsync(db, message.FromPhoneNumber))
                 {
                     eventRecord.MarkFailed(message.ButtonPayload is null
-                        ? "Personel numarasından yazılı mesaj geldi; yoklama yalnızca Geldi/Gelmedi düğmesiyle işlenir."
+                        ? "Personel numarasından yazılı mesaj geldi; açık bir yorum penceresi yok, yoklama yalnızca Geldi/Gelmedi düğmesiyle işlenir."
                         : "Personel numarasından gelen düğmenin imzası doğrulanamadı; yoklama işlenmedi.", now);
                     await db.SaveChangesAsync();
                     await whatsAppClient.SendFreeTextAsync(message.FromPhoneNumber, message.ButtonPayload is null
-                        ? "Yoklamayı işlemek için yoklama mesajındaki Geldi / Gelmedi düğmesine basın ya da Abdera'dan girin. Yazılı yanıt işlenmez."
+                        ? "Yoklamayı işlemek için yoklama mesajındaki Geldi / Gelmedi düğmesine basın ya da Abdera'dan girin. " +
+                          "Öğrenci hakkındaki yorumunuz, Geldi'ye bastıktan sonraki 1 saat içinde yazılırsa ders notuna işlenir."
                         : "Bu düğme işlenemedi; yoklama girilmedi. Lütfen Abdera'dan girin.");
                     return;
                 }
