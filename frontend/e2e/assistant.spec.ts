@@ -106,7 +106,14 @@ test("progress card shows attendance, piece, last note and the AI summary", asyn
         { id: "s2", skillDefinitionId: "d1", skillCode: "RHYTHM", skillLabel: "Ritim", teacherId: "teacher-1", teacherName: "Ayşe Kaya", lessonId: null, score: 3, note: null, assessedAt: daysFromNow(-60).toISOString() },
       ],
     }),
-    "/api/students/student-1/progress-summary": () => ({ status: "Ready", summary: "Devamı düzenli, ritimde belirgin ilerleme var.", generatedAt: daysFromNow(-10).toISOString(), sourceNoteCount: 11, noteCount: 12, minimumNotes: 4, nextRefreshOn: null, isStale: false }),
+    // 4 haftalık dönem yorumları (AS): kart en yeni hazır dönemi gösterir, süren dönemi atlar.
+    "/api/students/student-1/progress-summaries": () => ({
+      aiAvailable: true,
+      periods: [
+        { start: "2026-11-30", end: "2026-12-27", isCurrent: true, noteCount: 2, status: "Waiting", summary: null, generatedAt: null, isStale: false },
+        { start: "2026-11-02", end: "2026-11-29", isCurrent: false, noteCount: 4, status: "Ready", summary: "Devamı düzenli, ritimde belirgin ilerleme var.", generatedAt: daysFromNow(-10).toISOString(), isStale: false },
+      ],
+    }),
   });
 
   await page.goto("/dashboard/releases");
