@@ -22,6 +22,15 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "2026.12.10",
+    date: "2026-12-10",
+    items: [
+      { audience: "admin", text: "Kardeş indirimi artık %4 ve indirimli aidat en yakın 50 TL'ye yuvarlanıyor: 6.000 TL'lik aidat 5.750 TL. Ödenmemiş kardeş aidatları yeni tutara geçti, ödenmiş olanlar değişmedi." },
+      { audience: "all", text: "Öğretmen WhatsApp'taki yoklama sorusunda Geldi'ye bastıktan sonraki 1 saat içinde öğrenci hakkında yazdığı mesaj, o dersin notu olarak kaydediliyor." },
+      { audience: "all", text: "Bir derse Geldi girerken öğrenci hakkında kısa bir yorum yazmak artık zorunlu; yorum yazılmadan Geldi kaydedilmiyor." },
+    ],
+  },
+  {
     version: "2026.12.09.2",
     date: "2026-12-09",
     items: [
