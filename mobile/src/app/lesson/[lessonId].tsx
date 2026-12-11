@@ -121,6 +121,7 @@ export default function LessonScreen() {
                     {(['Present', 'Absent', 'Excused'] as AttendanceStatus[]).map((status) => (
                       <Button
                         key={status}
+                        testID={`attendance-${status}`}
                         label={ATTENDANCE_LABELS[status]}
                         tone={choice === status ? (status === 'Present' ? 'success' : status === 'Absent' ? 'danger' : 'warning') : 'quiet'}
                         style={{ flex: 1, paddingHorizontal: 4 }}
@@ -135,6 +136,7 @@ export default function LessonScreen() {
                   {choice ? (
                     <>
                       <Field
+                        testID="attendance-note"
                         label={choice === 'Present' ? `${lesson.studentName} hakkında yorum${noteRequired ? ' · zorunlu' : ''}` : 'Not (isteğe bağlı)'}
                         value={note}
                         onChangeText={setNote}
@@ -160,15 +162,15 @@ export default function LessonScreen() {
                           {!note.trim() ? <T tone="muted" style={{ fontSize: 12 }}>Derece yorumla birlikte kaydedilir.</T> : null}
                         </>
                       ) : null}
-                      <Button label={`${ATTENDANCE_LABELS[choice]} olarak kaydet`} onPress={save} loading={mark.isPending || createNote.isPending} />
+                      <Button label={`${ATTENDANCE_LABELS[choice]} olarak kaydet`} testID="attendance-save" onPress={save} loading={mark.isPending || createNote.isPending} />
                     </>
                   ) : null}
                 </Card>
               )}
             </>
           ) : null}
-          {error ? <Message text={error} /> : null}
-          {saved ? <Message tone="success" text={saved} /> : null}
+          {error ? <Message text={error} testID="attendance-error" /> : null}
+          {saved ? <Message tone="success" text={saved} testID="attendance-saved" /> : null}
           <T tone="muted" style={{ fontSize: 13, marginTop: space.sm }}>
             Ders taşıma, iptal ve ödev/hedef gibi not ayrıntıları şimdilik web panelinden yapılır.
           </T>

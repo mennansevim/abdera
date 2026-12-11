@@ -1,0 +1,23 @@
+# Öğretmen Hafta ve Bildirimler: run.sh'ın taşıdığı ders öğretmene ders değişikliği bildirimi düşürür (M4).
+appId: com.abdera.app
+name: teacher-week-notifications
+---
+- runFlow: common/launch.yaml
+- runFlow:
+    file: common/login.yaml
+    env:
+      IDENTIFIER: ${TEACHER_EMAIL}
+      PASSWORD: ${TEACHER_PASSWORD}
+- extendedWaitUntil:
+    visible: Merhaba.*
+    timeout: 20000
+- tapOn: Hafta
+- extendedWaitUntil:
+    visible: Bu hafta
+    timeout: 15000
+- assertVisible: ${LESSON_STUDENT_MATCH}
+- tapOn: Bildirimler
+- extendedWaitUntil:
+    visible: .*okunmamış
+    timeout: 15000
+- assertNotVisible: Bildirim yok

@@ -41,3 +41,6 @@ example
 # Expo CNG: native klasörler app.config.ts'ten üretilir (npx expo prebuild)
 /ios
 /android
+
+# e2e çıktıları (log, rapor, test anahtarları)
+/e2e/.out

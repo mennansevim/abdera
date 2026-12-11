@@ -1,0 +1,27 @@
+# Çıkış: oturum kapanır, uygulama yeniden açıldığında giriş ekranı gelir (önceden veli yeniden girişli açılıyordu).
+appId: com.abdera.app
+name: logout
+---
+- runFlow: common/launch.yaml
+- runFlow:
+    file: common/login.yaml
+    env:
+      IDENTIFIER: ${GUARDIAN_PHONE}
+      PASSWORD: ${GUARDIAN_NEW_PASSWORD}
+- extendedWaitUntil:
+    visible: Dersler
+    timeout: 20000
+- tapOn: Hesap
+- tapOn:
+    id: account-logout
+- extendedWaitUntil:
+    visible:
+      id: login-submit
+    timeout: 15000
+# iOS çıkışta çerezi silmeyebilir; oturumu sunucu düşürür (veli çıkışı SecurityStamp'i yeniler).
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: login-submit
+    timeout: 60000

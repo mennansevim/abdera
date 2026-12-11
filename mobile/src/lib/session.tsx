@@ -1,8 +1,8 @@
 // Üç rolün tek oturum kaynağı. Personel (Yönetici/Öğretmen) e-posta + şifreyle, veli telefon +
 // şifreyle girer; sunucu ikisinde de aynı httpOnly cookie'yi kurar, Role claim'i ayırır.
-// Giriş ekranındaki rol seçimi bağlayıcıdır (CLAUDE.md): personel girişinde expectedRole gider,
-// hesap başka roldeyse sunucu 403 döner ve oturum hiç açılmaz. Yönetici+öğretmen iki ayrı hesaptır,
-// uygulama içinde rol değiştirme yok.
+// Mobilde rol seçimi yoktur: giriş yolu kimlik alanından çıkar (e-posta → personel, telefon → veli),
+// personelin Öğretmen/Yönetici rolünü hesabın kendisi belirler, bu yüzden expectedRole gönderilmez
+// (sunucu alan boşken denetimi atlar). Yönetici+öğretmen iki ayrı hesaptır, uygulama içinde rol değiştirme yok.
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
@@ -36,7 +36,7 @@ export type Session =
 
 interface SessionApi {
   session: Session;
-  signInStaff: (email: string, password: string, expectedRole: 'Admin' | 'Teacher') => Promise<void>;
+  signInStaff: (email: string, password: string) => Promise<void>;
   signInGuardian: (phoneNumber: string, password: string) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -98,8 +98,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     () => ({
       session,
       refresh,
-      async signInStaff(email, password, expectedRole) {
-        await api.post('/api/auth/login', { email: email.trim(), password, expectedRole });
+      async signInStaff(email, password) {
+        await api.post('/api/auth/login', { email: email.trim(), password });
         queryClient.clear();
         await refresh();
       },

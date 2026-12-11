@@ -38,12 +38,12 @@ export function PasswordForm({ onDone }: { onDone?: () => void }) {
 
   return (
     <View style={{ gap: space.md }}>
-      <Field label="Mevcut şifre" value={current} onChangeText={setCurrent} secureTextEntry textContentType="password" />
-      <Field label="Yeni şifre" value={next} onChangeText={setNext} secureTextEntry textContentType="newPassword" />
-      <Field label="Yeni şifre (tekrar)" value={repeat} onChangeText={setRepeat} secureTextEntry textContentType="newPassword" onSubmitEditing={submit} />
-      {error ? <Message text={error} /> : null}
+      <Field label="Mevcut şifre" testID="password-current" value={current} onChangeText={setCurrent} secureTextEntry textContentType="password" />
+      <Field label="Yeni şifre" testID="password-new" value={next} onChangeText={setNext} secureTextEntry textContentType="newPassword" />
+      <Field label="Yeni şifre (tekrar)" testID="password-repeat" value={repeat} onChangeText={setRepeat} secureTextEntry textContentType="newPassword" onSubmitEditing={submit} />
+      {error ? <Message text={error} testID="password-error" /> : null}
       {done ? <Message tone="success" text="Şifren değişti." /> : null}
-      <Button label="Şifreyi kaydet" onPress={submit} loading={pending} />
+      <Button label="Şifreyi kaydet" testID="password-submit" onPress={submit} loading={pending} />
     </View>
   );
 }

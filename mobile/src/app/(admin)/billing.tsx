@@ -43,13 +43,14 @@ export default function AdminBilling() {
       }
       refreshing={cards.isRefetching}
       onRefresh={() => cards.refetch()}>
-      <Field label="Öğrenci ara" value={query} onChangeText={setQuery} placeholder="Ad soyad" autoCorrect={false} />
+      <Field label="Öğrenci ara" testID="billing-search" value={query} onChangeText={setQuery} placeholder="Ad soyad" autoCorrect={false} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
         {(['owed', 'soon', 'ok', 'new'] as CardStatus[]).map((status) => {
           const selected = filter === status;
           return (
             <Pressable
               key={status}
+              testID={`billing-filter-${status}`}
               onPress={() => setFilter(selected ? null : status)}
               accessibilityRole="button"
               accessibilityState={{ selected }}
@@ -89,6 +90,7 @@ export default function AdminBilling() {
           </Row>
           {status === 'owed' || status === 'soon' ? (
             <Button
+              testID="billing-collect"
               label={card.unpaidAmount > 0 ? `Ödeme al · ${formatMoney(card.unpaidAmount, card.currency)}` : 'Ödeme al'}
               tone={status === 'owed' ? 'primary' : 'quiet'}
               onPress={() => router.push(`/collect/${card.enrollmentId}`)}

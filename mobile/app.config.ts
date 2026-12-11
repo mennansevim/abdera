@@ -11,7 +11,11 @@ const env = process.env;
 
 const name = env.APP_NAME ?? 'Abdera';
 const appId = env.APP_ID ?? 'com.abdera.app';
+// icon: mağaza simgesi, opak kare (App Store saydam simgeyi reddeder).
+// logo: köşeleri saydam daire; açılış ekranında ve Android adaptif simgede kullanılır.
 const icon = env.APP_ICON ?? './assets/images/icon.png';
+const logo = env.APP_LOGO ?? './assets/images/logo.png';
+const adaptiveIcon = env.APP_ADAPTIVE_ICON ?? './assets/images/adaptive-icon.png';
 const background = env.APP_BACKGROUND ?? '#faf6fc';
 
 const config: ExpoConfig = {
@@ -24,16 +28,21 @@ const config: ExpoConfig = {
   userInterfaceStyle: 'light',
   ios: {
     bundleIdentifier: appId,
-    supportsTablet: true,
+    // Ekranlar telefon için; iPad desteği mağazada ayrı ekran görüntüleri ve iPad düzeni ister.
+    supportsTablet: false,
     icon,
+    // Yalnızca HTTPS (işletim sisteminin şifrelemesi): ihracat beyanı sorusu her yüklemede sorulmasın.
+    config: { usesNonExemptEncryption: false },
   },
   android: {
     package: appId,
     adaptiveIcon: {
       backgroundColor: background,
-      foregroundImage: icon,
+      foregroundImage: adaptiveIcon,
     },
     predictiveBackGestureEnabled: false,
+    // Expo şablonunun eklediği ama uygulamanın kullanmadığı izinler; Play incelemesinde gerekçe istenir.
+    blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW', 'android.permission.WRITE_EXTERNAL_STORAGE'],
   },
   web: {
     favicon: './assets/images/favicon.png',
@@ -53,8 +62,8 @@ const config: ExpoConfig = {
       'expo-splash-screen',
       {
         backgroundColor: background,
-        image: icon,
-        imageWidth: 96,
+        image: logo,
+        imageWidth: 120,
       },
     ],
   ],

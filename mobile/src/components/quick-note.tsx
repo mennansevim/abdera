@@ -41,6 +41,7 @@ export function PhraseChips({ note, onToggle }: { note: string; onToggle: (phras
           return (
             <Pressable
               key={phrase}
+              testID={`phrase-${NOTE_PHRASES.indexOf(phrase)}`}
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
               onPress={() => onToggle(phrase, !active)}
@@ -71,6 +72,7 @@ export function RatingPicker({ value, onChange }: { value: number; onChange: (va
           return (
             <Pressable
               key={item.value}
+              testID={`rating-${item.value}`}
               accessibilityRole="radio"
               accessibilityState={{ selected }}
               accessibilityLabel={item.label}

@@ -1,0 +1,34 @@
+# İki çocuklu veli (seed'de Elif Arslan: Emir ve Deniz) çocuklar arasında geçer; seçim
+# Dersler ve Gelişim sekmelerinde aynı kalır.
+appId: com.abdera.app
+name: guardian-siblings
+---
+- runFlow: common/launch.yaml
+- runFlow:
+    file: common/login.yaml
+    env:
+      IDENTIFIER: ${SIBLING_GUARDIAN_PHONE}
+      PASSWORD: ${SIBLING_GUARDIAN_PASSWORD}
+- runFlow:
+    file: common/change-password.yaml
+    env:
+      CURRENT: ${SIBLING_GUARDIAN_PASSWORD}
+      NEXT: ${GUARDIAN_NEW_PASSWORD}
+- extendedWaitUntil:
+    visible:
+      id: student-Deniz
+    timeout: 20000
+- assertVisible:
+    id: student-Emir
+- tapOn:
+    id: student-Deniz
+- assertVisible:
+    id: student-Deniz
+    selected: true
+- assertVisible: ".*Deniz Arslan.*"
+- tapOn: Gelişim
+- extendedWaitUntil:
+    visible:
+      id: student-Deniz
+      selected: true
+    timeout: 15000

@@ -31,6 +31,7 @@ export function StudentPicker() {
         return (
           <Pressable
             key={s.studentId}
+            testID={`student-${s.firstName}`}
             onPress={() => select(s.studentId)}
             accessibilityRole="button"
             accessibilityState={{ selected }}

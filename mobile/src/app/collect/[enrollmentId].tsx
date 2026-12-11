@@ -75,8 +75,8 @@ export default function CollectScreen() {
           ))}
         </Card>
       ) : null}
-      <Field label="Tarih" value={paymentDate} onChangeText={setPaymentDate} placeholder="YYYY-AA-GG" keyboardType="numbers-and-punctuation" hint={!dateValid ? 'Tarih YYYY-AA-GG biçiminde ve bugünden ileri olmamalı.' : undefined} />
-      <Field label="Tutar (₺)" value={text} onChangeText={setAmountText} keyboardType="decimal-pad" editable={!!quote} />
+      <Field label="Tarih" testID="collect-date" value={paymentDate} onChangeText={setPaymentDate} placeholder="YYYY-AA-GG" keyboardType="numbers-and-punctuation" hint={!dateValid ? 'Tarih YYYY-AA-GG biçiminde ve bugünden ileri olmamalı.' : undefined} />
+      <Field label="Tutar (₺)" testID="collect-amount" value={text} onChangeText={setAmountText} keyboardType="decimal-pad" editable={!!quote} />
       {quote && amount > total ? <Message text={`Tutar ${formatMoney(total, quote.currency)} değerini aşamaz.`} /> : null}
       {quote && less ? (
         <Message
@@ -89,9 +89,10 @@ export default function CollectScreen() {
         />
       ) : null}
       {blocked ? <Message text={quote!.blockers.join(' ')} /> : null}
-      {error ? <Message text={error} /> : null}
-      {done ? <Message tone="success" text={done} /> : null}
+      {error ? <Message text={error} testID="collect-error" /> : null}
+      {done ? <Message tone="success" text={done} testID="collect-done" /> : null}
       <Button
+        testID="collect-submit"
         label={quote && valid ? `${formatMoney(amount, quote.currency)} al` : 'Ödeme al'}
         onPress={submit}
         disabled={!quote || !valid || blocked || !dateValid || !!done}

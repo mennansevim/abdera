@@ -1,0 +1,20 @@
+# Veli ad-soyaddan türeyen varsayılan şifreyle girer; önce kendi şifresini belirler.
+appId: com.abdera.app
+name: guardian-first-login
+---
+- runFlow: common/launch.yaml
+- runFlow:
+    file: common/login.yaml
+    env:
+      IDENTIFIER: ${GUARDIAN_PHONE}
+      PASSWORD: ${GUARDIAN_PASSWORD}
+- runFlow:
+    file: common/change-password.yaml
+    env:
+      CURRENT: ${GUARDIAN_PASSWORD}
+      NEXT: ${GUARDIAN_NEW_PASSWORD}
+- extendedWaitUntil:
+    visible: Dersler
+    timeout: 20000
+- assertVisible: Gelişim
+- assertVisible: Mesajlar

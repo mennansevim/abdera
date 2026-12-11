@@ -1,0 +1,11 @@
+# Uygulamayı temiz durumda açar (çerez/oturum silinir) ve giriş ekranını bekler.
+appId: com.abdera.app
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: login-submit
+    timeout: 90000
+- waitForAnimationToEnd:
+    timeout: 5000

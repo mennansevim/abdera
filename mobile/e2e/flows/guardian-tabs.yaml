@@ -1,0 +1,25 @@
+# Veli sekmeleri: Dersler, Gelişim, Aidat, Mesajlar. Demo Veli'nin tek çocuğu var, seçici görünmez.
+appId: com.abdera.app
+name: guardian-tabs
+---
+- runFlow: common/launch.yaml
+- runFlow:
+    file: common/login.yaml
+    env:
+      IDENTIFIER: ${GUARDIAN_PHONE}
+      PASSWORD: ${GUARDIAN_NEW_PASSWORD}
+- extendedWaitUntil:
+    visible: Dersler
+    timeout: 20000
+- assertNotVisible:
+    id: student-Lara
+- tapOn: Gelişim
+- extendedWaitUntil:
+    visible: Öğretmen notları
+    timeout: 15000
+- tapOn: Aidat
+- extendedWaitUntil:
+    visible: Aidat
+    timeout: 15000
+- tapOn: Mesajlar
+- assertVisible: Okulun WhatsApp mesajları

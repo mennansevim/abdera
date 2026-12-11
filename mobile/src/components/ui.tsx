@@ -161,6 +161,7 @@ export function Button({
   loading,
   style,
   selected,
+  testID,
 }: {
   label: string;
   onPress: () => void;
@@ -169,10 +170,12 @@ export function Button({
   loading?: boolean;
   style?: StyleProp<ViewStyle>;
   selected?: boolean;
+  testID?: string;
 }) {
   const look = BUTTON_LOOK[tone];
   return (
     <Pressable
+      testID={testID}
       onPress={onPress}
       disabled={disabled || loading}
       accessibilityRole="button"
@@ -220,10 +223,10 @@ export function Field({ label, hint, ...props }: TextInputProps & { label: strin
   );
 }
 
-export function Message({ text, tone = 'danger' }: { text: string; tone?: 'danger' | 'success' | 'warning' }) {
+export function Message({ text, tone = 'danger', testID }: { text: string; tone?: 'danger' | 'success' | 'warning'; testID?: string }) {
   const look = tone === 'danger' ? PILL_LOOK.danger : tone === 'success' ? PILL_LOOK.success : PILL_LOOK.warning;
   return (
-    <View style={[styles.message, { backgroundColor: look.bg }]} accessibilityRole="alert">
+    <View testID={testID} style={[styles.message, { backgroundColor: look.bg }]} accessibilityRole="alert">
       <Text style={{ color: look.fg, fontWeight: '600', fontSize: 14 }}>{text}</Text>
     </View>
   );

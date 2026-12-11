@@ -1,0 +1,27 @@
+# Hesap: bildirimler sekmesi, şifre değiştir ekranı, çıkış.
+appId: com.abdera.app
+name: admin-account
+---
+- runFlow: common/launch.yaml
+- runFlow:
+    file: common/login.yaml
+    env:
+      IDENTIFIER: ${ADMIN_EMAIL}
+      PASSWORD: ${ADMIN_NEW_PASSWORD}
+- extendedWaitUntil:
+    visible: Merhaba.*
+    timeout: 20000
+- tapOn: Bildirimler
+- assertVisible: Bildirimler
+- tapOn: Hesap
+- tapOn:
+    id: account-password
+- assertVisible:
+    id: password-current
+- runFlow: common/back.yaml
+- tapOn:
+    id: account-logout
+- extendedWaitUntil:
+    visible:
+      id: login-submit
+    timeout: 15000

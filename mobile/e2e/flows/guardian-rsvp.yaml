@@ -1,0 +1,32 @@
+# Veli gelecek derse yanıt verir; seçili yanıt kartta işaretli kalır. Sonunda "Geliyor"a döner.
+appId: com.abdera.app
+name: guardian-rsvp
+---
+- runFlow: common/launch.yaml
+- runFlow:
+    file: common/login.yaml
+    env:
+      IDENTIFIER: ${GUARDIAN_PHONE}
+      PASSWORD: ${GUARDIAN_NEW_PASSWORD}
+- extendedWaitUntil:
+    visible:
+      id: rsvp-NotAttending
+    timeout: 20000
+- tapOn:
+    id: rsvp-NotAttending
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: rsvp-NotAttending
+      index: 0
+      selected: true
+    timeout: 10000
+- tapOn:
+    id: rsvp-Attending
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: rsvp-Attending
+      index: 0
+      selected: true
+    timeout: 10000

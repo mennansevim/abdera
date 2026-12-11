@@ -1,0 +1,17 @@
+# Parametreler: IDENTIFIER, PASSWORD.
+# Rol seçimi yok: telefon numarası → veli, e-posta → öğretmen/yönetici girişi.
+appId: com.abdera.app
+---
+- tapOn:
+    id: login-identifier
+- inputText: ${IDENTIFIER}
+# Klavye sonraki alanı örtebilir (telefon klavyesinde kapatma tuşu da yok); başlığa dokunmak kapatır.
+- tapOn: Hoş geldin
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: login-password
+- inputText: ${PASSWORD}
+# Şifre alanı "go" ile gönderir; klavye butonu örtebildiği için dokunmak yerine Enter.
+- pressKey: Enter
+- runFlow: dismiss-save-password.yaml

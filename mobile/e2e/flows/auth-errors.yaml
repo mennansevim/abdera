@@ -1,0 +1,29 @@
+# Yanlış şifre ve tanınmayan kimlik: oturum açılmaz, giriş ekranında hata görünür.
+# Rol seçimi yok (AT3): kimlik ne telefon ne e-posta ise istek hiç gönderilmez, yönlendiren bir uyarı çıkar.
+appId: com.abdera.app
+name: auth-errors
+---
+- runFlow: common/launch.yaml
+- runFlow:
+    file: common/login.yaml
+    env:
+      IDENTIFIER: ${GUARDIAN_PHONE}
+      PASSWORD: yanlis-sifre
+- extendedWaitUntil:
+    visible:
+      id: login-error
+    timeout: 15000
+- assertVisible: .*hatalı.*
+- runFlow: common/launch.yaml
+- runFlow:
+    file: common/login.yaml
+    env:
+      IDENTIFIER: ogretmen
+      PASSWORD: ${TEACHER_PASSWORD}
+- extendedWaitUntil:
+    visible:
+      id: login-error
+    timeout: 15000
+- assertVisible: .*e-posta adresini yaz.*
+- assertVisible:
+    id: login-submit

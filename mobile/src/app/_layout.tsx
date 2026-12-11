@@ -1,13 +1,14 @@
 // Kök yerleşim: oturumun rolüne göre yalnızca o rolün ekranları erişilebilir (Stack.Protected).
 // Rol denetimi asıl olarak sunucudadır; buradaki koruma yalnızca yanlış ekranın açılmasını önler.
 import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 
-import { colors } from '@/constants/theme';
+import { colors, fontAssets } from '@/constants/theme';
 import { SessionProvider, useSession } from '@/lib/session';
 
 SplashScreen.preventAutoHideAsync();
@@ -17,12 +18,15 @@ AppState.addEventListener('change', (state) => focusManager.setFocused(state ===
 
 function RootNavigator() {
   const { session } = useSession();
+  // Giriş ekranının Poppins'i (assets/fonts). Hata olursa sistem fontuyla devam edilir, açılış takılmaz.
+  const [fontsLoaded, fontError] = useFonts(fontAssets);
+  const ready = session.status !== 'loading' && (fontsLoaded || fontError != null);
 
   useEffect(() => {
-    if (session.status !== 'loading') SplashScreen.hideAsync();
-  }, [session.status]);
+    if (ready) SplashScreen.hideAsync();
+  }, [ready]);
 
-  if (session.status === 'loading') return null;
+  if (!ready) return null;
 
   const signedIn = session.status === 'signedIn';
   const mustChange = signedIn && session.mustChangePassword;
@@ -39,7 +43,9 @@ function RootNavigator() {
         contentStyle: { backgroundColor: colors.paper },
       }}>
       <Stack.Protected guard={!signedIn}>
-        <Stack.Screen name="login" options={{ headerShown: false }} />
+        {/* Üst alan gece laciverdi: saat/pil beyaz. Info.plist'te durum çubuğu ekran denetleyicisine bağlı
+            (UIViewControllerBasedStatusBarAppearance), bu yüzden <StatusBar> değil ekran seçeneği geçerli. */}
+        <Stack.Screen name="login" options={{ headerShown: false, statusBarStyle: 'light' }} />
       </Stack.Protected>
 
       <Stack.Protected guard={mustChange}>

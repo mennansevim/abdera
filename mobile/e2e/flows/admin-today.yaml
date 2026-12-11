@@ -1,0 +1,26 @@
+# Yönetici Bugün: tüm öğretmenlerin dersleri; run.sh'ın "şimdi"ye taşıdığı ders listede.
+appId: com.abdera.app
+name: admin-today
+---
+- runFlow: common/launch.yaml
+- runFlow:
+    file: common/login.yaml
+    env:
+      IDENTIFIER: ${ADMIN_EMAIL}
+      PASSWORD: ${ADMIN_NEW_PASSWORD}
+- extendedWaitUntil:
+    visible: Merhaba.*
+    timeout: 20000
+- assertVisible: Ders
+- assertVisible: Yoklama bekliyor
+- scrollUntilVisible:
+    element: ${LESSON_STUDENT_MATCH}
+    timeout: 15000
+- tapOn: ${LESSON_STUDENT_MATCH}
+# Yönetici yorum zorunluluğu olmadan yoklama alabilir; burada yalnızca ekranın açıldığını doğrular,
+# yoklamayı öğretmen akışı yazar.
+- extendedWaitUntil:
+    visible:
+      id: attendance-Present
+    timeout: 15000
+- runFlow: common/back.yaml

@@ -42,7 +42,8 @@ export type Branding = {
 };
 
 // Yalnızca okul profili uçlarını vermeyen sunucuda (bugünkü tek okullu canlı) kullanılır.
-const BUNDLED_LOGO = require('@/assets/images/icon.png');
+// Köşeleri saydam daire logo: açık zeminde ve gradyan üstünde beyaz kare kalmasın.
+const BUNDLED_LOGO = require('@/assets/images/logo.png');
 
 function initialsOf(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);

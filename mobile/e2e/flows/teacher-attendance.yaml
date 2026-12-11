@@ -1,0 +1,55 @@
+# Öğretmen yoklaması (AN11, AT10): Geldi yorumsuz kaydedilmez; hızlı not cümlesi yoruma eklenir ve
+# dereceyi önerir (Belirgin ilerleme var -> Çok iyi); öğretmen elle seçince derece onun seçimi olur.
+appId: com.abdera.app
+name: teacher-attendance
+---
+- runFlow: common/launch.yaml
+- runFlow:
+    file: common/login.yaml
+    env:
+      IDENTIFIER: ${TEACHER_EMAIL}
+      PASSWORD: ${TEACHER_PASSWORD}
+- extendedWaitUntil:
+    visible: Merhaba.*
+    timeout: 20000
+- tapOn: ${LESSON_STUDENT_MATCH}
+- extendedWaitUntil:
+    visible:
+      id: attendance-Present
+    timeout: 15000
+- tapOn:
+    id: attendance-Present
+# Varsayılan derece Standart.
+- assertVisible:
+    id: rating-3
+    selected: true
+- tapOn:
+    id: attendance-save
+- assertVisible:
+    id: attendance-error
+- assertVisible: .*yorum yazmalısın.*
+# "Belirgin ilerleme var." cümlesi yoruma girer ve Çok iyi'yi önerir.
+- tapOn:
+    id: phrase-4
+- assertVisible:
+    id: rating-5
+    selected: true
+# Elle seçilen derece sonraki cümlelerle değişmez.
+- tapOn:
+    id: rating-4
+- tapOn:
+    id: phrase-0
+- assertVisible:
+    id: rating-4
+    selected: true
+- tapOn:
+    id: attendance-save
+- extendedWaitUntil:
+    visible:
+      id: attendance-saved
+    timeout: 15000
+- assertVisible: Geldi olarak kaydedildi.
+- runFlow: common/back.yaml
+- extendedWaitUntil:
+    visible: ".*Yoklandı.*"
+    timeout: 10000

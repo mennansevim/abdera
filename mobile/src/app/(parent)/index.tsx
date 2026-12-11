@@ -103,9 +103,9 @@ function LessonCard({ lesson, now }: { lesson: GuardianLesson; now: number }) {
         <>
           <Pill label={RSVP_LABEL[lesson.rsvpResponse]} tone={tone} />
           <Row style={{ marginTop: space.xs }}>
-            <Button label="Geliyor" tone="quiet" style={{ flex: 1, paddingHorizontal: 6 }} selected={lesson.rsvpResponse === 'Attending'} onPress={() => answer('Attending')} disabled={respond.isPending} />
-            <Button label="Geç kalacak" tone="quiet" style={{ flex: 1, paddingHorizontal: 6 }} selected={lesson.rsvpResponse === 'AttendingLate'} onPress={() => answer('AttendingLate')} disabled={respond.isPending} />
-            <Button label="Gelemiyor" tone="quiet" style={{ flex: 1, paddingHorizontal: 6 }} selected={lesson.rsvpResponse === 'NotAttending'} onPress={() => answer('NotAttending')} disabled={respond.isPending} />
+            <Button label="Geliyor" testID="rsvp-Attending" tone="quiet" style={{ flex: 1, paddingHorizontal: 6 }} selected={lesson.rsvpResponse === 'Attending'} onPress={() => answer('Attending')} disabled={respond.isPending} />
+            <Button label="Geç kalacak" testID="rsvp-AttendingLate" tone="quiet" style={{ flex: 1, paddingHorizontal: 6 }} selected={lesson.rsvpResponse === 'AttendingLate'} onPress={() => answer('AttendingLate')} disabled={respond.isPending} />
+            <Button label="Gelemiyor" testID="rsvp-NotAttending" tone="quiet" style={{ flex: 1, paddingHorizontal: 6 }} selected={lesson.rsvpResponse === 'NotAttending'} onPress={() => answer('NotAttending')} disabled={respond.isPending} />
           </Row>
         </>
       ) : null}

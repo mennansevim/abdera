@@ -4,11 +4,15 @@
 // oturum cookie'si uygulama kapanıp açılınca da gönderilir. CORS tarayıcıya özgüdür, burada yoktur.
 import { Platform } from 'react-native';
 
-// Yayında https://<alan adı> verilir (EXPO_PUBLIC_API_BASE_URL). Geliştirmede iOS simülatörü
-// Mac'in localhost'unu görür; Android emülatöründe Mac 10.0.2.2'dir.
+// Okula özel derlemede EXPO_PUBLIC_API_BASE_URL verilir (eas.json). Verilmezse mağaza derlemesi
+// Abdera'nın canlı adresine gider - localhost'a düşen bir yayın derlemesi hiçbir sunucuya
+// bağlanamazdı. Geliştirmede iOS simülatörü Mac'in localhost'unu görür; Android emülatöründe Mac 10.0.2.2'dir.
+const PRODUCTION_API = 'https://panel.abderasanat.com';
+
 export function apiBaseUrl(): string {
   const configured = process.env.EXPO_PUBLIC_API_BASE_URL;
   if (configured) return configured.replace(/\/$/, '');
+  if (!__DEV__) return PRODUCTION_API;
   return Platform.OS === 'android' ? 'http://10.0.2.2:8080' : 'http://localhost:8080';
 }
 

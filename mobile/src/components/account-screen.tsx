@@ -24,10 +24,10 @@ export function AccountScreen() {
         </T>
       </Card>
       {session.role === 'Admin' && brand.editable ? (
-        <Button label="Okul adı ve logosu" tone="quiet" onPress={() => router.push('/branding')} />
+        <Button label="Okul adı ve logosu" testID="account-branding" tone="quiet" onPress={() => router.push('/branding')} />
       ) : null}
-      <Button label="Şifre değiştir" tone="quiet" onPress={() => router.push('/password')} />
-      <Button label="Çıkış yap" tone="quiet" onPress={signOut} />
+      <Button label="Şifre değiştir" testID="account-password" tone="quiet" onPress={() => router.push('/password')} />
+      <Button label="Çıkış yap" testID="account-logout" tone="quiet" onPress={signOut} />
       <T tone="muted" style={{ fontSize: 12, textAlign: 'center' }}>
         {brand.shortName} · sürüm {Constants.expoConfig?.version} · {apiBaseUrl().replace(/^https?:\/\//, '')}
       </T>

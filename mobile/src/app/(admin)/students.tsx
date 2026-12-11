@@ -21,7 +21,7 @@ export default function AdminStudents() {
 
   return (
     <Screen title="Öğrenciler" subtitle={students.data ? `${activeCount} aktif öğrenci` : undefined} refreshing={students.isRefetching} onRefresh={() => students.refetch()}>
-      <Field label="Ara" value={query} onChangeText={setQuery} placeholder="Ad soyad" autoCorrect={false} />
+      <Field label="Ara" testID="students-search" value={query} onChangeText={setQuery} placeholder="Ad soyad" autoCorrect={false} />
       <Card onPress={() => setShowInactive((v) => !v)} style={{ paddingVertical: 10 }}>
         <T tone="muted">{showInactive ? 'Pasif öğrencileri gizle' : 'Pasif öğrencileri de göster'}</T>
       </Card>

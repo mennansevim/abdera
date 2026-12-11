@@ -1,0 +1,19 @@
+# Bir önceki ekrana döner. Maestro'nun `back` komutu yalnızca Android'de çalışır;
+# iOS'ta yığın ekranından soldan kenar kaydırmasıyla çıkılır.
+appId: com.abdera.app
+---
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - back
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - swipe:
+          start: 1%, 45%
+          end: 85%, 45%
+          duration: 400
+- waitForAnimationToEnd:
+    timeout: 3000

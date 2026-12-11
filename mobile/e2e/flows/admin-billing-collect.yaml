@@ -1,0 +1,42 @@
+# Aidatlar: delikli kartlar ve tek tahsilat yolu ("Ödeme al" -> sade pencere).
+# Borçlu kart seed'in tarihine bağlı; yoksa tahsilat adımı atlanır, liste yine doğrulanır.
+appId: com.abdera.app
+name: admin-billing-collect
+---
+- runFlow: common/launch.yaml
+- runFlow:
+    file: common/login.yaml
+    env:
+      IDENTIFIER: ${ADMIN_EMAIL}
+      PASSWORD: ${ADMIN_NEW_PASSWORD}
+- extendedWaitUntil:
+    visible: Merhaba.*
+    timeout: 20000
+- tapOn: Aidatlar
+- extendedWaitUntil:
+    visible: Birebir dersler · 4 ders bir kart
+    timeout: 15000
+- assertVisible: Açık borç
+- tapOn:
+    id: billing-filter-owed
+- runFlow:
+    when:
+      visible:
+        id: billing-collect
+    commands:
+      - tapOn:
+          id: billing-collect
+          index: 0
+      - extendedWaitUntil:
+          visible:
+            id: collect-submit
+            enabled: true
+          timeout: 15000
+      - tapOn:
+          id: collect-submit
+      - extendedWaitUntil:
+          visible:
+            id: collect-done
+          timeout: 15000
+      - assertVisible: .*tahsil edildi
+      - runFlow: common/back.yaml

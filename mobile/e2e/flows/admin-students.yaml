@@ -1,0 +1,29 @@
+# Öğrenciler: arama ve salt okunur künye (program + veliler).
+appId: com.abdera.app
+name: admin-students
+---
+- runFlow: common/launch.yaml
+- runFlow:
+    file: common/login.yaml
+    env:
+      IDENTIFIER: ${ADMIN_EMAIL}
+      PASSWORD: ${ADMIN_NEW_PASSWORD}
+- extendedWaitUntil:
+    visible: Merhaba.*
+    timeout: 20000
+- tapOn: Öğrenciler
+- tapOn:
+    id: students-search
+- inputText: Lara
+- extendedWaitUntil:
+    visible: "Lara Arslan.*"
+    timeout: 15000
+- tapOn: "Lara Arslan.*"
+- extendedWaitUntil:
+    visible: Veliler
+    timeout: 15000
+- assertVisible: Haftalık program
+- scrollUntilVisible:
+    element: ".*Demo Veli.*"
+    timeout: 10000
+- runFlow: common/back.yaml
