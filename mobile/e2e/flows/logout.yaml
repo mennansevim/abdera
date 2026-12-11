@@ -1,5 +1,5 @@
 # Çıkış: oturum kapanır, uygulama yeniden açıldığında giriş ekranı gelir (önceden veli yeniden girişli açılıyordu).
-appId: com.abdera.app
+appId: com.miredo.app
 name: logout
 ---
 - runFlow: common/launch.yaml

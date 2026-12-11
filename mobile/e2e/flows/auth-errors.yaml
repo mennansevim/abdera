@@ -1,6 +1,6 @@
 # Yanlış şifre ve tanınmayan kimlik: oturum açılmaz, giriş ekranında hata görünür.
 # Rol seçimi yok (AT3): kimlik ne telefon ne e-posta ise istek hiç gönderilmez, yönlendiren bir uyarı çıkar.
-appId: com.abdera.app
+appId: com.miredo.app
 name: auth-errors
 ---
 - runFlow: common/launch.yaml

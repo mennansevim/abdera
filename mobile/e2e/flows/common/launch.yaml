@@ -1,5 +1,5 @@
 # Uygulamayı temiz durumda açar (çerez/oturum silinir) ve giriş ekranını bekler.
-appId: com.abdera.app
+appId: com.miredo.app
 ---
 - launchApp:
     clearState: true

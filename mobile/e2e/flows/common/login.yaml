@@ -1,6 +1,6 @@
 # Parametreler: IDENTIFIER, PASSWORD.
 # Rol seçimi yok: telefon numarası → veli, e-posta → öğretmen/yönetici girişi.
-appId: com.abdera.app
+appId: com.miredo.app
 ---
 - tapOn:
     id: login-identifier

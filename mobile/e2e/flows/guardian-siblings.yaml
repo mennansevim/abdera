@@ -1,6 +1,6 @@
 # İki çocuklu veli (seed'de Elif Arslan: Emir ve Deniz) çocuklar arasında geçer; seçim
 # Dersler ve Gelişim sekmelerinde aynı kalır.
-appId: com.abdera.app
+appId: com.miredo.app
 name: guardian-siblings
 ---
 - runFlow: common/launch.yaml

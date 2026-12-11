@@ -1,5 +1,5 @@
 # Veli gelecek derse yanıt verir; seçili yanıt kartta işaretli kalır. Sonunda "Geliyor"a döner.
-appId: com.abdera.app
+appId: com.miredo.app
 name: guardian-rsvp
 ---
 - runFlow: common/launch.yaml

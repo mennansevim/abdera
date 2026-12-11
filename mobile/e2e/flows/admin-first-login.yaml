@@ -1,5 +1,5 @@
 # Kurulumdaki yönetici geçici şifreyle girer, önce şifre belirleme ekranı açılır.
-appId: com.abdera.app
+appId: com.miredo.app
 name: admin-first-login
 ---
 - runFlow: common/launch.yaml

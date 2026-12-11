@@ -1,5 +1,5 @@
 # Öğrenciler: arama ve salt okunur künye (program + veliler).
-appId: com.abdera.app
+appId: com.miredo.app
 name: admin-students
 ---
 - runFlow: common/launch.yaml

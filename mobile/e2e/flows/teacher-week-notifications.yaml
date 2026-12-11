@@ -1,5 +1,5 @@
 # Öğretmen Takvim ve Bildirimler: run.sh'ın taşıdığı ders öğretmene ders değişikliği bildirimi düşürür (M4).
-appId: com.abdera.app
+appId: com.miredo.app
 name: teacher-week-notifications
 ---
 - runFlow: common/launch.yaml

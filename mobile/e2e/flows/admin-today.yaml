@@ -1,5 +1,5 @@
 # Yönetici Bugün: tüm öğretmenlerin dersleri; run.sh'ın "şimdi"ye taşıdığı ders listede.
-appId: com.abdera.app
+appId: com.miredo.app
 name: admin-today
 ---
 - runFlow: common/launch.yaml

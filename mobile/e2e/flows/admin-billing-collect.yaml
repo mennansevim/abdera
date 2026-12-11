@@ -1,6 +1,6 @@
 # Aidatlar: delikli kartlar ve tek tahsilat yolu ("Ödeme al" -> sade pencere).
 # Borçlu kart seed'in tarihine bağlı; yoksa tahsilat adımı atlanır, liste yine doğrulanır.
-appId: com.abdera.app
+appId: com.miredo.app
 name: admin-billing-collect
 ---
 - runFlow: common/launch.yaml

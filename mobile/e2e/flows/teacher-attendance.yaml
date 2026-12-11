@@ -1,6 +1,6 @@
 # Öğretmen yoklaması (AN11, AT10): Geldi yorumsuz kaydedilmez; hızlı not cümlesi yoruma eklenir ve
 # dereceyi önerir (Belirgin ilerleme var -> Çok iyi); öğretmen elle seçince derece onun seçimi olur.
-appId: com.abdera.app
+appId: com.miredo.app
 name: teacher-attendance
 ---
 - runFlow: common/launch.yaml

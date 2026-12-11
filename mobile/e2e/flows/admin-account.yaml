@@ -1,5 +1,5 @@
 # Hesap: Bugün'deki zilden bildirimler, şifre değiştir ekranı, çıkış.
-appId: com.abdera.app
+appId: com.miredo.app
 name: admin-account
 ---
 - runFlow: common/launch.yaml

@@ -1,5 +1,5 @@
 # Veli ad-soyaddan türeyen varsayılan şifreyle girer; önce kendi şifresini belirler.
-appId: com.abdera.app
+appId: com.miredo.app
 name: guardian-first-login
 ---
 - runFlow: common/launch.yaml

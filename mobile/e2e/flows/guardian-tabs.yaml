@@ -1,5 +1,5 @@
 # Veli sekmeleri: Dersler, Gelişim, Aidat, Mesajlar. Demo Veli'nin tek çocuğu var, seçici görünmez.
-appId: com.abdera.app
+appId: com.miredo.app
 name: guardian-tabs
 ---
 - runFlow: common/launch.yaml
