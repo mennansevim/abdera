@@ -1,0 +1,49 @@
+import { useState } from 'react';
+import { View } from 'react-native';
+
+import { Button, Field, Message } from '@/components/ui';
+import { space } from '@/constants/theme';
+import { errorText } from '@/lib/api';
+import { useSession } from '@/lib/session';
+
+// Şifre değiştirme: personelde ilk girişte zorunlu (mustChangePassword), velide ad soyaddan türeyen
+// ilk şifreyle giriliyorsa (usesDefaultPassword). Kural metnini sunucu döner; burada yalnızca eşleşme.
+export function PasswordForm({ onDone }: { onDone?: () => void }) {
+  const { changePassword } = useSession();
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [repeat, setRepeat] = useState('');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+
+  async function submit() {
+    if (!current || !next) return setError('Mevcut ve yeni şifreni yaz.');
+    if (next !== repeat) return setError('Yeni şifreler aynı değil.');
+    setError(null);
+    setPending(true);
+    try {
+      await changePassword(current, next);
+      setDone(true);
+      setCurrent('');
+      setNext('');
+      setRepeat('');
+      onDone?.();
+    } catch (err) {
+      setError(errorText(err, 'Şifre değiştirilemedi.'));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <View style={{ gap: space.md }}>
+      <Field label="Mevcut şifre" value={current} onChangeText={setCurrent} secureTextEntry textContentType="password" />
+      <Field label="Yeni şifre" value={next} onChangeText={setNext} secureTextEntry textContentType="newPassword" />
+      <Field label="Yeni şifre (tekrar)" value={repeat} onChangeText={setRepeat} secureTextEntry textContentType="newPassword" onSubmitEditing={submit} />
+      {error ? <Message text={error} /> : null}
+      {done ? <Message tone="success" text="Şifren değişti." /> : null}
+      <Button label="Şifreyi kaydet" onPress={submit} loading={pending} />
+    </View>
+  );
+}
