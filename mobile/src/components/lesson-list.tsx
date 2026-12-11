@@ -24,7 +24,7 @@ export function LessonCard({ lesson, showTeacher }: { lesson: CalendarLesson; sh
   return (
     <Card onPress={() => router.push(`/lesson/${lesson.id}`)} style={[cancelled && { opacity: 0.55 }, awaitingAttendance && { borderColor: colors.brand }]}>
       <Row style={{ justifyContent: 'space-between' }}>
-        <T tone="title" style={{ fontVariant: ['tabular-nums'] }}>
+        <T tone="title" style={{ fontVariant: ['tabular-nums'], flexShrink: 1 }} numberOfLines={1}>
           {formatTime(lesson.startAt)} – {formatTime(lesson.endAt)}
         </T>
         {cancelled ? (
@@ -35,7 +35,7 @@ export function LessonCard({ lesson, showTeacher }: { lesson: CalendarLesson; sh
           <Pill label="Yoklama bekliyor" tone="brand" />
         ) : null}
       </Row>
-      <T style={{ fontWeight: '700' }}>{lesson.lessonGroupName ? `${lesson.lessonGroupName} · ${lesson.studentName}` : lesson.studentName}</T>
+      <T style={{ fontWeight: '700' }} numberOfLines={2}>{lesson.lessonGroupName ? `${lesson.lessonGroupName} · ${lesson.studentName}` : lesson.studentName}</T>
       <Row style={{ flexWrap: 'wrap' }}>
         <T tone="muted">{showTeacher ? `${lesson.instrumentName} · ${lesson.teacherName}` : lesson.instrumentName}</T>
         {lesson.status === 'Makeup' ? <Pill label="Telafi" tone="brand" /> : null}

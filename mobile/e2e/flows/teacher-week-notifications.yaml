@@ -9,7 +9,7 @@ name: teacher-week-notifications
       IDENTIFIER: ${TEACHER_EMAIL}
       PASSWORD: ${TEACHER_PASSWORD}
 - extendedWaitUntil:
-    visible: Merhaba.*
+    visible: "Merhaba .+"
     timeout: 20000
 - tapOn: Hafta
 - extendedWaitUntil:

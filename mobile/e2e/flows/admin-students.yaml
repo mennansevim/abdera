@@ -9,7 +9,7 @@ name: admin-students
       IDENTIFIER: ${ADMIN_EMAIL}
       PASSWORD: ${ADMIN_NEW_PASSWORD}
 - extendedWaitUntil:
-    visible: Merhaba.*
+    visible: "Merhaba .+"
     timeout: 20000
 - tapOn: Öğrenciler
 - tapOn:

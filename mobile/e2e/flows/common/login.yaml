@@ -6,7 +6,8 @@ appId: com.abdera.app
     id: login-identifier
 - inputText: ${IDENTIFIER}
 # Klavye sonraki alanı örtebilir (telefon klavyesinde kapatma tuşu da yok); başlığa dokunmak kapatır.
-- tapOn: Hoş geldin
+- tapOn:
+    id: login-title
 - waitForAnimationToEnd:
     timeout: 3000
 - tapOn:

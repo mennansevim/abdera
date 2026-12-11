@@ -1,11 +1,13 @@
-// Giriş: tek kimlik alanı, rol seçimi yok. Yazılan değer neyse giriş yolu odur:
+// Giriş: tek kimlik alanı, rol seçimi yok (docs/10-decisions.md AT3). Yazılan değer neyse giriş yolu odur:
 // e-posta (@ içeren) → personel (`/api/auth/login`, rolü hesap belirler: Öğretmen ya da Yönetici),
 // telefon numarası → veli (`/api/guardian/login`). Veli personel seçeneklerini hiç görmez.
-// Görünüm "Mobile Login UI Kit"in "Welcome Back" artboard'unun birebir uyarlaması (lisans kullanıcıya ait):
-// üstte 68 pt'lik şerit, 24 pt yuvarlatılmış beyaz kart, 32 pt başlık + gri alt satır, iki satırı tek
-// çerçevede birleştiren 8 pt köşeli form, sola yaslı "şifremi unuttum", 48 pt mor buton. Kitteki sosyal
-// giriş ve "kayıt ol" alanları bilinçli olarak yok: uygulamada karşılıkları yok (hesabı okul açar).
-// Algılanan giriş türünü yazı değil kimlik satırının ikonu (telefon / zarf) söyler.
+//
+// Görünüm: koyu çivit zemin üzerinde degrade üçgenler (assets/images/login-bg.jpg), ortada buzlu cam
+// kart, beyaz hap alanlar, mavi hap buton. Yalnızca giriş bu görünümde; uygulamanın içi açık temada kalır.
+// Buzlu cam için ek paket yok: kartın içinde aynı zemin görseli bulanık çizilir ve kartın ekrandaki
+// konumuna göre kaydırılır, böylece arkadaki üçgenlerle hizalı durur.
+import { Image } from 'expo-image';
+import { StatusBar } from 'expo-status-bar';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useState } from 'react';
 import {
@@ -19,12 +21,13 @@ import {
   Text,
   TextInput,
   type TextInputProps,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Message } from '@/components/ui';
-import { colors, fonts, loginHeroGradient } from '@/constants/theme';
+import { BrandLogo } from '@/components/brand-logo';
+import { fonts } from '@/constants/theme';
 import { errorText } from '@/lib/api';
 import { useBranding } from '@/lib/branding';
 import { useSession } from '@/lib/session';
@@ -32,15 +35,17 @@ import { useSession } from '@/lib/session';
 type LoginKind = 'guardian' | 'staff';
 type IconName = SymbolViewProps['name'];
 
-// Kitin kendi değerleri (XD artboard'undan okunmuş).
-const kit = {
-  title: '#121212',
-  subtitle: '#888888',
-  text: '#262626',
-  hint: '#999999',
-  border: '#e3e3e3',
-  button: '#7d00d0',
-  buttonPressed: '#6500a8',
+const BACKGROUND = require('@/assets/images/login-bg.jpg');
+
+const look = {
+  ink: '#1b1446',
+  fieldIcon: '#6f6a92',
+  placeholder: '#8d88ad',
+  faint: 'rgba(255,255,255,0.72)',
+  glass: 'rgba(255,255,255,0.10)',
+  glassBorder: 'rgba(255,255,255,0.22)',
+  button: 'linear-gradient(90deg, #3f86ff 0%, #3a5cff 100%)',
+  buttonPressed: 'linear-gradient(90deg, #336fe0 0%, #2f4ad8 100%)',
 } as const;
 
 /** E-posta → personel, telefon numarası (en az 10 hane) → veli; ikisi de değilse belirsiz. */
@@ -60,14 +65,22 @@ const ICONS = {
   hide: { ios: 'eye.slash', android: 'visibility_off' },
 } satisfies Record<string, IconName>;
 
-function FormRow({ icon, trailing, iconTestID, ...props }: TextInputProps & { icon: IconName; trailing?: React.ReactNode; iconTestID?: string }) {
+function PillField({ icon, trailing, iconTestID, ...props }: TextInputProps & { icon: IconName; trailing?: React.ReactNode; iconTestID?: string }) {
   return (
-    <View style={styles.row}>
+    <View style={styles.field}>
       <View testID={iconTestID}>
-        <SymbolView name={icon} size={18} tintColor={kit.text} />
+        <SymbolView name={icon} size={17} tintColor={look.fieldIcon} />
       </View>
-      <TextInput placeholderTextColor={kit.text} {...props} style={styles.input} />
+      <TextInput placeholderTextColor={look.placeholder} keyboardAppearance="dark" {...props} style={styles.input} />
       {trailing}
+    </View>
+  );
+}
+
+function Notice({ text, testID }: { text: string; testID?: string }) {
+  return (
+    <View testID={testID} style={styles.notice} accessibilityRole="alert">
+      <Text style={styles.noticeText}>{text}</Text>
     </View>
   );
 }
@@ -75,12 +88,16 @@ function FormRow({ icon, trailing, iconTestID, ...props }: TextInputProps & { ic
 export default function LoginScreen() {
   const { session, signInGuardian, signInStaff } = useSession();
   const brand = useBranding();
+  const insets = useSafeAreaInsets();
+  const screen = useWindowDimensions();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const insets = useSafeAreaInsets();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Kartın kaydırma içeriğindeki konumu ve kaydırma miktarı: bulanık zemin bunlarla hizalanır.
+  const [card, setCard] = useState({ x: 0, y: 0 });
+  const [scrollY, setScrollY] = useState(0);
 
   const expired = session.status === 'signedOut' && session.expired;
   const kind = detectLoginKind(identifier);
@@ -114,132 +131,163 @@ export default function LoginScreen() {
     );
   }
 
+  const backdrop = { width: screen.width, height: screen.height };
+
   return (
-    <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView
-        style={styles.root}
-        contentContainerStyle={{ flexGrow: 1 }}
-        keyboardShouldPersistTaps="handled"
-        // Telefon klavyesinde (phone-pad) kapatma tuşu yok: boş yere dokunmak ya da kaydırmak kapatır.
-        keyboardDismissMode="on-drag"
-        showsVerticalScrollIndicator={false}
-        bounces={false}>
-        {/* Kitteki üst şerit; gri yer tutucu yerine okulun gece sahnesi geçişi. */}
-        <View style={[styles.hero, { height: insets.top + 48 }]} />
+    <View style={styles.root}>
+      <StatusBar style="light" />
+      <Image source={BACKGROUND} style={[styles.backdrop, backdrop]} contentFit="cover" pointerEvents="none" accessible={false} />
 
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + 24 }]}>
-          <Text style={styles.title} accessibilityRole="header">
-            Hoş geldin
-          </Text>
-          {/* Kitteki alt satır: açıklama cümlesi yerine yalnızca okulun adı. Yüklenirken yer tutar, form kaymaz. */}
-          <Text style={styles.subtitle} numberOfLines={1}>
-            {brand.loading ? ' ' : brand.name}
-          </Text>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView
+          contentContainerStyle={[styles.content, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}
+          keyboardShouldPersistTaps="handled"
+          // Telefon klavyesinde (phone-pad) kapatma tuşu yok: boş yere dokunmak ya da kaydırmak kapatır.
+          keyboardDismissMode="on-drag"
+          showsVerticalScrollIndicator={false}
+          bounces={false}
+          scrollEventThrottle={16}
+          onScroll={(e) => setScrollY(e.nativeEvent.contentOffset.y)}>
+          <View style={styles.card} onLayout={(e) => setCard({ x: e.nativeEvent.layout.x, y: e.nativeEvent.layout.y })}>
+            <Image
+              source={BACKGROUND}
+              blurRadius={28}
+              contentFit="cover"
+              style={[styles.backdrop, backdrop, { left: -card.x, top: -(card.y - scrollY) }]}
+            />
+            <View style={styles.cardTint} />
 
-          {expired ? (
-            <View style={{ marginTop: 24 }}>
-              <Message tone="warning" text="Oturumun sona erdi." />
+            <View style={styles.cardBody}>
+              <View style={styles.logo} accessibilityLabel={brand.loading ? undefined : brand.name}>
+                {brand.loading ? null : <BrandLogo brand={brand} size={64} radius={32} />}
+              </View>
+              {/* Başlık okulun sistemde kayıtlı adıdır (sunucudan, yoksa derlemedeki ad). Yüklenirken yer tutar,
+                  form kaymaz; uzun ad iki satıra kırılır, daha uzunsa küçülür. */}
+              <Text testID="login-title" style={styles.title} accessibilityRole="header" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7}>
+                {brand.loading ? ' ' : brand.name}
+              </Text>
+
+              {expired ? <Notice text="Oturumun sona erdi. Tekrar giriş yap." /> : null}
+
+              <View style={styles.fields}>
+                <PillField
+                  icon={kind === 'guardian' ? ICONS.phone : kind === 'staff' ? ICONS.mail : ICONS.person}
+                  iconTestID={kind ? `login-kind-${kind}` : undefined}
+                  testID="login-identifier"
+                  accessibilityLabel="Telefon numarası ya da e-posta"
+                  placeholder="Telefon ya da e-posta"
+                  value={identifier}
+                  onChangeText={(text) => {
+                    setIdentifier(text);
+                    setError(null);
+                  }}
+                  // Tek alan iki türü de alır: e-posta klavyesinde hem @ hem rakamlar var.
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="username"
+                  textContentType="username"
+                />
+                <PillField
+                  icon={ICONS.lock}
+                  testID="login-password"
+                  accessibilityLabel="Şifre"
+                  placeholder="Şifre"
+                  value={password}
+                  onChangeText={setPassword}
+                  secureTextEntry={!showPassword}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="current-password"
+                  textContentType="password"
+                  returnKeyType="go"
+                  onSubmitEditing={submit}
+                  trailing={
+                    <Pressable
+                      onPress={() => setShowPassword((v) => !v)}
+                      accessibilityRole="button"
+                      accessibilityLabel={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
+                      hitSlop={12}>
+                      <SymbolView name={showPassword ? ICONS.hide : ICONS.show} size={17} tintColor={look.fieldIcon} />
+                    </Pressable>
+                  }
+                />
+              </View>
+
+              {error ? <Notice text={error} testID="login-error" /> : null}
+
+              <Pressable
+                testID="login-submit"
+                accessibilityRole="button"
+                accessibilityLabel="Giriş yap"
+                accessibilityState={{ busy: pending }}
+                onPress={submit}
+                style={({ pressed }) => [styles.button, pressed && { backgroundImage: look.buttonPressed }]}>
+                {pending ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Giriş yap</Text>}
+              </Pressable>
+
+              <Text style={styles.help}>Giriş yaparken sorun mu yaşıyorsun?</Text>
+              <Pressable onPress={forgotPassword} accessibilityRole="button" hitSlop={8} style={styles.forgot}>
+                <Text style={styles.forgotText}>Şifremi unuttum</Text>
+              </Pressable>
             </View>
-          ) : null}
-
-          <View style={styles.form}>
-            <FormRow
-              icon={kind === 'guardian' ? ICONS.phone : kind === 'staff' ? ICONS.mail : ICONS.person}
-              iconTestID={kind ? `login-kind-${kind}` : undefined}
-              testID="login-identifier"
-              accessibilityLabel="Telefon numarası ya da e-posta"
-              placeholder="Telefon ya da e-posta"
-              value={identifier}
-              onChangeText={(text) => {
-                setIdentifier(text);
-                setError(null);
-              }}
-              // Tek alan iki türü de alır: e-posta klavyesinde hem @ hem rakamlar var.
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete="username"
-              textContentType="username"
-            />
-            <View style={styles.divider} />
-            <FormRow
-              icon={ICONS.lock}
-              testID="login-password"
-              accessibilityLabel="Şifre"
-              placeholder="Şifre"
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry={!showPassword}
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete="current-password"
-              textContentType="password"
-              returnKeyType="go"
-              onSubmitEditing={submit}
-              trailing={
-                <Pressable
-                  onPress={() => setShowPassword((v) => !v)}
-                  accessibilityRole="button"
-                  accessibilityLabel={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
-                  hitSlop={12}>
-                  <SymbolView name={showPassword ? ICONS.hide : ICONS.show} size={18} tintColor={kit.hint} />
-                </Pressable>
-              }
-            />
           </View>
-
-          <Pressable onPress={forgotPassword} accessibilityRole="button" hitSlop={8} style={styles.forgot}>
-            <Text style={styles.forgotText}>Şifremi unuttum</Text>
-          </Pressable>
-
-          {error ? (
-            <View style={{ marginTop: 16 }}>
-              <Message text={error} testID="login-error" />
-            </View>
-          ) : null}
-
-          <Pressable
-            testID="login-submit"
-            accessibilityRole="button"
-            accessibilityLabel="Giriş yap"
-            accessibilityState={{ busy: pending }}
-            onPress={submit}
-            style={({ pressed }) => [styles.button, pressed && { backgroundColor: kit.buttonPressed }]}>
-            {pending ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Giriş yap</Text>}
-          </Pressable>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#fff' },
-  hero: { backgroundColor: colors.ink, backgroundImage: loginHeroGradient },
-  sheet: {
-    flex: 1,
-    marginTop: -24,
-    backgroundColor: '#fff',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingHorizontal: 24,
-    paddingTop: 26,
+  root: { flex: 1, backgroundColor: '#1a0f6b' },
+  backdrop: { position: 'absolute', left: 0, top: 0 },
+  content: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 22 },
+  card: {
+    borderRadius: 28,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: look.glassBorder,
+    boxShadow: '0 20px 50px rgba(8, 4, 40, 0.45)',
   },
-  title: { fontSize: 32, lineHeight: 42, fontFamily: fonts.bold, color: kit.title },
-  subtitle: { fontSize: 14, fontFamily: fonts.medium, color: kit.subtitle, marginTop: 4 },
-  form: { marginTop: 36, borderWidth: 1, borderColor: kit.border, borderRadius: 8, backgroundColor: '#fff' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 60, paddingHorizontal: 16 },
-  input: { flex: 1, height: '100%', fontSize: 14, fontFamily: fonts.medium, color: kit.text },
-  divider: { height: 1, backgroundColor: kit.border, marginHorizontal: 16 },
-  forgot: { alignSelf: 'flex-start', marginTop: 14 },
-  forgotText: { fontSize: 12, fontFamily: fonts.regular, color: kit.hint },
+  cardTint: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: look.glass },
+  cardBody: { paddingHorizontal: 22, paddingTop: 28, paddingBottom: 26, alignItems: 'center' },
+  logo: { width: 64, height: 64, marginBottom: 14 },
+  title: { fontSize: 28, lineHeight: 36, fontFamily: fonts.bold, color: '#fff', letterSpacing: -0.3, textAlign: 'center' },
+  fields: { alignSelf: 'stretch', gap: 12, marginTop: 26 },
+  field: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    height: 50,
+    paddingHorizontal: 18,
+    borderRadius: 25,
+    backgroundColor: '#fff',
+  },
+  input: { flex: 1, height: '100%', fontSize: 14, fontFamily: fonts.medium, color: look.ink },
+  notice: {
+    alignSelf: 'stretch',
+    marginTop: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 82, 140, 0.22)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 140, 180, 0.45)',
+  },
+  noticeText: { fontSize: 13, lineHeight: 19, fontFamily: fonts.medium, color: '#fff' },
   button: {
-    marginTop: 44,
-    height: 48,
-    borderRadius: 8,
-    backgroundColor: kit.button,
+    alignSelf: 'stretch',
+    marginTop: 20,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: '#3a6bff',
+    backgroundImage: look.button,
     alignItems: 'center',
     justifyContent: 'center',
+    boxShadow: '0 8px 20px rgba(40, 80, 255, 0.35)',
   },
-  buttonText: { fontSize: 14, fontFamily: fonts.semibold, color: '#fff' },
+  buttonText: { fontSize: 15, fontFamily: fonts.semibold, color: '#fff' },
+  help: { fontSize: 13, fontFamily: fonts.regular, color: look.faint, marginTop: 22, textAlign: 'center' },
+  forgot: { marginTop: 4, paddingVertical: 2 },
+  forgotText: { fontSize: 13, fontFamily: fonts.semibold, color: '#fff', textDecorationLine: 'underline' },
 });

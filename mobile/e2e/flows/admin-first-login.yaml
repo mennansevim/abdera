@@ -14,7 +14,7 @@ name: admin-first-login
       CURRENT: ${ADMIN_PASSWORD}
       NEXT: ${ADMIN_NEW_PASSWORD}
 - extendedWaitUntil:
-    visible: Merhaba.*
+    visible: "Merhaba .+"
     timeout: 20000
 - assertVisible: Aidatlar
 - assertVisible: Öğrenciler

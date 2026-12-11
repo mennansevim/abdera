@@ -10,7 +10,7 @@ name: teacher-attendance
       IDENTIFIER: ${TEACHER_EMAIL}
       PASSWORD: ${TEACHER_PASSWORD}
 - extendedWaitUntil:
-    visible: Merhaba.*
+    visible: "Merhaba .+"
     timeout: 20000
 - tapOn: ${LESSON_STUDENT_MATCH}
 - extendedWaitUntil:

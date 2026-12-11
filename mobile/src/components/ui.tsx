@@ -99,7 +99,7 @@ export function StatTile({ value, label, tone = 'ink', onPress }: { value: strin
       <Text style={[styles.statValue, { color }]} numberOfLines={1} adjustsFontSizeToFit>
         {value}
       </Text>
-      <Text style={styles.statLabel} numberOfLines={1}>
+      <Text style={styles.statLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
         {label}
       </Text>
     </View>
@@ -188,7 +188,14 @@ export function Button({
         pressed && { opacity: 0.8 },
         style,
       ]}>
-      {loading ? <ActivityIndicator color={look.fg} /> : <Text style={[styles.buttonText, { color: look.fg }]}>{label}</Text>}
+      {/* Dar butonda (üçlü seçim satırı) yazı iki satıra kırılmaz, sığacak kadar küçülür. */}
+      {loading ? (
+        <ActivityIndicator color={look.fg} />
+      ) : (
+        <Text style={[styles.buttonText, { color: look.fg }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+          {label}
+        </Text>
+      )}
     </Pressable>
   );
 }
@@ -208,7 +215,9 @@ export function Pill({ label, tone = 'neutral' }: { label: string; tone?: PillTo
   return (
     <View style={[styles.pill, { backgroundColor: look.bg }]}>
       <View style={[styles.dot, { backgroundColor: look.fg }]} />
-      <Text style={[styles.pillText, { color: look.fg }]}>{label}</Text>
+      <Text style={[styles.pillText, { color: look.fg }]} numberOfLines={1}>
+        {label}
+      </Text>
     </View>
   );
 }
@@ -278,10 +287,11 @@ export const styles = StyleSheet.create({
     paddingBottom: space.xl,
     borderBottomLeftRadius: 32,
     borderBottomRightRadius: 32,
+    borderCurve: 'continuous',
     gap: space.lg,
     marginBottom: space.xs,
   },
-  stat: { backgroundColor: colors.surface, borderRadius: radius.card, paddingVertical: space.md, paddingHorizontal: space.sm, alignItems: 'center' },
+  stat: { backgroundColor: colors.surface, borderRadius: radius.card, borderCurve: 'continuous', paddingVertical: space.md, paddingHorizontal: space.sm, alignItems: 'center' },
   statValue: { fontSize: 28, fontWeight: '800', fontVariant: ['tabular-nums'] },
   statLabel: { fontSize: 12, fontWeight: '700', color: colors.muted, marginTop: 2 },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md, marginBottom: space.xs },
@@ -291,6 +301,7 @@ export const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.card,
+    borderCurve: 'continuous',
     borderWidth: 1,
     borderColor: colors.line,
     padding: space.lg,
@@ -304,9 +315,9 @@ export const styles = StyleSheet.create({
   body: { fontSize: 15, color: colors.ink, fontWeight: '500', lineHeight: 21 },
   muted: { color: colors.muted, fontSize: 14 },
   title: { fontSize: 17, fontWeight: '700' },
-  button: { minHeight: 46, borderRadius: radius.pill, paddingHorizontal: space.lg, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
-  buttonText: { fontSize: 15, fontWeight: '700' },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 3, alignSelf: 'flex-start' },
+  button: { minHeight: 46, borderRadius: radius.pill, borderCurve: 'continuous', paddingHorizontal: space.lg, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
+  buttonText: { fontSize: 15, fontWeight: '700', textAlign: 'center' },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 3, alignSelf: 'flex-start' },
   dot: { width: 6, height: 6, borderRadius: 3 },
   pillText: { fontSize: 12, fontWeight: '700' },
   label: { fontSize: 13, fontWeight: '700', color: colors.ink },
@@ -315,10 +326,11 @@ export const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: radius.control,
+    borderCurve: 'continuous',
     paddingHorizontal: space.md,
     paddingVertical: 12,
     fontSize: 16,
     color: colors.ink,
   },
-  message: { borderRadius: radius.control, padding: space.md },
+  message: { borderRadius: radius.control, borderCurve: 'continuous', padding: space.md },
 });

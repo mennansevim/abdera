@@ -84,7 +84,7 @@ export default function AdminBilling() {
           </T>
           <Row style={{ justifyContent: 'space-between' }}>
             <Holes filled={card.filledInCurrent} />
-            <T tone="muted" style={{ fontSize: 13 }}>
+            <T tone="muted" style={{ fontSize: 13, flexShrink: 1, textAlign: 'right' }} numberOfLines={2}>
               {cardNote(card, status)}
             </T>
           </Row>
