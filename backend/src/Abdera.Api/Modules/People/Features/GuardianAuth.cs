@@ -204,8 +204,24 @@ public static class GuardianAuth
     // Veli çıkışında tarayıcı cookie'sini bekletmeden sil. Genel /api/auth/logout
     // personel hesaplarında güvenlik damgasını da yeniler; veli portalında ise bu hızlı
     // uç kullanıcıyı veritabanı yazma beklemesine sokmadan çıkarır.
-    private static async Task GuardianLogoutAsync(HttpContext httpContext)
+    // SignOutAsync yalnızca istemciden çerezi silmesini ister; imzalı ticket kendiliğinden geçersiz
+    // olmaz. Personel çıkışı (Auth/Features/Logout.cs) bu yüzden SecurityStamp'i yeniliyordu, veli
+    // çıkışı yenilemiyordu: iOS uygulaması silme yanıtını uygulamayınca eski çerez yeniden açılışta
+    // oturumu geri getiriyordu. Damga yenilenince OnValidatePrincipal o çerezi reddeder.
+    private static async Task GuardianLogoutAsync(HttpContext httpContext, AbderaDbContext db, IClock clock)
     {
+        var principal = httpContext.User;
+        if (principal.FindFirstValue(ClaimTypes.Role) == UserRole.Guardian.ToString() &&
+            Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var id))
+        {
+            var guardian = await db.Guardians.SingleOrDefaultAsync(g => g.Id == id);
+            if (guardian is not null)
+            {
+                guardian.InvalidateSessions(clock.UtcNow);
+                await db.SaveChangesAsync();
+            }
+        }
+
         await httpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         httpContext.Response.StatusCode = StatusCodes.Status204NoContent;
     }

@@ -137,9 +137,12 @@ public class GuardianOtpFlowTests : IClassFixture<AbderaWebApplicationFactory>
     // Canlı QA turunda bulunan gerçek bug (bkz. AuthFlowTests.cs'teki admin/öğretmen
     // karşılığı): /api/auth/logout Guardian oturumu için de aynı paylaşılan cookie şemasını
     // kullanıyor (GuardianAuth.cs SignInGuardianAsync) - logout öncesi kopyalanmış bir
-    // cookie'nin de düşmesi gerekiyor.
-    [Fact]
-    public async Task Guardian_logout_invalidates_the_session_cookie_even_for_a_copy_kept_elsewhere()
+    // cookie'nin de düşmesi gerekiyor. Mobil uygulama veli çıkışında /api/guardian/logout'u çağırır;
+    // o uç damgayı yenilemediği için iOS'ta (çerezi silmeyen istemci) çıkış kalıcı olmuyordu.
+    [Theory]
+    [InlineData("/api/auth/logout")]
+    [InlineData("/api/guardian/logout")]
+    public async Task Guardian_logout_invalidates_the_session_cookie_even_for_a_copy_kept_elsewhere(string logoutPath)
     {
         var phone = await SeedGuardianAsync();
         using var client = _factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
@@ -154,7 +157,7 @@ public class GuardianOtpFlowTests : IClassFixture<AbderaWebApplicationFactory>
         meRequest.Headers.Add("Cookie", cookieValue);
         Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(meRequest)).StatusCode);
 
-        var logoutRequest = new HttpRequestMessage(HttpMethod.Post, "/api/auth/logout");
+        var logoutRequest = new HttpRequestMessage(HttpMethod.Post, logoutPath);
         logoutRequest.Headers.Add("Cookie", cookieValue);
         Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(logoutRequest)).StatusCode);
 
