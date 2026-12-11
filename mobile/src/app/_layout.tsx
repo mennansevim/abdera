@@ -65,6 +65,7 @@ function RootNavigator() {
           <Stack.Screen name="collect/[enrollmentId]" options={{ title: 'Ödeme al', presentation: 'formSheet', sheetAllowedDetents: [0.75, 1] }} />
           <Stack.Screen name="student/[studentId]" options={{ title: 'Öğrenci' }} />
           <Stack.Screen name="branding" options={{ title: 'Okul adı ve logosu' }} />
+          <Stack.Screen name="inbox" options={{ title: 'Bildirimler' }} />
         </Stack.Protected>
         <Stack.Protected guard={role === 'Teacher' || role === 'Admin'}>
           <Stack.Screen name="lesson/[lessonId]" options={{ title: 'Ders' }} />

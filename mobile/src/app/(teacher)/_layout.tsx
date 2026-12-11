@@ -12,8 +12,8 @@ export default function TeacherTabs() {
         <NativeTabs.Trigger.Label>Bugün</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="sun.max" md="today" />
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="week">
-        <NativeTabs.Trigger.Label>Hafta</NativeTabs.Trigger.Label>
+      <NativeTabs.Trigger name="calendar">
+        <NativeTabs.Trigger.Label>Takvim</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="calendar" md="calendar_month" />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="notifications">

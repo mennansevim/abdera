@@ -202,4 +202,11 @@ for flow in "${FLOWS[@]}"; do
   fi
   echo "    ✓ $flow"
 done
+# E2E_HOLD=1: akışlardan sonra API/Metro/veritabanı ayakta kalır (ekranı elle incelemek için);
+# $OUT_DIR/release dosyası oluşunca kapanır.
+if [[ -n "${E2E_HOLD:-}" ]]; then
+  rm -f "$OUT_DIR/release"
+  echo "› bekliyor (kapatmak için: touch $OUT_DIR/release)"
+  until [[ -f "$OUT_DIR/release" ]]; do sleep 2; done
+fi
 exit "$FAILED"

@@ -24,3 +24,12 @@ name: admin-today
       id: attendance-Present
     timeout: 15000
 - runFlow: common/back.yaml
+# Takvim: yönetici herkesi görür; öğretmen süzgeci ve bugünün çizelgesinde test dersi.
+- tapOn: Takvim
+- extendedWaitUntil:
+    visible:
+      id: calendar-next
+    timeout: 15000
+- assertVisible:
+    id: calendar-teacher-all
+- assertVisible: ${LESSON_STUDENT_MATCH}

@@ -1,4 +1,4 @@
-# Hesap: bildirimler sekmesi, şifre değiştir ekranı, çıkış.
+# Hesap: Bugün'deki zilden bildirimler, şifre değiştir ekranı, çıkış.
 appId: com.abdera.app
 name: admin-account
 ---
@@ -11,8 +11,12 @@ name: admin-account
 - extendedWaitUntil:
     visible: "Merhaba .+"
     timeout: 20000
-- tapOn: Bildirimler
-- assertVisible: Bildirimler
+- tapOn:
+    id: today-notifications
+- extendedWaitUntil:
+    visible: ".*okunmamış|Hepsi okundu"
+    timeout: 15000
+- runFlow: common/back.yaml
 - tapOn: Hesap
 - tapOn:
     id: account-password

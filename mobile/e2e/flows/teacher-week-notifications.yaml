@@ -1,4 +1,4 @@
-# Öğretmen Hafta ve Bildirimler: run.sh'ın taşıdığı ders öğretmene ders değişikliği bildirimi düşürür (M4).
+# Öğretmen Takvim ve Bildirimler: run.sh'ın taşıdığı ders öğretmene ders değişikliği bildirimi düşürür (M4).
 appId: com.abdera.app
 name: teacher-week-notifications
 ---
@@ -11,10 +11,17 @@ name: teacher-week-notifications
 - extendedWaitUntil:
     visible: "Merhaba .+"
     timeout: 20000
-- tapOn: Hafta
+- tapOn: Takvim
 - extendedWaitUntil:
-    visible: Bu hafta
+    visible:
+      id: calendar-next
     timeout: 15000
+# Takvim bugünle açılır; test dersi bugünün çizelgesinde. Sonraki haftaya gidip "Bugün" ile dönülür.
+- assertVisible: ${LESSON_STUDENT_MATCH}
+- tapOn:
+    id: calendar-next
+- tapOn:
+    id: calendar-today
 - assertVisible: ${LESSON_STUDENT_MATCH}
 - tapOn: Bildirimler
 - extendedWaitUntil:

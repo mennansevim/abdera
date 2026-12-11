@@ -1,6 +1,6 @@
 // Uygulamanın küçük arayüz takımı - web'deki app-card/btn/pill sınıflarının native karşılığı.
 // Yeni bir UI kütüphanesi eklenmedi (CLAUDE.md: gereksiz bağımlılık ekleme).
-import { type ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -28,7 +28,6 @@ export function Screen({
   title,
   subtitle,
   children,
-  refreshing,
   onRefresh,
   right,
   hero,
@@ -37,12 +36,25 @@ export function Screen({
   title?: string;
   subtitle?: string;
   children: ReactNode;
+  /** Yok sayılır: yenileme simgesi yalnızca kullanıcı aşağı çekince döner (aşağıdaki not). */
   refreshing?: boolean;
-  onRefresh?: () => void;
+  onRefresh?: () => unknown;
   right?: ReactNode;
   hero?: ReactNode;
   edges?: ('top' | 'bottom')[];
 }) {
+  // Simge yalnızca kullanıcı aşağı çektiğinde döner. Sorguların 30 sn'lik arka plan yenilemesi
+  // (isRefetching) RefreshControl'e bağlıyken iOS içeriği aşağı itip simgeyi takılı bırakıyordu -
+  // özellikle ekran başka sekmedeyken yenileme başlayınca sayfa yarı boş görünüyordu.
+  const [pulling, setPulling] = useState(false);
+  const pull = async () => {
+    setPulling(true);
+    try {
+      await onRefresh?.();
+    } finally {
+      setPulling(false);
+    }
+  };
   return (
     <SafeAreaView style={[styles.safe, hero ? styles.heroBackdrop : null]} edges={edges}>
       <ScrollView
@@ -50,7 +62,7 @@ export function Screen({
         contentContainerStyle={[styles.scroll, hero ? { paddingTop: 0 } : null]}
         keyboardShouldPersistTaps="handled"
         contentInsetAdjustmentBehavior="automatic"
-        refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={colors.brand} /> : undefined}>
+        refreshControl={onRefresh ? <RefreshControl refreshing={pulling} onRefresh={pull} tintColor={colors.brand} /> : undefined}>
         {hero ? (
           <View style={styles.hero}>
             {/* Aşağı çekince (yenileme) başlığın üstü lavanta boşluk değil, aynı geçiş görünsün. */}
