@@ -22,6 +22,13 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "2026.12.12",
+    date: "2026-12-12",
+    items: [
+      { audience: "admin", text: "Şifresini bilmeyen veli artık giriş ekranında \"WhatsApp ile kod al\" diyerek telefonuna gelen 6 haneli kodla girebiliyor; sizden yeni şifre istemesine gerek kalmıyor. Kod, WhatsApp bildirimlerini kapatmış veliye de gidiyor." },
+    ],
+  },
+  {
     version: "2026.12.10.2",
     date: "2026-12-10",
     items: [
