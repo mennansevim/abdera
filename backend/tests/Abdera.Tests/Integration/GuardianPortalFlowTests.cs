@@ -223,8 +223,8 @@ public class GuardianPortalFlowTests : IClassFixture<AbderaWebApplicationFactory
     }
 
     // docs/10-decisions.md R2: yeni veliye panel adresini ileten karşılama mesajı bildirim onayı
-    // kapalıyken de BİR KEZ gider; onay kapalı kalır ve sonraki hiçbir mesaj geçmez. Şifre
-    // varsayılan olarak WhatsApp'tan gönderilmez (kimlik doğrulama şablonları kapalı).
+    // kapalıyken de BİR KEZ gider; onay kapalı kalır ve sonraki hiçbir bildirim geçmez. Şifre
+    // WhatsApp'tan gönderilmez; velinin kendi istediği giriş kodu (AU) onaydan bağımsızdır.
     [Fact]
     public async Task New_guardian_gets_one_welcome_message_without_consent_and_nothing_after()
     {
@@ -245,8 +245,9 @@ public class GuardianPortalFlowTests : IClassFixture<AbderaWebApplicationFactory
             Assert.False((await gate.SendTemplateAsync(guardian.PhoneNumber, "lesson_reminder_rsvp", noParameters)).Success);
             Assert.False((await gate.SendFreeTextAsync(guardian.PhoneNumber, "merhaba")).Success);
             Assert.True((await gate.SendTemplateAsync(guardian.PhoneNumber, WhatsAppTemplateNames.GuardianWelcome, noParameters)).Success);
-            // Giriş kodu da doğrulama şablonuyla gider ama karşılama istisnası yalnızca şifre şablonunundur.
-            Assert.False((await gate.SendAuthenticationCodeAsync(guardian.PhoneNumber, "guardian_login_otp", "123456")).Success);
+            // AU: velinin kendi istediği giriş kodu onaya bakmaz; ama yalnızca kayıtlı veli numarasına gider.
+            Assert.True((await gate.SendAuthenticationCodeAsync(guardian.PhoneNumber, "guardian_login_otp", "123456")).Success);
+            Assert.False((await gate.SendAuthenticationCodeAsync("+905559998877", "guardian_login_otp", "123456")).Success);
         }
 
         var first = (await (await admin.PostAsync($"/api/guardians/{guardian.Id}/reset-password", null))

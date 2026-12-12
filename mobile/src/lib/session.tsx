@@ -38,6 +38,9 @@ interface SessionApi {
   session: Session;
   signInStaff: (email: string, password: string) => Promise<void>;
   signInGuardian: (phoneNumber: string, password: string) => Promise<void>;
+  /** Kayıtlı veli numarasına WhatsApp'tan tek kullanımlık giriş kodu ister (AU). */
+  requestGuardianCode: (phoneNumber: string) => Promise<void>;
+  signInGuardianWithCode: (phoneNumber: string, code: string) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   signOut: () => Promise<void>;
   refresh: () => Promise<void>;
@@ -105,6 +108,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       },
       async signInGuardian(phoneNumber, password) {
         await api.post('/api/guardian/login', { phoneNumber: phoneNumber.trim(), password });
+        queryClient.clear();
+        await refresh();
+      },
+      async requestGuardianCode(phoneNumber) {
+        await api.post('/api/guardian/otp/request', { phoneNumber: phoneNumber.trim() });
+      },
+      async signInGuardianWithCode(phoneNumber, code) {
+        await api.post('/api/guardian/otp/verify', { phoneNumber: phoneNumber.trim(), code: code.trim() });
         queryClient.clear();
         await refresh();
       },

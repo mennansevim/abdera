@@ -205,6 +205,26 @@ Meta'ya yazarken sıra: `{{1}}` veli adı, `{{2}}` öğrenci ad soyad, `{{3}}` d
 "3.", grup dersinde "2026-10"), `{{4}}` tutar ("2.000,00"), `{{5}}` para birimi ("TRY"). Butonsuz. Son ödeme tarihi 2026-12-09'da Meta'daki
 şablondan çıkarıldı.
 
+### Veli giriş kodu — `guardian_login_otp` (AU)
+
+Veli giriş ekranında "WhatsApp ile kod al" dediğinde `POST /api/guardian/otp/request` 6 haneli kodu
+üretir ve `SendAuthenticationCodeAsync` ile gönderir. Kategori: **Authentication** (gövdeyi Meta
+belirler, serbest metin yazılamaz). Bildirim rızasına bakmaz, yalnızca kayıtlı veli numarasına gider
+(`ConsentGatedWhatsAppClient`).
+
+```
+Ad: guardian_login_otp
+Dil: tr
+Kategori: Authentication
+Gövde (Meta sabit): Doğrulama kodunuz: *{{1}}*. Güvenliğiniz için bu kodu paylaşmayın.
+Alt bilgi: Süresi 5 dakika sonra doluyor.   (code_expiration_minutes = 5, GuardianLoginCode ile aynı)
+Düğme: Kodu kopyala (OTP / COPY_CODE)
+```
+
+Şablonlar WhatsApp hesabı (WABA) başınadır: düzenleme ve yeni şablon **gönderen numaranın hesabında**
+(232'li sabit hat, WABA `1428562822453678`) yapılır. 2026-12-09'da `payment_reminder` başka bir
+hesapta düzenlenmiş, gönderen hesap 6 değişkenli kalmış ve hatırlatmalar Meta 132000 ile düşmüştü.
+
 ## Şablon önizleme ve deneme — Mesaj Merkezi > Şablonlar (AO)
 
 Yönetici her şablonun kime, ne zaman gittiğini ve alıcının telefonunda nasıl göründüğünü (başlık,

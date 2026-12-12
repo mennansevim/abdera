@@ -1,6 +1,8 @@
 // Giriş: tek kimlik alanı, rol seçimi yok (docs/10-decisions.md AT3). Yazılan değer neyse giriş yolu odur:
 // e-posta (@ içeren) → personel (`/api/auth/login`, rolü hesap belirler: Öğretmen ya da Yönetici),
 // telefon numarası → veli (`/api/guardian/login`). Veli personel seçeneklerini hiç görmez.
+// Şifresini bilmeyen veli "Şifremi unuttum"a basınca WhatsApp'tan tek kullanımlık kod gelir (AU);
+// şifre alanı kod alanına döner ve veli kodla girer (`/api/guardian/otp/*`).
 //
 // Görünüm: koyu çivit zemin üzerinde degrade üçgenler (assets/images/login-bg.jpg), ortada buzlu cam
 // kart, beyaz hap alanlar, mavi hap buton. Yalnızca giriş bu görünümde; uygulamanın içi açık temada kalır.
@@ -77,22 +79,26 @@ function PillField({ icon, trailing, iconTestID, ...props }: TextInputProps & { 
   );
 }
 
-function Notice({ text, testID }: { text: string; testID?: string }) {
+function Notice({ text, testID, tone = 'error' }: { text: string; testID?: string; tone?: 'error' | 'info' }) {
   return (
-    <View testID={testID} style={styles.notice} accessibilityRole="alert">
+    <View testID={testID} style={[styles.notice, tone === 'info' && styles.noticeInfo]} accessibilityRole="alert">
       <Text style={styles.noticeText}>{text}</Text>
     </View>
   );
 }
 
 export default function LoginScreen() {
-  const { session, signInGuardian, signInStaff } = useSession();
+  const { session, signInGuardian, signInStaff, requestGuardianCode, signInGuardianWithCode } = useSession();
   const brand = useBranding();
   const insets = useSafeAreaInsets();
   const screen = useWindowDimensions();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  // Kodla giriş: kod istendiği andaki numara. Numara değişirse şifreli girişe dönülür.
+  const [codePhone, setCodePhone] = useState<string | null>(null);
+  const [code, setCode] = useState('');
+  const [info, setInfo] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Kartın kaydırma içeriğindeki konumu ve kaydırma miktarı: bulanık zemin bunlarla hizalanır.
@@ -102,8 +108,11 @@ export default function LoginScreen() {
   const expired = session.status === 'signedOut' && session.expired;
   const kind = detectLoginKind(identifier);
 
+  const codeMode = codePhone !== null;
+
   async function submit() {
     if (pending) return;
+    if (codeMode) return submitCode();
     if (!identifier.trim() || !password) {
       setError('Telefon numaranı ya da e-posta adresini ve şifreni yaz.');
       return;
@@ -124,11 +133,55 @@ export default function LoginScreen() {
     }
   }
 
+  async function submitCode() {
+    if (code.length !== 6) {
+      setError('WhatsApp\'tan gelen 6 haneli kodu yaz.');
+      return;
+    }
+    setError(null);
+    setPending(true);
+    try {
+      await signInGuardianWithCode(codePhone!, code);
+    } catch (err) {
+      setError(errorText(err, 'Giriş yapılamadı.'));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function sendCode() {
+    if (pending) return;
+    setError(null);
+    setPending(true);
+    try {
+      await requestGuardianCode(identifier);
+      setCodePhone(identifier);
+      setCode('');
+      setInfo('Numaran kayıtlıysa WhatsApp\'tan 6 haneli bir kod gelecek. Kod 5 dakika geçerli.');
+    } catch (err) {
+      setError(errorText(err, 'Kod gönderilemedi.'));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  function leaveCodeMode() {
+    setCodePhone(null);
+    setCode('');
+    setInfo(null);
+    setError(null);
+  }
+
   function forgotPassword() {
-    Alert.alert(
-      'Şifremi unuttum',
-      kind === 'staff' ? 'Okul yöneticisine haber ver, yeni şifre versin.' : 'Okul yönetiminden yeni şifre isteyebilirsin.',
-    );
+    if (kind === 'staff') {
+      Alert.alert('Şifremi unuttum', 'Okul yöneticisine haber ver, yeni şifre versin.');
+      return;
+    }
+    if (kind !== 'guardian') {
+      Alert.alert('Şifremi unuttum', 'Önce okula kayıtlı telefon numaranı yaz; WhatsApp\'tan giriş kodu gönderelim.');
+      return;
+    }
+    void sendCode();
   }
 
   const backdrop = { width: screen.width, height: screen.height };
@@ -180,6 +233,7 @@ export default function LoginScreen() {
                   onChangeText={(text) => {
                     setIdentifier(text);
                     setError(null);
+                    if (codeMode) leaveCodeMode();
                   }}
                   // Tek alan iki türü de alır: e-posta klavyesinde hem @ hem rakamlar var.
                   keyboardType="email-address"
@@ -188,32 +242,50 @@ export default function LoginScreen() {
                   autoComplete="username"
                   textContentType="username"
                 />
-                <PillField
-                  icon={ICONS.lock}
-                  testID="login-password"
-                  accessibilityLabel="Şifre"
-                  placeholder="Şifre"
-                  value={password}
-                  onChangeText={setPassword}
-                  secureTextEntry={!showPassword}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  autoComplete="current-password"
-                  textContentType="password"
-                  returnKeyType="go"
-                  onSubmitEditing={submit}
-                  trailing={
-                    <Pressable
-                      onPress={() => setShowPassword((v) => !v)}
-                      accessibilityRole="button"
-                      accessibilityLabel={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
-                      hitSlop={12}>
-                      <SymbolView name={showPassword ? ICONS.hide : ICONS.show} size={17} tintColor={look.fieldIcon} />
-                    </Pressable>
-                  }
-                />
+                {codeMode ? (
+                  <PillField
+                    icon={ICONS.lock}
+                    testID="login-code"
+                    accessibilityLabel="WhatsApp giriş kodu"
+                    placeholder="6 haneli kod"
+                    value={code}
+                    onChangeText={(text) => setCode(text.replace(/\D/g, '').slice(0, 6))}
+                    keyboardType="number-pad"
+                    autoComplete="one-time-code"
+                    textContentType="oneTimeCode"
+                    returnKeyType="go"
+                    onSubmitEditing={submit}
+                    autoFocus
+                  />
+                ) : (
+                  <PillField
+                    icon={ICONS.lock}
+                    testID="login-password"
+                    accessibilityLabel="Şifre"
+                    placeholder="Şifre"
+                    value={password}
+                    onChangeText={setPassword}
+                    secureTextEntry={!showPassword}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    autoComplete="current-password"
+                    textContentType="password"
+                    returnKeyType="go"
+                    onSubmitEditing={submit}
+                    trailing={
+                      <Pressable
+                        onPress={() => setShowPassword((v) => !v)}
+                        accessibilityRole="button"
+                        accessibilityLabel={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
+                        hitSlop={12}>
+                        <SymbolView name={showPassword ? ICONS.hide : ICONS.show} size={17} tintColor={look.fieldIcon} />
+                      </Pressable>
+                    }
+                  />
+                )}
               </View>
 
+              {info && !error ? <Notice text={info} testID="login-info" tone="info" /> : null}
               {error ? <Notice text={error} testID="login-error" /> : null}
 
               <Pressable
@@ -226,10 +298,23 @@ export default function LoginScreen() {
                 {pending ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Giriş yap</Text>}
               </Pressable>
 
-              <Text style={styles.help}>Giriş yaparken sorun mu yaşıyorsun?</Text>
-              <Pressable onPress={forgotPassword} accessibilityRole="button" hitSlop={8} style={styles.forgot}>
-                <Text style={styles.forgotText}>Şifremi unuttum</Text>
-              </Pressable>
+              {codeMode ? (
+                <>
+                  <Pressable testID="login-resend-code" onPress={sendCode} accessibilityRole="button" hitSlop={8} style={[styles.forgot, { marginTop: 22 }]}>
+                    <Text style={styles.forgotText}>Kodu yeniden gönder</Text>
+                  </Pressable>
+                  <Pressable testID="login-use-password" onPress={leaveCodeMode} accessibilityRole="button" hitSlop={8} style={styles.forgot}>
+                    <Text style={styles.forgotText}>Şifreyle gir</Text>
+                  </Pressable>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.help}>Giriş yaparken sorun mu yaşıyorsun?</Text>
+                  <Pressable testID="login-forgot" onPress={forgotPassword} accessibilityRole="button" hitSlop={8} style={styles.forgot}>
+                    <Text style={styles.forgotText}>{kind === 'guardian' ? 'Şifremi unuttum · WhatsApp ile kod al' : 'Şifremi unuttum'}</Text>
+                  </Pressable>
+                </>
+              )}
             </View>
           </View>
         </ScrollView>
@@ -274,6 +359,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255, 140, 180, 0.45)',
   },
+  noticeInfo: { backgroundColor: 'rgba(80, 140, 255, 0.22)', borderColor: 'rgba(140, 180, 255, 0.45)' },
   noticeText: { fontSize: 13, lineHeight: 19, fontFamily: fonts.medium, color: '#fff' },
   button: {
     alignSelf: 'stretch',

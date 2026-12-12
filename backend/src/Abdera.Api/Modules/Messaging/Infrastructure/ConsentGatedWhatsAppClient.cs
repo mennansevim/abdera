@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Abdera.Api.Modules.Messaging.Infrastructure;
 
 // Velinin "WhatsApp bildirimi alsın" onayı (guardians.notification_consent, varsayılan kapalı)
-// kapalıysa ona hiçbir mesaj gitmez - hatırlatma, bot yanıtı, giriş kodu, şifre dahil.
+// kapalıysa ona hiçbir mesaj gitmez - hatırlatma, bot yanıtı, şifre dahil (giriş kodu hariç, aşağıda).
 // Kural tek tek çağıran yerlerde değil burada, gönderimin geçtiği tek noktada zorlanır ki
 // yeni bir gönderim yolu eklendiğinde unutulamasın. Numarası hiçbir veliye ait olmayan alıcıya
 // da gönderilmez: sistem yalnızca velilere yazar.
@@ -22,6 +22,11 @@ namespace Abdera.Api.Modules.Messaging.Infrastructure;
 // ders değişikliği, yoklama sorusu (WhatsAppTemplateNames.StaffTemplates) ve yoklama butonuna
 // verilen serbest metin teyit. Yalnızca numara aktif bir öğretmene (künye, yönetici yazar) ya da
 // aktif bir yöneticiye (users.phone_number, kendisi yazar) kayıtlıysa geçer.
+//
+// Üçüncü istisna (docs/10-decisions.md AU, kullanıcı kararı 2026-12-12): velinin giriş ekranında
+// kendisinin istediği giriş kodu (guardian_login_otp). Bildirim değil, velinin o an beklediği
+// yanıt; rıza kapalı veli de kodla girebilsin diye onaya bakılmaz. Numara yine kayıtlı bir veliye
+// ait olmalı; kötüye kullanımı "guardian-otp" hız sınırı keser.
 public class ConsentGatedWhatsAppClient(IWhatsAppClient inner, AbderaDbContext db, ILogger<ConsentGatedWhatsAppClient> logger)
     : IWhatsAppClient
 {
@@ -48,7 +53,8 @@ public class ConsentGatedWhatsAppClient(IWhatsAppClient inner, AbderaDbContext d
     public async Task<WhatsAppSendResult> SendAuthenticationCodeAsync(
         string toPhoneNumber, string templateName, string code, CancellationToken cancellationToken = default)
     {
-        if (!await HasConsentAsync(toPhoneNumber, allowPendingWelcome: false, cancellationToken)) return Blocked(templateName);
+        var isGuardian = await db.Guardians.AsNoTracking().AnyAsync(g => g.PhoneNumber == toPhoneNumber, cancellationToken);
+        if (!isGuardian) return Blocked(templateName);
         return await inner.SendAuthenticationCodeAsync(toPhoneNumber, templateName, code, cancellationToken);
     }
 

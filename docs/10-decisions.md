@@ -624,6 +624,17 @@ Kullanıcı isteği: "abderaya mobil uygulamaların yazalım, ios ve android. ve
 | AT10 | Ders derecesi mobilde | Geldi yazarken web'deki "Bu ders nasıldı?" seçimi (Zayıf · Eksik · Standart · İyi · Çok iyi, AS) ve hızlı not cümleleri (`QuickNoteBar`'ın `NOTE_PHRASES`/`PHRASE_RATINGS`'i; öğretmen dereceyi elle seçmediyse cümle dereceyi önerir) gösterilir; mobilde varsayılan **Standart** seçilidir (kullanıcı isteği: "default beklenen seçilir"). Web'deki gibi yorum yoklamayla birlikte ders notu olarak da açılır ve derece o nota yazılır (`POST /api/lessons/{id}/notes`); yorum yoksa derece kaydedilmez. Not yazılamazsa yeniden deneme yoklamayı tekrar göndermez (Geldi sonrası veli yorumu iki kez gitmesin). |
 | AT13 | Mağaza kimliği: Miredo | Kullanıcı kararı (2026-12-12): iOS uygulamasının mağaza adı **Miredo**, paket kimliği **`com.miredo.app`** (mağazaya çıktıktan sonra değişmez; ileride tüm okullar tek Miredo uygulamasını kullanırsa doğru kimlik bu). Yayın Rotori ile aynı Apple takımından (`L3Z9U2B39K`), `app.config.ts`'teki `APP_TEAM_ID`/`APP_BUILD_NUMBER` ile; yerel arşiv + `xcodebuild -exportArchive` (otomatik imza, bulut dağıtım sertifikası) ile TestFlight'a yüklenir, EAS kullanılmadı. Uygulama hâlâ canlı Abdera sunucusuna bağlanır; okul seçimi (çok kiracılı) ayrı karar. Kod, depo ve servis adları (`abdera-*`) değişmedi. |
 
+## AU - Veli WhatsApp koduyla girer (2026-12-12)
+
+Kullanıcı isteği: "velilere şifre üretip gönderebilmenin bir yolu olmalı". R2 ve AA'daki "Kimlik Doğrulama şablonu açılamıyor" engeli eski WhatsApp hesabına aitti; gönderen numara 232'li sabit hatta (WABA `1428562822453678`) taşındıktan sonra `guardian_login_otp` o hesapta Graph API ile oluşturuldu ve anında onaylandı (2026-12-12, id `1850756529382081`).
+
+| # | Konu | Karar |
+|---|---|---|
+| AU1 | Yol | Şifre WhatsApp'tan **gönderilmez** (Meta bu kategoriyi tek kullanımlık kod için açar; kalıcı şifre göndermek hesabı riske atar). Şifresini bilmeyen veli giriş ekranında kod ister, WhatsApp'tan gelen 6 haneli kodla girer. Mevcut `/api/guardian/otp/request` + `/verify` akışı kullanılır, yeni uç yok. |
+| AU2 | Şablon | `guardian_login_otp`, Authentication, tr: Meta'nın sabit gövdesi ("Doğrulama kodunuz: *{{1}}*." + güvenlik uyarısı), alt bilgi "Süresi 5 dakika sonra doluyor." (`GuardianLoginCode` 5 dk ile aynı), "Kodu kopyala" (COPY_CODE) düğmesi. Süreyi kodda değiştirirsen şablondaki `code_expiration_minutes`'i de değiştir. |
+| AU3 | Rıza | Giriş kodu bildirim rızasına (`notification_consent`) **bakmaz** (kullanıcı kararı): veli o an kendisi istiyor, bildirim değil yanıt. Numara yine kayıtlı bir veliye ait olmalı; istisna `ConsentGatedWhatsAppClient`'ta durur, kötüye kullanımı `guardian-otp` hız sınırı keser. |
+| AU4 | Ekran | Web: veli girişinde "Şifreni bilmiyor musun? WhatsApp ile kod al" (AA'da kaldırılan giriş noktası geri geldi). Mobil: telefon yazılıyken "Şifremi unuttum · WhatsApp ile kod al" kodu ister, şifre alanı kod alanına döner. Okulun şifre vermesi (AA) olduğu gibi kalır. |
+
 ## Master prompt'un "Required First Response" listesiyle eşleme
 
 | Master prompt maddesi | Karşılığı |

@@ -19,7 +19,7 @@ const DEMO_ENABLED = process.env.NEXT_PUBLIC_DEMO_ENABLED === "true";
 
 // docs/10-decisions.md Karar F (ikinci) reversal: veli artık telefon + KALICI ŞİFRE ile giriş
 // yapar (şifreyi okul verir, docs/10-decisions.md AA; veli portaldan değiştirebilir). WhatsApp OTP ikincil
-// seçenek olarak korunur ("Şifreni bilmiyor musun?"). Demo yayınında örnek veli düğmesi vardır.
+// seçenek olarak korunur ("Şifreni bilmiyor musun? WhatsApp ile kod al", AU). Demo yayınında örnek veli düğmesi vardır.
 type Mode = "password" | "otp-phone" | "otp-code";
 
 // Portal açıkken oturum düşen veli buraya `?expired=1` ile atılır (bkz. guardian-auth.ts).
@@ -182,13 +182,15 @@ export default function GuardianLoginPage() {
                 {login.isPending ? "Giriş yapılıyor…" : "Giriş yap"}
               </button>
 
-              {/* docs/10-decisions.md AA: şifreyi okul yönetir. "WhatsApp ile kod al" kaldırıldı -
-                  kod şablonu Meta'da açılamadığı için (R2) kod veliye hiç ulaşmıyordu. OTP akışı
-                  kodda duruyor; şablon açılırsa bu giriş noktası geri eklenebilir. */}
-              <p className="mt-5 flex gap-2 rounded-xl bg-[var(--surface-muted)] px-3.5 py-3 text-sm text-[var(--muted)]">
-                <Icon name="shield" className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>Şifreni bilmiyor ya da unuttuysan okul yönetiminden yeni şifre iste.</span>
-              </p>
+              {/* docs/10-decisions.md AU: kod şablonu (guardian_login_otp) 232'li hesapta açıldı;
+                  şifresini bilmeyen veli WhatsApp'tan gelen tek kullanımlık kodla girer. */}
+              <button
+                type="button"
+                onClick={() => { setMode("otp-phone"); setError(null); }}
+                className="pressable mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[var(--line)] bg-white px-4 text-sm font-bold text-[var(--brand-strong)]"
+              >
+                <Icon name="shield" className="h-4 w-4" /> Şifreni bilmiyor musun? WhatsApp ile kod al
+              </button>
             </form>
           )}
 
