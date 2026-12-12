@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Abdera.Api.Modules.People.Domain;
 using Abdera.Api.Modules.People.Features;
+using Abdera.Api.Shared;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 
@@ -165,6 +166,56 @@ public class GuardianOtpFlowTests : IClassFixture<AbderaWebApplicationFactory>
         meAfterLogoutRequest.Headers.Add("Cookie", cookieValue);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(meAfterLogoutRequest)).StatusCode);
     }
+
+    // AU5 ("Şifremi unuttum"): kodla giren veli mevcut şifreyi bilmeden kendi şifresini belirler;
+    // belirleyince pencere kapanır ve yeni şifreyle girer.
+    [Fact]
+    public async Task Guardian_who_logs_in_with_code_sets_own_password_without_current_one()
+    {
+        var phone = await SeedGuardianAsync();
+        using var client = _factory.CreateClient();
+        var code = await RequestCodeAsync(client, phone);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync(
+            "/api/guardian/otp/verify", new GuardianAuth.VerifyOtpRequest(phone, code))).StatusCode);
+
+        var me = (await client.GetFromJsonAsync<GuardianAuth.GuardianMeResponse>("/api/guardian/me", TestJson.Options))!;
+        Assert.True(me.CanSetPasswordWithCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync(
+            "/api/guardian/change-password", new GuardianAuth.ChangePasswordRequest(null, "KendiSifrem7"))).StatusCode);
+
+        // Oturum işaretsiz yenilendi: ikinci kez mevcut şifresiz değiştirme yok.
+        var after = (await client.GetFromJsonAsync<GuardianAuth.GuardianMeResponse>("/api/guardian/me", TestJson.Options))!;
+        Assert.False(after.CanSetPasswordWithCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(
+            "/api/guardian/change-password", new GuardianAuth.ChangePasswordRequest(null, "BaskaSifre8"))).StatusCode);
+
+        using var fresh = _factory.CreateClient();
+        Assert.Equal(HttpStatusCode.OK, (await fresh.PostAsJsonAsync(
+            "/api/guardian/login", new GuardianAuth.LoginRequest(phone, "KendiSifrem7"))).StatusCode);
+
+        await using var db = await _factory.CreateDbContextAsync();
+        var guardian = await db.Guardians.AsNoTracking().SingleAsync(g => g.PhoneNumber == phone);
+        Assert.True(guardian.PasswordSetByGuardian);
+        Assert.True(await db.AuditLogs.AnyAsync(a => a.Action == "guardian.password_set_with_code" && a.EntityId == guardian.Id));
+    }
+
+    [Fact]
+    public async Task Password_login_still_requires_current_password_to_change_it()
+    {
+        var phone = await SeedGuardianAsync();
+        using var client = _factory.CreateClient();
+        // Şifresi atanmamış veli ad soyaddan türeyen ilk şifreyle girer (Q1): "OTP Test" -> "testo".
+        var login = await client.PostAsJsonAsync("/api/guardian/login", new GuardianAuth.LoginRequest(phone, DefaultPassword()));
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+
+        var me = (await client.GetFromJsonAsync<GuardianAuth.GuardianMeResponse>("/api/guardian/me", TestJson.Options))!;
+        Assert.False(me.CanSetPasswordWithCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(
+            "/api/guardian/change-password", new GuardianAuth.ChangePasswordRequest(null, "KendiSifrem7"))).StatusCode);
+    }
+
+    private static string DefaultPassword() => GuardianPasswordGenerator.Generate("OTP", "Test");
 
     private async Task<string> SeedGuardianAsync()
     {

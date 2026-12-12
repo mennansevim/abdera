@@ -48,6 +48,8 @@ export default function ParentPage() {
   const [today] = useState(() => new Date());
   const [showPasswordForm, setShowPasswordForm] = useState(false);
   const [passwordChanged, setPasswordChanged] = useState(false);
+  // AU5: WhatsApp koduyla giren veliye şifre belirleme penceresi kendiliğinden açılır ("Şifremi unuttum").
+  const [codePromptDismissed, setCodePromptDismissed] = useState(false);
 
   const selectedStudent = students?.[studentIndex % Math.max(students.length, 1)];
   const studentId = selectedStudent?.studentId;
@@ -72,6 +74,11 @@ export default function ParentPage() {
 
   const hasOpenBilling = (billingQuery.data?.enrollments ?? [])
     .some((enrollment) => enrollment.studentId === studentId && enrollment.receivables.some(isOpenReceivable));
+  const viaCode = guardian.canSetPasswordWithCode;
+  function closePasswordForm() {
+    setShowPasswordForm(false);
+    setCodePromptDismissed(true);
+  }
 
   return (
     <div className="min-h-dvh bg-[var(--background)]">
@@ -130,8 +137,16 @@ export default function ParentPage() {
 
       <ParentNavigation tab={tab} setTab={setTab} billingAlert={hasOpenBilling} />
 
-      <Modal open={showPasswordForm} title="Şifremi değiştir" description="Giriş yaparken telefon numaranla birlikte bu şifreyi kullanacaksın." onClose={() => setShowPasswordForm(false)} size="sm">
-        <GuardianChangePasswordForm onClose={() => setShowPasswordForm(false)} onDone={() => { setShowPasswordForm(false); setPasswordChanged(true); }} />
+      <Modal
+        open={showPasswordForm || (viaCode && !codePromptDismissed && !passwordChanged)}
+        title={viaCode ? "Kendi şifreni belirle" : "Şifremi değiştir"}
+        description={viaCode
+          ? "WhatsApp koduyla girdin. Bir sonraki girişte telefon numaran ve bu şifreyle gireceksin."
+          : "Giriş yaparken telefon numaranla birlikte bu şifreyi kullanacaksın."}
+        onClose={closePasswordForm}
+        size="sm"
+      >
+        <GuardianChangePasswordForm viaCode={viaCode} onClose={closePasswordForm} onDone={() => { closePasswordForm(); setPasswordChanged(true); }} />
       </Modal>
     </div>
   );

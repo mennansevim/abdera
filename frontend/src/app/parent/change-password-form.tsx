@@ -10,7 +10,8 @@ const MIN_LENGTH = 6;
 // docs/10-decisions.md Q1: veli ilk şifresi ad soyaddan türer (ör. Mennan Sevim → sevimm);
 // veli bu formdan kendi şifresini belirler. Kural sunucuda da denetlenir, burada yalnızca
 // erken ve anlaşılır uyarı verilir.
-export function GuardianChangePasswordForm({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+// viaCode (AU5): veli WhatsApp koduyla girdi; mevcut şifre sorulmaz, veli doğrudan kendi şifresini belirler.
+export function GuardianChangePasswordForm({ onClose, onDone, viaCode = false }: { onClose: () => void; onDone: () => void; viaCode?: boolean }) {
   const changePassword = useChangeGuardianPassword();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -29,7 +30,7 @@ export function GuardianChangePasswordForm({ onClose, onDone }: { onClose: () =>
       return;
     }
     try {
-      await changePassword.mutateAsync({ currentPassword, newPassword });
+      await changePassword.mutateAsync({ currentPassword: viaCode ? null : currentPassword, newPassword });
       onDone();
     } catch (err) {
       if (err instanceof ApiError) {
@@ -42,17 +43,19 @@ export function GuardianChangePasswordForm({ onClose, onDone }: { onClose: () =>
 
   return (
     <form onSubmit={handleSubmit} className="space-y-3">
-      <label className="form-label">Mevcut şifre
-        <input type="password" required autoFocus value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} className="field text-sm" autoComplete="current-password" />
-      </label>
+      {!viaCode && (
+        <label className="form-label">Mevcut şifre
+          <input type="password" required autoFocus value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} className="field text-sm" autoComplete="current-password" />
+        </label>
+      )}
       <label className="form-label">Yeni şifre (en az {MIN_LENGTH} karakter)
-        <input type="password" required minLength={MIN_LENGTH} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="field text-sm" autoComplete="new-password" />
+        <input type="password" required autoFocus={viaCode} minLength={MIN_LENGTH} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="field text-sm" autoComplete="new-password" />
       </label>
       <label className="form-label">Yeni şifre tekrarı
         <input type="password" required minLength={MIN_LENGTH} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="field text-sm" autoComplete="new-password" />
       </label>
       {error && <FormMessage tone="error">{error}</FormMessage>}
-      <FormActions onCancel={onClose} submitLabel="Şifreyi değiştir" pending={changePassword.isPending} />
+      <FormActions onCancel={onClose} submitLabel={viaCode ? "Şifremi kaydet" : "Şifreyi değiştir"} pending={changePassword.isPending} />
     </form>
   );
 }

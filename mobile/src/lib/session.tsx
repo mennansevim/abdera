@@ -26,6 +26,8 @@ export interface GuardianMe {
   lastName: string;
   phoneNumber: string;
   usesDefaultPassword: boolean;
+  /** WhatsApp koduyla girdi (AU5): mevcut şifre sorulmadan kendi şifresini belirler. */
+  canSetPasswordWithCode: boolean;
 }
 
 export type Session =
@@ -41,7 +43,8 @@ interface SessionApi {
   /** Kayıtlı veli numarasına WhatsApp'tan tek kullanımlık giriş kodu ister (AU). */
   requestGuardianCode: (phoneNumber: string) => Promise<void>;
   signInGuardianWithCode: (phoneNumber: string, code: string) => Promise<void>;
-  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  /** currentPassword null: kodla girişten sonraki şifre belirleme (AU5). */
+  changePassword: (currentPassword: string | null, newPassword: string) => Promise<void>;
   signOut: () => Promise<void>;
   refresh: () => Promise<void>;
 }
@@ -57,7 +60,7 @@ async function loadSession(): Promise<Session> {
   }
   try {
     const guardian = await api.get<GuardianMe>('/api/guardian/me');
-    return { status: 'signedIn', role: 'Guardian', guardian, mustChangePassword: guardian.usesDefaultPassword };
+    return { status: 'signedIn', role: 'Guardian', guardian, mustChangePassword: guardian.usesDefaultPassword || guardian.canSetPasswordWithCode };
   } catch (error) {
     if (error instanceof ApiError && error.status === 0) throw error;
     return { status: 'signedOut' };

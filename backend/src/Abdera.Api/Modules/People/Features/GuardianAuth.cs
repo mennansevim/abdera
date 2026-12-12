@@ -27,8 +27,11 @@ public static class GuardianAuth
     public record VerifyOtpResponse(Guid Id, string FirstName, string LastName);
     // UsesDefaultPassword: veli hâlâ ad soyaddan türeyen varsayılan şifreyle giriyor mu
     // (docs/10-decisions.md Q1) - portal bu durumda şifre değiştirme hatırlatması gösterir.
-    public record GuardianMeResponse(Guid Id, string FirstName, string LastName, string PhoneNumber, bool UsesDefaultPassword);
-    public record ChangePasswordRequest(string CurrentPassword, string NewPassword);
+    // CanSetPasswordWithCode: veli az önce WhatsApp koduyla girdi (AU5); mevcut şifreyi bilmeden
+    // kendi şifresini belirleyebilir. Portal bu durumda şifre belirleme ekranını açar.
+    public record GuardianMeResponse(Guid Id, string FirstName, string LastName, string PhoneNumber, bool UsesDefaultPassword, bool CanSetPasswordWithCode);
+    // CurrentPassword kodla girişten sonraki şifre belirlemede (AU5) boş gelir.
+    public record ChangePasswordRequest(string? CurrentPassword, string NewPassword);
     // Karar F (ikinci) reversal: telefon + şifre ile giriş (docs/13-...). Yanıt gövdesi OTP
     // doğrulamasıyla aynı (VerifyOtpResponse) - frontend tek bir başarı şeklini işler.
     public record LoginRequest(string PhoneNumber, string Password);
@@ -36,6 +39,10 @@ public static class GuardianAuth
     private const string OtpTemplateName = "guardian_login_otp";
     private const string GenericFailureDetail = "Telefon numarası veya şifre hatalı.";
     private const string DebugPhoneNumber = "+905550000001";
+    // AU5: WhatsApp koduyla açılan oturumun işareti (unix saniye). Bu süre içinde veli mevcut şifreyi
+    // sormadan yeni şifre belirler - kodu alabilmek telefonun sahibi olmanın kanıtı.
+    public const string CodeLoginClaimType = "abdera:guardian_code_login_at";
+    private static readonly TimeSpan CodeLoginPasswordWindow = TimeSpan.FromMinutes(15);
 
     // SEC-4 (Login.cs) ile aynı ruh: kayıtsız bir numarada da eş zamanlı bir maliyet oluşturup
     // yanıt süresinin kayıtlı/kayıtsız numara arasında bir numaralandırma kanalı açmasını önler.
@@ -182,7 +189,7 @@ public static class GuardianAuth
         candidate.MarkConsumed(clock.UtcNow);
         await db.SaveChangesAsync();
 
-        await SignInGuardianAsync(guardian, httpContext);
+        await SignInGuardianAsync(guardian, httpContext, codeLoginAt: clock.UtcNow);
 
         return Results.Ok(new VerifyOtpResponse(guardian.Id, guardian.FirstName, guardian.LastName));
     }
@@ -226,7 +233,7 @@ public static class GuardianAuth
         httpContext.Response.StatusCode = StatusCodes.Status204NoContent;
     }
 
-    private static Task SignInGuardianAsync(Guardian guardian, HttpContext httpContext)
+    private static Task SignInGuardianAsync(Guardian guardian, HttpContext httpContext, DateTimeOffset? codeLoginAt = null)
     {
         var claims = new List<Claim>
         {
@@ -234,6 +241,8 @@ public static class GuardianAuth
             new(ClaimTypes.Role, UserRole.Guardian.ToString()),
             new(SecurityStampClaim.ClaimType, guardian.SecurityStamp.ToString()),
         };
+        if (codeLoginAt is { } at)
+            claims.Add(new Claim(CodeLoginClaimType, at.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture)));
         var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
         // Veli portalı çoğunlukla kişisel telefondan kullanılır. Kalıcı cookie sayesinde
         // tarayıcı kapanıp açılsa da aynı veli doğrudan kendi portalına döner; güvenlik damgası
@@ -253,7 +262,11 @@ public static class GuardianAuth
             properties);
     }
 
-    private static async Task<IResult> MeAsync(ClaimsPrincipal principal, AbderaDbContext db, IPasswordHasher<Guardian> passwordHasher)
+    private static bool CanSetPasswordWithCode(ClaimsPrincipal principal, IClock clock) =>
+        long.TryParse(principal.FindFirstValue(CodeLoginClaimType), out var seconds)
+        && clock.UtcNow - DateTimeOffset.FromUnixTimeSeconds(seconds) <= CodeLoginPasswordWindow;
+
+    private static async Task<IResult> MeAsync(ClaimsPrincipal principal, AbderaDbContext db, IPasswordHasher<Guardian> passwordHasher, IClock clock)
     {
         var id = Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!);
         var guardian = await db.Guardians.AsNoTracking().SingleOrDefaultAsync(g => g.Id == id)
@@ -261,11 +274,13 @@ public static class GuardianAuth
 
         return Results.Ok(new GuardianMeResponse(
             guardian.Id, guardian.FirstName, guardian.LastName, guardian.PhoneNumber,
-            UsesDefaultPassword(guardian, passwordHasher)));
+            UsesDefaultPassword(guardian, passwordHasher), CanSetPasswordWithCode(principal, clock)));
     }
 
     // docs/10-decisions.md Q1: veli şifresini kendisi değiştirir. Mevcut şifre (henüz hiç
     // değiştirmediyse ad soyaddan türeyen varsayılan) doğrulanmadan yeni şifre yazılmaz.
+    // Tek istisna AU5: WhatsApp koduyla girildikten sonraki 15 dakikada mevcut şifre sorulmaz
+    // ("Şifremi unuttum" yolu). Şifre belirlenince oturum işaretsiz yenilenir, pencere kapanır.
     private static async Task<IResult> ChangePasswordAsync(
         ChangePasswordRequest request, ClaimsPrincipal principal, AbderaDbContext db, IClock clock,
         IPasswordHasher<Guardian> passwordHasher, HttpContext httpContext)
@@ -291,7 +306,8 @@ public static class GuardianAuth
             });
         }
 
-        if (!PasswordMatches(guardian, request.CurrentPassword, passwordHasher))
+        var viaCode = CanSetPasswordWithCode(principal, clock);
+        if (!viaCode && !PasswordMatches(guardian, request.CurrentPassword, passwordHasher))
         {
             throw new ValidationFailedException(new Dictionary<string, string[]>
             {
@@ -300,7 +316,7 @@ public static class GuardianAuth
         }
 
         guardian.SetPassword(passwordHasher.HashPassword(guardian, newPassword), clock.UtcNow);
-        db.AuditLogs.Add(AuditLog.Record(null, "guardian.password_changed", nameof(Guardian), guardian.Id, clock.UtcNow));
+        db.AuditLogs.Add(AuditLog.Record(null, viaCode ? "guardian.password_set_with_code" : "guardian.password_changed", nameof(Guardian), guardian.Id, clock.UtcNow));
         await db.SaveChangesAsync();
 
         // SetPassword güvenlik damgasını yeniledi; mevcut oturum yeni damgayla tazelenmezse
