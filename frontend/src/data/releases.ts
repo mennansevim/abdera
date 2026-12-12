@@ -22,6 +22,13 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "2026.12.12.2",
+    date: "2026-12-12",
+    items: [
+      { audience: "admin", text: "Şifresini unutan veli WhatsApp koduyla girdikten sonra eski şifresini bilmeden kendi şifresini belirliyor; bir sonraki girişte o şifreyle giriyor. Sizden şifre istemesine gerek kalmıyor." },
+    ],
+  },
+  {
     version: "2026.12.12",
     date: "2026-12-12",
     items: [
