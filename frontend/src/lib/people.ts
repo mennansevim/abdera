@@ -313,6 +313,16 @@ export const GUARDIAN_PASSWORD_STATE_LABEL: Record<GuardianPasswordState, string
   Legacy: "Eski şifre",
 };
 
+// docs/10-decisions.md AV: şifreden ayrı ikinci eksen - veli portalı/uygulamayı kullanıyor mu.
+// Hesabı sunucu yapar (Guardians.AccessStatusOf, 30 günlük pencere); ön yüz yalnızca gösterir.
+export type GuardianAccessStatus = "NeverLoggedIn" | "Active" | "Dormant";
+
+export const GUARDIAN_ACCESS_STATUS_LABEL: Record<GuardianAccessStatus, string> = {
+  Active: "Aktif",
+  Dormant: "30+ gündür girmedi",
+  NeverLoggedIn: "Hiç girmedi",
+};
+
 export interface GuardianLogin {
   id: string;
   firstName: string;
@@ -320,6 +330,28 @@ export interface GuardianLogin {
   phoneNumber: string;
   studentNames: string[];
   passwordState: GuardianPasswordState;
+  accessStatus: GuardianAccessStatus;
+  firstLoginAt: string | null;
+  lastLoginAt: string | null;
+  lastSeenAt: string | null;
+  notificationConsent: boolean;
+  createdAt: string;
+}
+
+// "az önce", "2 saat önce", "dün", "3 hafta önce" - son görülme sütunu için.
+export function relativeTimeTr(iso: string, now: number = Date.now()) {
+  const seconds = Math.round((new Date(iso).getTime() - now) / 1000);
+  const abs = Math.abs(seconds);
+  if (abs < 60) return "az önce";
+  const format = new Intl.RelativeTimeFormat("tr-TR", { numeric: "auto" });
+  const steps: [Intl.RelativeTimeFormatUnit, number][] = [["minute", 60], ["hour", 3600], ["day", 86400], ["week", 604800], ["month", 2629800], ["year", 31557600]];
+  let unit = steps[0];
+  for (const step of steps) if (abs >= step[1]) unit = step;
+  return format.format(Math.round(seconds / unit[1]), unit[0]);
+}
+
+export function formatDateTimeTr(iso: string) {
+  return new Date(iso).toLocaleString("tr-TR", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
 export function useGuardianLogins() {

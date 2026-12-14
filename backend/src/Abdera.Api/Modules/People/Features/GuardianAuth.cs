@@ -86,7 +86,7 @@ public static class GuardianAuth
     }
 
     private static async Task<IResult> LoginAsync(
-        LoginRequest request, AbderaDbContext db,
+        LoginRequest request, AbderaDbContext db, IClock clock,
         IPasswordHasher<Guardian> passwordHasher, HttpContext httpContext)
     {
         string normalizedPhone;
@@ -113,6 +113,8 @@ public static class GuardianAuth
             return Results.Problem(statusCode: 401, title: "Giriş başarısız", detail: GenericFailureDetail);
         }
 
+        guardian.RecordLogin(clock.UtcNow);
+        await db.SaveChangesAsync();
         await SignInGuardianAsync(guardian, httpContext);
         return Results.Ok(new VerifyOtpResponse(guardian.Id, guardian.FirstName, guardian.LastName));
     }
@@ -197,6 +199,7 @@ public static class GuardianAuth
         }
 
         candidate.MarkConsumed(clock.UtcNow);
+        guardian.RecordLogin(clock.UtcNow);
         await db.SaveChangesAsync();
 
         await SignInGuardianAsync(guardian, httpContext, codeLoginAt: clock.UtcNow);
@@ -282,6 +285,14 @@ public static class GuardianAuth
         var guardian = await db.Guardians.AsNoTracking().SingleOrDefaultAsync(g => g.Id == id)
             ?? throw new ForbiddenException("Veli kaydı artık mevcut değil.");
 
+        // AV: portal/uygulama her açılışta /me'yi çağırır - "son görülme" buradan. Koşul
+        // sorgunun içinde: aynı 15 dakikada gelen ikinci açılış hiçbir satır yazmaz.
+        var now = clock.UtcNow;
+        var staleBefore = now - LastSeenThrottle;
+        await db.Guardians
+            .Where(g => g.Id == id && (g.LastSeenAt == null || g.LastSeenAt < staleBefore))
+            .ExecuteUpdateAsync(set => set.SetProperty(g => g.LastSeenAt, now));
+
         return Results.Ok(new GuardianMeResponse(
             guardian.Id, guardian.FirstName, guardian.LastName, guardian.PhoneNumber,
             UsesDefaultPassword(guardian, passwordHasher), CanSetPasswordWithCode(principal, clock)));
@@ -336,6 +347,7 @@ public static class GuardianAuth
     }
 
     private const int MinPasswordLength = 6;
+    private static readonly TimeSpan LastSeenThrottle = TimeSpan.FromMinutes(15);
 
     // Şifre kontrolünün tek yeri. Hiç şifre atanmamış veli (PasswordHash null) ad soyaddan
     // türeyen varsayılan şifreyle girer - büyük/küçük harf ve baştaki/sondaki boşluk

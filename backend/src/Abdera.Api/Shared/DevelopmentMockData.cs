@@ -87,6 +87,35 @@ public static class DevelopmentMockData
     private sealed record GuardianSpec(string FirstName, string LastName, string PhoneNumber);
     private sealed record StudentSpec(string FirstName, string LastName, DateOnly BirthDate, int TeacherIndex, int GuardianIndex, string Relationship);
 
+    // AV: "Veli girişleri" ekranının üç durumunu gösteren örnek veliler. Diğer demo veliler
+    // hiç giriş yapmamış olarak kalır. Yalnızca henüz giriş izi olmayan veliye uygulanır.
+    private static void SeedGuardianLoginActivity(List<Guardian> guardians, IPasswordHasher<Guardian> passwordHasher, DateTimeOffset now)
+    {
+        // Elif Arslan - okulun ilk şifresiyle girdi, dün de uygulamayı açtı: Aktif.
+        var elif = guardians[1];
+        if (elif.FirstLoginAt is null)
+        {
+            elif.RecordLogin(now.AddDays(-12));
+            elif.RecordLogin(now.AddDays(-1).AddHours(-3));
+        }
+
+        // Can Aydın - kendi şifresini belirledi, bugün girdi: Aktif + "Velinin kendi şifresi".
+        var can = guardians[2];
+        if (can.FirstLoginAt is null)
+        {
+            can.RecordLogin(now.AddDays(-41));
+            can.SetPassword(passwordHasher.HashPassword(can, "CanVeli2026"), now.AddDays(-41));
+            can.RecordLogin(now.AddHours(-2));
+        }
+
+        // Buse Çetin - bir kez girdi, 2,5 aydır görünmüyor: Uzun süredir girmedi.
+        var buse = guardians[3];
+        if (buse.FirstLoginAt is null)
+        {
+            buse.RecordLogin(now.AddDays(-76));
+        }
+    }
+
     public static void MapDevelopmentMockData(this IEndpointRouteBuilder app)
     {
         app.MapPost("/api/dev/mock-data/seed", SeedAsync)
@@ -96,6 +125,7 @@ public static class DevelopmentMockData
     private static async Task<IResult> SeedAsync(
         AbderaDbContext db,
         IPasswordHasher<User> passwordHasher,
+        IPasswordHasher<Guardian> guardianPasswordHasher,
         IClock clock)
     {
         var schoolZone = clock.SchoolTimeZone;
@@ -103,6 +133,18 @@ public static class DevelopmentMockData
         var existingDemoTeacherCount = await db.Users.CountAsync(user => demoTeacherEmails.Contains(user.Email));
         if (existingDemoTeacherCount == TeacherSpecs.Length)
         {
+            // AV örnek veliler bu fixture'dan sonra eklendi - daha önce doldurulmuş dev
+            // veritabanında da giriş izleri görünsün (giriş izi olan veliye dokunulmaz).
+            var demoPhones = GuardianSpecs.Select(spec => spec.PhoneNumber).ToArray();
+            var existingGuardians = await db.Guardians.Where(item => demoPhones.Contains(item.PhoneNumber)).ToListAsync();
+            if (existingGuardians.Count == GuardianSpecs.Length)
+            {
+                SeedGuardianLoginActivity(
+                    GuardianSpecs.Select(spec => existingGuardians.Single(item => item.PhoneNumber == spec.PhoneNumber)).ToList(),
+                    guardianPasswordHasher, clock.UtcNow);
+                await db.SaveChangesAsync();
+            }
+
             var alreadySeededToday = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.UtcNow, schoolZone).DateTime);
             return Results.Ok(new SeedResponse("already-seeded", alreadySeededToday.AddMonths(-6), alreadySeededToday, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
         }
@@ -187,6 +229,8 @@ public static class DevelopmentMockData
 
             guardians.Add(guardian);
         }
+
+        SeedGuardianLoginActivity(guardians, guardianPasswordHasher, now);
 
         var counts = new SeedCounts();
         var students = new List<(Student Student, Enrollment Enrollment, Guardian Guardian, Teacher Teacher, Instrument Instrument)>();

@@ -2080,6 +2080,10 @@ namespace Abdera.Api.Modules.Auth.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<DateTimeOffset?>("FirstLoginAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_login_at");
+
                     b.Property<string>("FirstName")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -2090,11 +2094,19 @@ namespace Abdera.Api.Modules.Auth.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("issued_password_protected");
 
+                    b.Property<DateTimeOffset?>("LastLoginAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_login_at");
+
                     b.Property<string>("LastName")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("last_name");
+
+                    b.Property<DateTimeOffset?>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen_at");
 
                     b.Property<bool>("NotificationConsent")
                         .ValueGeneratedOnAdd()

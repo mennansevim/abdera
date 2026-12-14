@@ -24,6 +24,9 @@ public class GuardianConfiguration : IEntityTypeConfiguration<Guardian>
         builder.Property(g => g.PasswordHash).HasColumnName("password_hash");
         builder.Property(g => g.IssuedPasswordProtected).HasColumnName("issued_password_protected");
         builder.Property(g => g.PasswordSetByGuardian).HasColumnName("password_set_by_guardian").HasDefaultValue(false);
+        builder.Property(g => g.FirstLoginAt).HasColumnName("first_login_at");
+        builder.Property(g => g.LastLoginAt).HasColumnName("last_login_at");
+        builder.Property(g => g.LastSeenAt).HasColumnName("last_seen_at");
         builder.Property(g => g.CreatedAt).HasColumnName("created_at");
         builder.Property(g => g.UpdatedAt).HasColumnName("updated_at");
 

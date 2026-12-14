@@ -426,3 +426,19 @@ Derecesi olmayan eski notlar gelişim çizgisinde hızlı not cümlelerinden ç�
 (`GrowthTrack.InferRating`); şema bunun için değişmez. `Down()` önce (öğrenci, kapsam) başına
 en yeni dönem dışındaki yorumları siler (önbellek, yeniden üretilebilir), sonra eski benzersizliği
 kurar ve iki kolonu düşürür. İleri → geri → ileri geçici bir Postgres 16'da denendi (2026-12-10).
+
+## Veli kullanım izi (AV)
+
+**AddGuardianLoginActivity** (`Modules/People/Persistence/Migrations`):
+
+```
+guardians.first_login_at timestamptz NULL
+guardians.last_login_at  timestamptz NULL
+guardians.last_seen_at   timestamptz NULL
+```
+
+Geriye dönük doldurma: kullanılmış WhatsApp kodları (`guardian_login_codes.consumed_at`) ve
+`audit_log`'daki `guardian.password_changed` / `guardian.password_set_with_code` satırlarından
+veli başına en eski → `first_login_at`, en yeni → `last_login_at` ve `last_seen_at`. Kanıtı olmayan
+veli boş kalır. `Down()` üç kolonu düşürür; satır silinmez.
+

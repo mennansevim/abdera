@@ -637,6 +637,17 @@ Kullanıcı isteği: "velilere şifre üretip gönderebilmenin bir yolu olmalı"
 | AU5 | Kodla girişten sonra kendi şifresi | Kullanıcı isteği: "kodla şifre alsın ama kendi şifresini ayarlasın, aynı şey şifremi unuttum'da da olsun". Kodla açılan oturum `abdera:guardian_code_login_at` işareti taşır; girişten sonraki **15 dakika** içinde `POST /api/guardian/change-password` mevcut şifreyi sormaz (`currentPassword` boş), `/api/guardian/me` `canSetPasswordWithCode` döner. Web portalı bu durumda "Kendi şifreni belirle" penceresini kendiliğinden açar (kapatılabilir); mobil zorunlu "Şifreni belirle" ekranına götürür. Şifre belirlenince oturum işaretsiz yenilenir, pencere kapanır; audit `guardian.password_set_with_code`. "Şifremi unuttum" = kod iste → kodla gir → şifre belirle. |
 | AU6 | Hız sınırı | Şifreyle giriş, kod isteme, kod doğrulama ve şifre değiştirme **ayrı kovalarda** sayılır (her biri IP başına 15 dakikada 5; ayar anahtarları ortak: `RateLimiting:GuardianOtp*`). Tek `guardian-otp` kovasında birkaç yanlış şifre, kodla girişi de 429'a düşürüyordu (canlı kayıtta görüldü). |
 
+## AV - Veli girişleri ekranı veli kullanımını gösterir (2026-12-14)
+
+Kullanıcı isteği: "veli girişlerini görebilelim, aktif kullanıcı statüsüne geçsin, daha yönetimsel bir ekran".
+
+- **AV1** `guardians` üç kolon kazandı: `first_login_at`, `last_login_at`, `last_seen_at` (`timestamptz`, boş olabilir). Yeni tablo açılmadı - `PersonEraser` değişmez.
+- **AV2** Giriş = şifreyle (`/api/guardian/login`) ya da WhatsApp koduyla (`/otp/verify`) başarılı oturum: `Guardian.RecordLogin`. Şifre değişikliğinin oturumu yenilemesi giriş sayılmaz, bu yüzden `SignInGuardianAsync` içinde değil giriş uçlarında çağrılır. `updated_at`'e dokunmaz (künye değişmedi).
+- **AV3** Oturum 30 gün kalıcı olduğundan son giriş kullanımı göstermez: portal/uygulama her açılışta `/api/guardian/me` çağırır, `last_seen_at` orada en fazla 15 dakikada bir yazılır (koşullu `ExecuteUpdate`, ikinci açılış satır yazmaz).
+- **AV4** Kullanım durumu şifre durumundan ayrı eksen: **Hiç girmedi** (`first_login_at` boş) → ilk girişte **Aktif** → 30 gün görünmezse **30+ gündür girmedi**. Hesabın tek yeri `Guardians.AccessStatusOf`; ön yüz hesap yapmaz.
+- **AV5** Geçmiş girişler kaydedilmemişti. Migration elde kanıtı olanları doldurur: kullanılmış WhatsApp kodu (`guardian_login_codes.consumed_at`) ve velinin kendi şifre değişikliği (`audit_log`). Yalnızca şifreyle girip iz bırakmamış veli "Hiç girmedi" görünür; ilk girişinde düzelir.
+- **AV6** Ekran: özet şeridi (Toplam · Aktif · Hiç girmedi · 30+ gündür girmedi, tıklanınca filtre), şifre filtresi, "Son görülme / Ada göre" sıralama. Hiç girmemiş velide ana eylem "Bilgileri gönder" (aynı tek şifre gösterme yolu, AA); "Yeni şifre ver" satır menüsünde.
+
 ## Master prompt'un "Required First Response" listesiyle eşleme
 
 | Master prompt maddesi | Karşılığı |

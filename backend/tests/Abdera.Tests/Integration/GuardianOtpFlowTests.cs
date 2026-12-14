@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Abdera.Api.Modules.Auth.Features;
 using Abdera.Api.Modules.People.Domain;
 using Abdera.Api.Modules.People.Features;
 using Abdera.Api.Shared;
@@ -243,6 +244,76 @@ public class GuardianOtpFlowTests : IClassFixture<AbderaWebApplicationFactory>
         Assert.False(me.CanSetPasswordWithCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(
             "/api/guardian/change-password", new GuardianAuth.ChangePasswordRequest(null, "KendiSifrem7"))).StatusCode);
+    }
+
+    // AV: "Veli girişleri" ekranı. Şifreyle ya da kodla giriş veliyi Aktif yapar ve ilk/son
+    // giriş yazılır; şifre değişikliğinin oturumu yenilemesi giriş sayılmaz.
+    [Fact]
+    public async Task Password_and_code_logins_make_the_guardian_active_but_a_password_change_does_not_count_as_a_login()
+    {
+        var phone = await SeedGuardianAsync();
+        using var admin = _factory.CreateClient();
+        (await admin.PostAsJsonAsync("/api/auth/login", new Login.Request("admin@test.local", "Test1234!"))).EnsureSuccessStatusCode();
+        async Task<Guardians.GuardianLoginResponse> RowAsync() =>
+            (await (await admin.GetAsync("/api/guardians/logins"))
+                .Content.ReadFromJsonAsync<List<Guardians.GuardianLoginResponse>>(TestJson.Options))!
+            .Single(row => row.PhoneNumber == phone);
+
+        var before = await RowAsync();
+        Assert.Equal(Guardians.AccessStatus.NeverLoggedIn, before.AccessStatus);
+        Assert.Null(before.FirstLoginAt);
+
+        using var portal = _factory.CreateClient();
+        Assert.Equal(HttpStatusCode.OK, (await portal.PostAsJsonAsync("/api/guardian/login",
+            new GuardianAuth.LoginRequest(phone, DefaultPassword()))).StatusCode);
+        var afterPassword = await RowAsync();
+        Assert.Equal(Guardians.AccessStatus.Active, afterPassword.AccessStatus);
+        Assert.NotNull(afterPassword.FirstLoginAt);
+        Assert.Equal(afterPassword.FirstLoginAt, afterPassword.LastLoginAt);
+        Assert.NotNull(afterPassword.LastSeenAt);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await portal.PostAsJsonAsync("/api/guardian/change-password",
+            new GuardianAuth.ChangePasswordRequest(DefaultPassword(), "YeniVeli55"))).StatusCode);
+        Assert.Equal(afterPassword.LastLoginAt, (await RowAsync()).LastLoginAt);
+
+        using var codeClient = _factory.CreateClient();
+        var code = await RequestCodeAsync(codeClient, phone);
+        Assert.Equal(HttpStatusCode.OK, (await codeClient.PostAsJsonAsync("/api/guardian/otp/verify",
+            new GuardianAuth.VerifyOtpRequest(phone, code))).StatusCode);
+        var afterCode = await RowAsync();
+        Assert.Equal(afterPassword.FirstLoginAt, afterCode.FirstLoginAt);
+        Assert.True(afterCode.LastLoginAt > afterPassword.LastLoginAt);
+    }
+
+    // AV: kalıcı oturumla giren veli her açılışta /me çağırır; son görülme 15 dakikada bir yazılır.
+    [Fact]
+    public async Task Opening_the_portal_refreshes_last_seen_only_when_it_is_stale()
+    {
+        var phone = await SeedGuardianAsync();
+        using var portal = _factory.CreateClient();
+        Assert.Equal(HttpStatusCode.OK, (await portal.PostAsJsonAsync("/api/guardian/login",
+            new GuardianAuth.LoginRequest(phone, DefaultPassword()))).StatusCode);
+
+        var stale = DateTimeOffset.UtcNow.AddDays(-3);
+        await using (var db = await _factory.CreateDbContextAsync())
+        {
+            await db.Guardians.Where(g => g.PhoneNumber == phone)
+                .ExecuteUpdateAsync(set => set.SetProperty(g => g.LastSeenAt, stale));
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await portal.GetAsync("/api/guardian/me")).StatusCode);
+        DateTimeOffset? refreshed;
+        await using (var db = await _factory.CreateDbContextAsync())
+        {
+            refreshed = (await db.Guardians.AsNoTracking().SingleAsync(g => g.PhoneNumber == phone)).LastSeenAt;
+        }
+        Assert.True(refreshed > stale.AddDays(2));
+
+        Assert.Equal(HttpStatusCode.OK, (await portal.GetAsync("/api/guardian/me")).StatusCode);
+        await using (var db = await _factory.CreateDbContextAsync())
+        {
+            Assert.Equal(refreshed, (await db.Guardians.AsNoTracking().SingleAsync(g => g.PhoneNumber == phone)).LastSeenAt);
+        }
     }
 
     private static string DefaultPassword() => GuardianPasswordGenerator.Generate("OTP", "Test");

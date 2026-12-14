@@ -41,8 +41,29 @@ public static class Guardians
         Legacy,
     }
 
+    // AV: şifre durumundan ayrı ikinci eksen - veli portalı/uygulamayı kullanıyor mu.
+    public enum AccessStatus
+    {
+        // Hiç giriş kaydı yok (AV öncesi girişler geriye dönük doldurulamadıysa da burada).
+        NeverLoggedIn,
+        // Giriş yaptı ve son 30 günde portalı/uygulamayı açtı.
+        Active,
+        // Giriş yaptı ama 30 gündür görünmedi.
+        Dormant,
+    }
+
+    // Aktif sayılma penceresi - hesabın tek yeri AccessStatusOf.
+    public static readonly TimeSpan ActiveWindow = TimeSpan.FromDays(30);
+
+    public static AccessStatus AccessStatusOf(DateTimeOffset? firstLoginAt, DateTimeOffset? lastSeenAt, DateTimeOffset now) =>
+        firstLoginAt is null ? AccessStatus.NeverLoggedIn
+        : (lastSeenAt ?? firstLoginAt.Value) >= now - ActiveWindow ? AccessStatus.Active
+        : AccessStatus.Dormant;
+
     public record GuardianLoginResponse(
-        Guid Id, string FirstName, string LastName, string PhoneNumber, List<string> StudentNames, PasswordState PasswordState);
+        Guid Id, string FirstName, string LastName, string PhoneNumber, List<string> StudentNames, PasswordState PasswordState,
+        AccessStatus AccessStatus, DateTimeOffset? FirstLoginAt, DateTimeOffset? LastLoginAt, DateTimeOffset? LastSeenAt,
+        bool NotificationConsent, DateTimeOffset CreatedAt);
     // Password null: bu şifre okulca görülemiyor (veli belirlemiş ya da eski desen) - sıfırlamak gerekir.
     public record RevealPasswordResponse(Guid Id, string PhoneNumber, string? Password, PasswordState PasswordState);
 
@@ -75,7 +96,7 @@ public static class Guardians
             .RequireAuthorization(AuthorizationPolicies.AdminOnly);
     }
 
-    private static async Task<IResult> ListLoginsAsync(AbderaDbContext db)
+    private static async Task<IResult> ListLoginsAsync(AbderaDbContext db, IClock clock)
     {
         var guardians = await db.Guardians.AsNoTracking()
             .OrderBy(g => g.FirstName).ThenBy(g => g.LastName)
@@ -85,6 +106,7 @@ public static class Guardians
                 HasHash = g.PasswordHash != null,
                 HasIssued = g.IssuedPasswordProtected != null,
                 g.PasswordSetByGuardian,
+                g.FirstLoginAt, g.LastLoginAt, g.LastSeenAt, g.NotificationConsent, g.CreatedAt,
             })
             .ToListAsync();
 
@@ -96,10 +118,13 @@ public static class Guardians
             .GroupBy(x => x.GuardianId)
             .ToDictionary(group => group.Key, group => group.Select(x => $"{x.FirstName} {x.LastName}").ToList());
 
+        var now = clock.UtcNow;
         return Results.Ok(guardians.Select(g => new GuardianLoginResponse(
             g.Id, g.FirstName, g.LastName, g.PhoneNumber,
             studentNames.GetValueOrDefault(g.Id) ?? [],
-            StateOf(g.HasHash, g.HasIssued, g.PasswordSetByGuardian))).ToList());
+            StateOf(g.HasHash, g.HasIssued, g.PasswordSetByGuardian),
+            AccessStatusOf(g.FirstLoginAt, g.LastSeenAt, now),
+            g.FirstLoginAt, g.LastLoginAt, g.LastSeenAt, g.NotificationConsent, g.CreatedAt)).ToList());
     }
 
     private static PasswordState StateOf(bool hasHash, bool hasIssued, bool setByGuardian) =>

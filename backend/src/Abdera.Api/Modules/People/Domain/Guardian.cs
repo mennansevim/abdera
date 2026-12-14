@@ -43,6 +43,13 @@ public class Guardian
     public string? IssuedPasswordProtected { get; private set; }
     // Veli portaldan kendi şifresini belirledi mi. Okul yeni şifre verince false'a döner.
     public bool PasswordSetByGuardian { get; private set; }
+    // docs/10-decisions.md AV: "Veli girişleri" ekranı velinin portalı/uygulamayı kullanıp
+    // kullanmadığını gösterir. İlk giriş veliyi "Aktif" yapar. Oturum 30 gün kalıcı olduğundan
+    // son giriş tek başına kullanımı göstermez; son görülme portal/uygulama açılışında
+    // (/api/guardian/me) en fazla 15 dakikada bir yazılır.
+    public DateTimeOffset? FirstLoginAt { get; private set; }
+    public DateTimeOffset? LastLoginAt { get; private set; }
+    public DateTimeOffset? LastSeenAt { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
 
@@ -66,6 +73,16 @@ public class Guardian
             CreatedAt = now,
             UpdatedAt = now,
         };
+    }
+
+    // Şifre ya da WhatsApp koduyla gerçek bir giriş. Şifre değişikliğinin oturumu yenilemesi
+    // giriş sayılmaz - bu yüzden SignInGuardianAsync'te değil, giriş uçlarında çağrılır.
+    // updated_at'e dokunulmaz: künye değişmedi, yalnızca kullanım izi.
+    public void RecordLogin(DateTimeOffset now)
+    {
+        FirstLoginAt ??= now;
+        LastLoginAt = now;
+        LastSeenAt = now;
     }
 
     // Logout - oturumu şifre değişmeden sunucu tarafında geçersiz kılar.

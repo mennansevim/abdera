@@ -2,16 +2,22 @@
 
 import { useMemo, useState } from "react";
 import { Icon } from "@/components/icons";
-import { AdminGate, Badge, EmptyState, Modal, PageHeader, SearchInput, Segmented, type Tone } from "@/components/ui";
+import {
+  AdminGate, Badge, EmptyState, Modal, PageHeader, RowMenu, RowMenuItem, SearchInput, Segmented, StatStrip, type Tone,
+} from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import {
+  GUARDIAN_ACCESS_STATUS_LABEL,
   GUARDIAN_PASSWORD_STATE_LABEL,
+  formatDateTimeTr,
   guardianCredentialMessage,
   localPhone,
+  relativeTimeTr,
   useGuardianLogins,
   useResetGuardianPassword,
   useRevealGuardianPassword,
   whatsAppChatUrl,
+  type GuardianAccessStatus,
   type GuardianLogin,
   type GuardianPasswordState,
 } from "@/lib/people";
@@ -20,42 +26,73 @@ import { useSessionState } from "@/lib/use-session-state";
 // docs/10-decisions.md AA: veli giriş bilgilerini okul yönetir. Kullanıcı adı velinin telefonu,
 // şifreyi okul verir (rastgele 6 hane) ve gerektiğinde tekrar görür. İşletme WhatsApp hesabı
 // şifre içeren mesaj gönderemediği için (R2) hazır metni yönetici kopyalayıp kendisi iletir.
+// AV: aynı ekran velinin portalı/uygulamayı kullanıp kullanmadığını da gösterir - ilk giriş
+// veliyi Aktif yapar, 30 gün görünmeyen veli "30+ gündür girmedi"ye düşer (hesap sunucuda).
 export default function GuardianLoginsPage() {
   return <AdminGate><GuardianLoginsContent /></AdminGate>;
 }
 
-const STATE_TONE: Record<GuardianPasswordState, Tone> = {
+const PASSWORD_TONE: Record<GuardianPasswordState, Tone> = {
   Default: "warning",
-  Issued: "success",
-  GuardianSet: "brand",
+  Issued: "brand",
+  GuardianSet: "success",
   Legacy: "muted",
 };
 
-type Filter = "all" | "school" | "guardian";
+const ACCESS_TONE: Record<GuardianAccessStatus, Tone> = {
+  Active: "success",
+  Dormant: "muted",
+  NeverLoggedIn: "warning",
+};
+
+// Liste sırası "Son görülme"de: önce aktifler (en yeni üstte), sonra uzun süredir girmeyenler,
+// en sonda hiç girmeyenler - yöneticinin takip etmesi gerekenler bir arada kalsın.
+const ACCESS_ORDER: Record<GuardianAccessStatus, number> = { Active: 0, Dormant: 1, NeverLoggedIn: 2 };
+
+type PasswordFilter = "all" | "school" | "guardian";
+type AccessFilter = "all" | GuardianAccessStatus;
+type Sort = "seen" | "name";
 
 type Credential = { guardianId: string; password: string | null; note?: string };
+
+const fullName = (row: GuardianLogin) => `${row.firstName} ${row.lastName}`;
 
 function GuardianLoginsContent() {
   const { data, isLoading, isError, isFetching, refetch } = useGuardianLogins();
   const reveal = useRevealGuardianPassword();
   const reset = useResetGuardianPassword();
   const [search, setSearch] = useSessionState("abdera:guardian-logins:search", "");
-  const [filter, setFilter] = useSessionState<Filter>("abdera:guardian-logins:filter", "all");
+  const [passwordFilter, setPasswordFilter] = useSessionState<PasswordFilter>("abdera:guardian-logins:filter", "all");
+  const [accessFilter, setAccessFilter] = useSessionState<AccessFilter>("abdera:guardian-logins:access", "all");
+  const [sort, setSort] = useSessionState<Sort>("abdera:guardian-logins:sort", "seen");
   const [credential, setCredential] = useState<Credential | null>(null);
   const [confirmReset, setConfirmReset] = useState<GuardianLogin | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const all = useMemo(() => data ?? [], [data]);
+  const counts = useMemo(() => {
+    const result: Record<GuardianAccessStatus, number> = { Active: 0, Dormant: 0, NeverLoggedIn: 0 };
+    for (const row of all) result[row.accessStatus]++;
+    return result;
+  }, [all]);
+
   const rows = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("tr-TR");
     const digits = query.replace(/\D/g, "");
-    return (data ?? []).filter((row) => {
-      if (filter === "guardian" && row.passwordState !== "GuardianSet") return false;
-      if (filter === "school" && row.passwordState === "GuardianSet") return false;
+    const filtered = all.filter((row) => {
+      if (accessFilter !== "all" && row.accessStatus !== accessFilter) return false;
+      if (passwordFilter === "guardian" && row.passwordState !== "GuardianSet") return false;
+      if (passwordFilter === "school" && row.passwordState === "GuardianSet") return false;
       if (!query) return true;
-      const haystack = [`${row.firstName} ${row.lastName}`, ...row.studentNames].join(" ").toLocaleLowerCase("tr-TR");
+      const haystack = [fullName(row), ...row.studentNames].join(" ").toLocaleLowerCase("tr-TR");
       return haystack.includes(query) || (digits.length >= 3 && localPhone(row.phoneNumber).includes(digits));
     });
-  }, [data, filter, search]);
+    const byName = (a: GuardianLogin, b: GuardianLogin) => fullName(a).localeCompare(fullName(b), "tr-TR");
+    return filtered.sort(sort === "name" ? byName : (a, b) =>
+      ACCESS_ORDER[a.accessStatus] - ACCESS_ORDER[b.accessStatus]
+      || (b.lastSeenAt ?? "").localeCompare(a.lastSeenAt ?? "")
+      || byName(a, b));
+  }, [all, accessFilter, passwordFilter, search, sort]);
 
   async function show(row: GuardianLogin) {
     setError(null);
@@ -85,26 +122,56 @@ function GuardianLoginsContent() {
     }
   }
 
-  const total = data?.length ?? 0;
+  const total = all.length;
+  const toggleAccess = (value: AccessFilter) => setAccessFilter(accessFilter === value ? "all" : value);
+  const filtersOn = accessFilter !== "all" || passwordFilter !== "all" || search.trim() !== "";
 
   return (
     <div className="space-y-3">
       <PageHeader
         title="Veli girişleri"
-        description="Kullanıcı adı velinin telefon numarası, şifreyi okul verir. Şifreyi göster, kopyala ya da yenisini ver."
+        description="Hangi veli portalı ve uygulamayı kullanıyor, kim hiç girmedi. Kullanıcı adı velinin telefonu, şifreyi okul verir."
         actions={<SearchInput value={search} onChange={setSearch} label="Veli ara" placeholder="Veli, öğrenci ya da telefon…" />}
+      />
+
+      <StatStrip
+        label="Veli kullanım özeti"
+        items={[
+          { key: "all", label: "Toplam veli", value: total, loading: isLoading, active: accessFilter === "all", onClick: () => setAccessFilter("all"),
+            hint: total ? `%${Math.round((counts.Active / total) * 100)} aktif kullanıyor` : undefined },
+          { key: "Active", label: "Aktif", value: counts.Active, tone: "success", loading: isLoading, active: accessFilter === "Active",
+            onClick: () => toggleAccess("Active"), hint: "Son 30 günde girdi" },
+          { key: "NeverLoggedIn", label: "Hiç girmedi", value: counts.NeverLoggedIn, tone: counts.NeverLoggedIn ? "warning" : undefined, loading: isLoading,
+            active: accessFilter === "NeverLoggedIn", onClick: () => toggleAccess("NeverLoggedIn"), hint: "Giriş bilgilerini ilet" },
+          { key: "Dormant", label: "30+ gündür girmedi", value: counts.Dormant, tone: "muted", loading: isLoading,
+            active: accessFilter === "Dormant", onClick: () => toggleAccess("Dormant"), hint: "Hatırlatmak isteyebilirsin" },
+        ]}
       />
 
       {error && <p role="alert" className="rounded-xl border border-[color:var(--danger)]/30 bg-[var(--danger-soft)] px-3 py-2 text-sm font-semibold text-[var(--danger-strong)]">{error}</p>}
 
       <div className="app-card relative overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 border-b border-[var(--line)] px-3 py-2">
-          <p className="text-meta mr-auto"><strong className="text-[var(--foreground)]">{rows.length}</strong> / {total} veli</p>
+          <p className="text-meta mr-auto">
+            <strong className="text-[var(--foreground)]">{rows.length}</strong> / {total} veli
+            {filtersOn && (
+              <button type="button" onClick={() => { setAccessFilter("all"); setPasswordFilter("all"); setSearch(""); }}
+                className="ml-2 font-semibold text-[var(--brand-strong)] underline-offset-2 hover:underline">
+                Filtreleri temizle
+              </button>
+            )}
+          </p>
           <Segmented
             label="Şifre durumuna göre filtrele"
-            options={[{ value: "all", label: "Tümü" }, { value: "school", label: "Okulun şifresi" }, { value: "guardian", label: "Veli değiştirdi" }]}
-            value={filter}
-            onChange={(value) => setFilter(value as Filter)}
+            options={[{ value: "all", label: "Tüm şifreler" }, { value: "school", label: "Okulun şifresi" }, { value: "guardian", label: "Veli değiştirdi" }]}
+            value={passwordFilter}
+            onChange={(value) => setPasswordFilter(value as PasswordFilter)}
+          />
+          <Segmented
+            label="Sırala"
+            options={[{ value: "seen", label: "Son görülme", icon: "clock" }, { value: "name", label: "Ada göre" }]}
+            value={sort}
+            onChange={(value) => setSort(value as Sort)}
           />
         </div>
 
@@ -115,43 +182,34 @@ function GuardianLoginsContent() {
             <button type="button" onClick={() => void refetch()} disabled={isFetching} className="btn btn-quiet mt-3 disabled:opacity-50">{isFetching ? "Yükleniyor…" : "Tekrar dene"}</button>
           </div></div>
         )}
-        {!isLoading && !isError && rows.length === 0 && <EmptyState icon="students" title={total ? "Aramayla eşleşen veli yok." : "Henüz veli yok."} />}
+        {!isLoading && !isError && rows.length === 0 && <EmptyState icon="students" title={total ? "Bu filtreyle eşleşen veli yok." : "Henüz veli yok."} />}
 
         {!isLoading && !isError && rows.length > 0 && (
-          <ul className="divide-y divide-[var(--line)]">
-            {rows.map((row) => (
-              <li key={row.id} className="px-3 py-2.5">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-2 md:grid md:grid-cols-[minmax(0,1fr)_7.5rem_10rem_16.5rem]">
-                  <div className="min-w-0 flex-1 basis-56">
-                    <p className="truncate text-sm font-bold">{row.firstName} {row.lastName}</p>
-                    <p className="text-meta truncate">{row.studentNames.length ? row.studentNames.join(", ") : "Bağlı öğrenci yok"}</p>
-                  </div>
-                  <span className="font-mono text-sm tabular-nums">{localPhone(row.phoneNumber)}</span>
-                  <Badge tone={STATE_TONE[row.passwordState]} className="md:justify-self-start">{GUARDIAN_PASSWORD_STATE_LABEL[row.passwordState]}</Badge>
-                  <div className="flex gap-1.5 md:justify-end">
-                    {row.passwordState !== "GuardianSet" && (
-                      <button type="button" onClick={() => void show(row)} disabled={reveal.isPending} className="btn btn-quiet text-xs disabled:opacity-50">
-                        <Icon name="search" className="h-3.5 w-3.5" /> Şifreyi göster
-                      </button>
-                    )}
-                    <button type="button" onClick={() => setConfirmReset(row)} disabled={reset.isPending} className="btn btn-quiet text-xs disabled:opacity-50">
-                      <Icon name="shield" className="h-3.5 w-3.5" /> Yeni şifre ver
-                    </button>
-                  </div>
-                </div>
-                {credential?.guardianId === row.id && (
-                  <CredentialBox row={row} credential={credential} onClose={() => setCredential(null)} onIssue={() => setConfirmReset(row)} />
-                )}
-              </li>
-            ))}
-          </ul>
+          <>
+            <div aria-hidden className={`${GRID} text-micro hidden border-b border-[var(--line)] bg-[var(--surface-muted)]/50 px-3 py-1.5 text-[var(--muted)] lg:grid`}>
+              <span>Veli</span><span>Telefon</span><span>Kullanım</span><span>Şifre</span><span className="text-right">İşlem</span>
+            </div>
+            <ul className="divide-y divide-[var(--line)]">
+              {rows.map((row) => (
+                <GuardianRow
+                  key={row.id}
+                  row={row}
+                  busy={reveal.isPending || reset.isPending}
+                  credential={credential?.guardianId === row.id ? credential : null}
+                  onShow={() => void show(row)}
+                  onReset={() => setConfirmReset(row)}
+                  onCloseCredential={() => setCredential(null)}
+                />
+              ))}
+            </ul>
+          </>
         )}
       </div>
 
       <Modal
         open={confirmReset !== null}
         title="Yeni şifre ver"
-        description={confirmReset ? `${confirmReset.firstName} ${confirmReset.lastName} için 6 haneli yeni bir şifre üretilecek. Mevcut şifre ve açık oturumlar geçersiz olur.` : undefined}
+        description={confirmReset ? `${fullName(confirmReset)} için 6 haneli yeni bir şifre üretilecek. Mevcut şifre ve açık oturumlar geçersiz olur.` : undefined}
         onClose={() => setConfirmReset(null)}
         size="sm"
       >
@@ -162,6 +220,85 @@ function GuardianLoginsContent() {
           </button>
         </div>
       </Modal>
+    </div>
+  );
+}
+
+// Sütunlar yalnızca geniş ekranda; daha darda satır sarılarak akar (ad sütunu ezilmesin).
+const GRID = "lg:grid lg:grid-cols-[minmax(10rem,1fr)_7.5rem_10rem_9.5rem_12rem] lg:items-center lg:gap-x-3";
+
+function GuardianRow({ row, busy, credential, onShow, onReset, onCloseCredential }: {
+  row: GuardianLogin;
+  busy: boolean;
+  credential: Credential | null;
+  onShow: () => void;
+  onReset: () => void;
+  onCloseCredential: () => void;
+}) {
+  const canShow = row.passwordState !== "GuardianSet";
+  const neverIn = row.accessStatus === "NeverLoggedIn";
+
+  return (
+    <li className="px-3 py-2.5">
+      <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 ${GRID}`}>
+        <div className="flex min-w-0 flex-1 basis-56 items-center gap-2.5">
+          <span aria-hidden className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-xs font-bold ${neverIn ? "bg-[var(--surface-muted)] text-[var(--muted)]" : "bg-[var(--brand-soft)] text-[var(--brand-strong)]"}`}>
+            {row.firstName.charAt(0)}{row.lastName.charAt(0)}
+          </span>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-bold">{fullName(row)}</p>
+            <p className="text-meta truncate">{row.studentNames.length ? row.studentNames.join(", ") : "Bağlı öğrenci yok"}</p>
+          </div>
+        </div>
+        <span className="font-mono text-sm tabular-nums">{localPhone(row.phoneNumber)}</span>
+        <UsageCell row={row} />
+        <Badge tone={PASSWORD_TONE[row.passwordState]} className="lg:justify-self-start">{GUARDIAN_PASSWORD_STATE_LABEL[row.passwordState]}</Badge>
+        <div className="ml-auto flex items-center gap-1.5 lg:ml-0 lg:justify-end">
+          {canShow && (
+            <button type="button" onClick={onShow} disabled={busy} className={`btn text-xs disabled:opacity-50 ${neverIn ? "btn-primary" : "btn-quiet"}`}>
+              <Icon name={neverIn ? "whatsapp" : "search"} className="h-3.5 w-3.5" /> {neverIn ? "Bilgileri gönder" : "Şifreyi göster"}
+            </button>
+          )}
+          {!canShow && (
+            <button type="button" onClick={onReset} disabled={busy} className="btn btn-quiet text-xs disabled:opacity-50">
+              <Icon name="shield" className="h-3.5 w-3.5" /> Yeni şifre ver
+            </button>
+          )}
+          <RowMenu label={`${fullName(row)} için diğer işlemler`}>
+            {(close) => (
+              <>
+                {canShow && <RowMenuItem icon="shield" onClick={() => { close(); onReset(); }}>Yeni şifre ver</RowMenuItem>}
+                <RowMenuItem icon="whatsapp" onClick={() => { close(); window.open(whatsAppChatUrl(row.phoneNumber), "_blank", "noreferrer"); }}>
+                  WhatsApp&apos;tan yaz
+                </RowMenuItem>
+              </>
+            )}
+          </RowMenu>
+        </div>
+      </div>
+      {credential && <CredentialBox row={row} credential={credential} onClose={onCloseCredential} onIssue={onReset} />}
+    </li>
+  );
+}
+
+// Kullanım sütunu: durum rozeti + ne zaman görüldüğü. Tam tarihler üzerine gelince görünür.
+function UsageCell({ row }: { row: GuardianLogin }) {
+  const detail = [
+    row.firstLoginAt && `İlk giriş: ${formatDateTimeTr(row.firstLoginAt)}`,
+    row.lastLoginAt && `Son giriş: ${formatDateTimeTr(row.lastLoginAt)}`,
+    row.lastSeenAt && `Son görülme: ${formatDateTimeTr(row.lastSeenAt)}`,
+  ].filter(Boolean).join("\n");
+  const seen = row.lastSeenAt ?? row.lastLoginAt;
+
+  return (
+    <div className="min-w-0" title={detail || undefined}>
+      <Badge tone={ACCESS_TONE[row.accessStatus]}>
+        {row.accessStatus === "Active" && <span aria-hidden className="mr-1 h-1.5 w-1.5 rounded-full bg-current" />}
+        {GUARDIAN_ACCESS_STATUS_LABEL[row.accessStatus]}
+      </Badge>
+      <p className="text-meta mt-0.5 truncate text-[.72rem]">
+        {seen ? `${relativeTimeTr(seen)} görüldü` : `Kayıt ${relativeTimeTr(row.createdAt)}`}
+      </p>
     </div>
   );
 }
@@ -194,11 +331,11 @@ function CredentialBox({ row, credential, onClose, onIssue }: {
           </div>
           {credential.note && <p className="text-meta mt-1">{credential.note}</p>}
           <div className="mt-2 flex flex-wrap gap-1.5">
-            <button type="button" onClick={() => void copy(message!, "Giriş bilgileri kopyalandı.")} className="btn btn-primary text-xs">Giriş bilgilerini kopyala</button>
-            <button type="button" onClick={() => void copy(credential.password!, "Şifre kopyalandı.")} className="btn btn-quiet text-xs">Yalnızca şifre</button>
-            <a href={`${whatsAppChatUrl(row.phoneNumber)}?text=${encodeURIComponent(message!)}`} target="_blank" rel="noreferrer" className="btn btn-quiet text-xs">
+            <a href={`${whatsAppChatUrl(row.phoneNumber)}?text=${encodeURIComponent(message!)}`} target="_blank" rel="noreferrer" className="btn btn-primary text-xs">
               <Icon name="whatsapp" className="h-3.5 w-3.5" /> Kendi WhatsApp&apos;ımdan gönder
             </a>
+            <button type="button" onClick={() => void copy(message!, "Giriş bilgileri kopyalandı.")} className="btn btn-quiet text-xs">Giriş bilgilerini kopyala</button>
+            <button type="button" onClick={() => void copy(credential.password!, "Şifre kopyalandı.")} className="btn btn-quiet text-xs">Yalnızca şifre</button>
             <button type="button" onClick={onClose} className="btn btn-quiet ml-auto text-xs">Gizle</button>
           </div>
           {copied && <p role="status" className="text-meta mt-1.5 font-semibold text-[var(--success-strong)]">{copied}</p>}

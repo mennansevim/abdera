@@ -100,4 +100,30 @@ public class PeopleDomainTests
         Assert.Equal(new DateOnly(2026, 1, 1), enrollment.StartedAt);
         Assert.Equal(CourseKind.Group, enrollment.CourseKind);
     }
+
+    // AV: hiç girmedi / aktif (son 30 gün) / uzun süredir girmedi - hesabın tek yeri AccessStatusOf.
+    [Fact]
+    public void Guardian_access_status_follows_first_login_and_last_seen()
+    {
+        Assert.Equal(Abdera.Api.Modules.People.Features.Guardians.AccessStatus.NeverLoggedIn,
+            Abdera.Api.Modules.People.Features.Guardians.AccessStatusOf(null, null, Now));
+        Assert.Equal(Abdera.Api.Modules.People.Features.Guardians.AccessStatus.Active,
+            Abdera.Api.Modules.People.Features.Guardians.AccessStatusOf(Now.AddDays(-90), Now.AddDays(-29), Now));
+        Assert.Equal(Abdera.Api.Modules.People.Features.Guardians.AccessStatus.Dormant,
+            Abdera.Api.Modules.People.Features.Guardians.AccessStatusOf(Now.AddDays(-90), Now.AddDays(-31), Now));
+    }
+
+    [Fact]
+    public void Recording_a_login_keeps_the_first_login_and_moves_the_last()
+    {
+        var guardian = Guardian.Create("Ayşe", "Kaya", "05551112233", Now.AddDays(-10));
+        guardian.RecordLogin(Now.AddDays(-5));
+        guardian.RecordLogin(Now);
+
+        Assert.Equal(Now.AddDays(-5), guardian.FirstLoginAt);
+        Assert.Equal(Now, guardian.LastLoginAt);
+        Assert.Equal(Now, guardian.LastSeenAt);
+        // Künye değişmedi - giriş izi updated_at'i oynatmaz.
+        Assert.Equal(Now.AddDays(-10), guardian.UpdatedAt);
+    }
 }
