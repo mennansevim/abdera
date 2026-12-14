@@ -22,6 +22,14 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "2026.12.14.2",
+    date: "2026-12-14",
+    items: [
+      { audience: "admin", text: "Veli girişleri ekranında artık hangi velinin portalı ve uygulamayı kullandığını görüyorsunuz: ilk kez giren veli \"Aktif\" olur, yanında en son ne zaman görüldüğü yazar. 30 gündür girmeyen ve hiç girmemiş veliler ayrı sayılır." },
+      { audience: "admin", text: "Üstteki özet kutularına dokunarak listeyi Aktif, Hiç girmedi ya da 30+ gündür girmedi velilere süzebilirsiniz. Hiç girmemiş velinin satırındaki \"Bilgileri gönder\" giriş bilgilerini WhatsApp'tan iletmeye hazır açar." },
+    ],
+  },
+  {
     version: "2026.12.14",
     date: "2026-12-14",
     items: [
