@@ -26,7 +26,7 @@ namespace Abdera.Api.Modules.Messaging.Infrastructure;
 // Üçüncü istisna (docs/10-decisions.md AU, kullanıcı kararı 2026-12-12): velinin giriş ekranında
 // kendisinin istediği giriş kodu (guardian_login_otp). Bildirim değil, velinin o an beklediği
 // yanıt; rıza kapalı veli de kodla girebilsin diye onaya bakılmaz. Numara yine kayıtlı bir veliye
-// ait olmalı; kötüye kullanımı "guardian-otp" hız sınırı keser.
+// ait olmalı; kötüye kullanımı "guardian-otp-request" hız sınırı keser.
 public class ConsentGatedWhatsAppClient(IWhatsAppClient inner, AbderaDbContext db, ILogger<ConsentGatedWhatsAppClient> logger)
     : IWhatsAppClient
 {

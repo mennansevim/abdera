@@ -12,6 +12,16 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Abdera.Api.Modules.People.Features;
 
+// Her veli giriş adımının ayrı hız sınırı kovası (docs/10-decisions.md AU6); limit değerleri ortak.
+public static class GuardianRateLimits
+{
+    public const string Login = "guardian-login";
+    public const string OtpRequest = "guardian-otp-request";
+    public const string OtpVerify = "guardian-otp-verify";
+    public const string ChangePassword = "guardian-change-password";
+    public static readonly string[] All = [Login, OtpRequest, OtpVerify, ChangePassword];
+}
+
 // docs/10-decisions.md Karar F reversal: veli artık telefon numarası + WhatsApp OTP ile giriş
 // yapabiliyor (yalnızca kendi RSVP'sini/takvimini görmek için, bkz. GuardianPortal.cs). Bu,
 // Auth/Features/Login.cs'teki e-posta/şifre modelinden tamamen ayrı bir akış - `users`
@@ -54,13 +64,13 @@ public static class GuardianAuth
 
     public static void MapGuardianAuth(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/api/guardian/login", LoginAsync).AllowAnonymous().RequireRateLimiting("guardian-otp");
-        app.MapPost("/api/guardian/otp/request", RequestOtpAsync).AllowAnonymous().RequireRateLimiting("guardian-otp");
-        app.MapPost("/api/guardian/otp/verify", VerifyOtpAsync).AllowAnonymous().RequireRateLimiting("guardian-otp");
+        app.MapPost("/api/guardian/login", LoginAsync).AllowAnonymous().RequireRateLimiting(GuardianRateLimits.Login);
+        app.MapPost("/api/guardian/otp/request", RequestOtpAsync).AllowAnonymous().RequireRateLimiting(GuardianRateLimits.OtpRequest);
+        app.MapPost("/api/guardian/otp/verify", VerifyOtpAsync).AllowAnonymous().RequireRateLimiting(GuardianRateLimits.OtpVerify);
         app.MapGet("/api/guardian/me", MeAsync).RequireAuthorization(AuthorizationPolicies.GuardianOnly);
         app.MapPost("/api/guardian/change-password", ChangePasswordAsync)
             .RequireAuthorization(AuthorizationPolicies.GuardianOnly)
-            .RequireRateLimiting("guardian-otp");
+            .RequireRateLimiting(GuardianRateLimits.ChangePassword);
         app.MapPost("/api/guardian/logout", GuardianLogoutAsync)
             .AllowAnonymous();
 

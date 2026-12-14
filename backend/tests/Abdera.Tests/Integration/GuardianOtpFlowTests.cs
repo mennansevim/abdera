@@ -5,6 +5,7 @@ using Abdera.Api.Modules.People.Features;
 using Abdera.Api.Shared;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace Abdera.Tests.Integration;
 
@@ -16,6 +17,35 @@ public class GuardianOtpFlowTests : IClassFixture<AbderaWebApplicationFactory>
     public GuardianOtpFlowTests(AbderaWebApplicationFactory factory)
     {
         _factory = factory;
+    }
+
+    // AU6: her adımın kendi kovası var - yanlış şifreler kodla girişi ve şifre belirlemeyi kilitlemez.
+    [Fact]
+    public async Task Exhausted_password_limit_does_not_block_code_login_but_each_step_stays_limited()
+    {
+        var phone = await SeedGuardianAsync();
+        using var limitedFactory = _factory.WithWebHostBuilder(builder =>
+            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["RateLimiting:GuardianOtpPermitLimit"] = "2",
+            })));
+        using var client = limitedFactory.CreateClient();
+        var login = new GuardianAuth.LoginRequest(phone, "wrong-password");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/guardian/login", login)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/guardian/login", login)).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await client.PostAsJsonAsync("/api/guardian/login", login)).StatusCode);
+
+        var code = await RequestCodeAsync(client, phone);
+        var verify = await client.PostAsJsonAsync("/api/guardian/otp/verify", new GuardianAuth.VerifyOtpRequest(phone, code));
+        Assert.Equal(HttpStatusCode.OK, verify.StatusCode);
+        var setPassword = await client.PostAsJsonAsync("/api/guardian/change-password",
+            new GuardianAuth.ChangePasswordRequest(null, "yeni-sifre-123"));
+        Assert.Equal(HttpStatusCode.NoContent, setPassword.StatusCode);
+
+        await RequestCodeAsync(client, phone);
+        var thirdRequest = await client.PostAsJsonAsync("/api/guardian/otp/request", new GuardianAuth.RequestOtpRequest(phone));
+        Assert.Equal(HttpStatusCode.TooManyRequests, thirdRequest.StatusCode);
     }
 
     [Fact]

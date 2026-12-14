@@ -16,6 +16,7 @@ using Abdera.Api.Modules.Ops;
 using Abdera.Api.Modules.Ops.Domain;
 using Abdera.Api.Modules.Ops.Infrastructure;
 using Abdera.Api.Modules.People;
+using Abdera.Api.Modules.People.Features;
 using Abdera.Api.Modules.People.Infrastructure;
 using Abdera.Api.Modules.People.Domain;
 using Abdera.Api.Modules.Profitability;
@@ -407,20 +408,25 @@ builder.Services.AddRateLimiter(options =>
             });
     });
 
-    // /api/guardian/otp/*: auth-login ile aynı desen - kaba kuvvetle kod tahmini veya bir
-    // veliyi OTP mesajlarıyla bombalamayı (WhatsApp maliyeti + rahatsızlık) önler.
-    options.AddPolicy("guardian-otp", httpContext =>
+    // Veli uçları: auth-login ile aynı desen - kaba kuvvetle şifre/kod tahmini veya bir veliyi OTP
+    // mesajlarıyla bombalamayı (WhatsApp maliyeti + rahatsızlık) önler. Her adımın kendi kovası var
+    // (docs/10-decisions.md AU6): tek kova paylaşılırken yanlış yazılan şifreler kodla girişi de
+    // kilitliyordu.
+    foreach (var guardianPolicy in GuardianRateLimits.All)
     {
-        var config = httpContext.RequestServices.GetRequiredService<IConfiguration>();
-        return System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
-            partitionKey: GetClientIp(httpContext),
-            factory: _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
-            {
-                PermitLimit = config.GetValue("RateLimiting:GuardianOtpPermitLimit", 5),
-                Window = TimeSpan.FromMinutes(config.GetValue("RateLimiting:GuardianOtpWindowMinutes", 15)),
-                QueueLimit = 0,
-            });
-    });
+        options.AddPolicy(guardianPolicy, httpContext =>
+        {
+            var config = httpContext.RequestServices.GetRequiredService<IConfiguration>();
+            return System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+                partitionKey: GetClientIp(httpContext),
+                factory: _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = config.GetValue("RateLimiting:GuardianOtpPermitLimit", 5),
+                    Window = TimeSpan.FromMinutes(config.GetValue("RateLimiting:GuardianOtpWindowMinutes", 15)),
+                    QueueLimit = 0,
+                });
+        });
+    }
 
     // Webhook uçları (WhatsApp/banka sağlayıcısı) tamamen sınırsız kalmasın ama gerçek
     // sağlayıcı trafiğini de engellemesin - IP başına dakikada 60 istek.
