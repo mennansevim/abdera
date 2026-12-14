@@ -744,6 +744,71 @@ public class AttendanceAndChangesFlowTests : IClassFixture<AbderaWebApplicationF
         Assert.Equal(replacement.Id, (await db.MakeupCredits.SingleAsync(c => c.Id == credit.Id)).UsedLessonId);
     }
 
+    // Saha bildirimi (2026-12-14): öğretmen yanlış öğrenciye telafi dersi açtı ve hiçbir ekrandan
+    // kaldıramadı. Geri alma dersi iptal eder, harcanan hakkı geri verir, yeni hak DOĞURMAZ.
+    [Fact]
+    public async Task Teacher_undoes_a_wrongly_scheduled_makeup_lesson_and_the_credit_returns()
+    {
+        await using var db = await _factory.CreateDbContextAsync();
+        var admin = await CreateAdminClientAsync();
+        var seeded = await SeedLessonAsync(admin, "mkundo");
+        var pianoId = await GetPianoIdAsync(admin);
+        var clock = _factory.Services.GetRequiredService<IClock>();
+
+        using var teacher = _factory.CreateClient();
+        (await teacher.PostAsJsonAsync("/api/auth/login", new Login.Request(seeded.TeacherEmail, seeded.TeacherTempPassword)))
+            .EnsureSuccessStatusCode();
+
+        (await teacher.PostAsJsonAsync($"/api/lessons/{seeded.LessonId}/cancel",
+            new CancelLesson.Request(CancelLesson.CancelledBy.School, "Tatil", GrantMakeupCredit: true))).EnsureSuccessStatusCode();
+        var credit = (await (await teacher.GetAsync($"/api/students/{seeded.StudentId}/makeup-credits"))
+            .Content.ReadFromJsonAsync<List<MakeupCredits.CreditResponse>>(TestJson.Options))!.Single();
+        var sourceLessonDate = DateOnly.FromDateTime(clock.ToSchoolLocal(credit.SourceLessonStartAt).Date);
+        var makeupStart = LessonGenerator.ToUtcInstant(sourceLessonDate.AddDays(2), new TimeOnly(11, 0), clock.SchoolTimeZone);
+
+        var used = (await (await teacher.PostAsJsonAsync($"/api/makeup-credits/{credit.Id}/use",
+                new MakeupCredits.UseRequest(seeded.TeacherId, pianoId, makeupStart, 45)))
+            .Content.ReadFromJsonAsync<MakeupCredits.UseResponse>(TestJson.Options))!;
+        Assert.True(await db.AuditLogs.AnyAsync(log => log.Action == "lesson.makeup_scheduled" && log.EntityId == used.NewLessonId));
+
+        // Düzenleme formu telafi dersini iptal etmez; doğru yol geri almadır.
+        var viaEdit = await teacher.PatchAsJsonAsync($"/api/lessons/{used.NewLessonId}",
+            new UpdateLesson.Request(seeded.StudentId, seeded.TeacherId, makeupStart, 45, LessonStatus.Cancelled));
+        Assert.Equal(HttpStatusCode.Conflict, viaEdit.StatusCode);
+
+        var undo = await teacher.PostAsJsonAsync($"/api/lessons/{used.NewLessonId}/cancel",
+            new CancelLesson.Request(CancelLesson.CancelledBy.School, "Telafi dersi geri alındı."));
+        Assert.Equal(HttpStatusCode.OK, undo.StatusCode);
+        var result = (await undo.Content.ReadFromJsonAsync<CancelLesson.Response>(TestJson.Options))!;
+        Assert.False(result.MakeupCreditEarned);
+        Assert.True(result.MakeupCreditReturned);
+
+        db.ChangeTracker.Clear();
+        Assert.Equal(LessonStatus.Cancelled, (await db.Lessons.SingleAsync(l => l.Id == used.NewLessonId)).Status);
+        var returned = await db.MakeupCredits.SingleAsync(c => c.Id == credit.Id);
+        Assert.Equal(MakeupCreditStatus.Available, returned.Status);
+        Assert.Null(returned.UsedLessonId);
+        Assert.Equal(credit.ExpiresAt, returned.ExpiresAt);
+        // Telafi dersinin iptali ikinci bir hak türetmez.
+        Assert.False(await db.MakeupCredits.AnyAsync(c => c.SourceLessonId == used.NewLessonId));
+        Assert.Equal(1, await db.MakeupCredits.CountAsync(c => c.StudentId == seeded.StudentId));
+        Assert.False(await db.NotificationJobs.AnyAsync(job =>
+            job.ReferenceType == "lesson" && job.ReferenceId == used.NewLessonId && job.Status == NotificationJobStatus.Pending));
+        Assert.True(await db.AuditLogs.AnyAsync(log => log.Action == "lesson.makeup_undone" && log.EntityId == used.NewLessonId));
+        var adminUserId = await db.Users.Where(user => user.Email == "admin@test.local").Select(user => user.Id).SingleAsync();
+        var notice = await db.StaffNotifications.AsNoTracking().SingleAsync(item =>
+            item.UserId == adminUserId && item.Type == StaffNotificationType.LessonCancelled && item.ReferenceId == used.NewLessonId);
+        Assert.Contains("telafi hakkı öğrenciye geri döndü", notice.Body);
+
+        // Geri alınan ders ikinci kez geri alınamaz; geri dönen hak doğru saate yeniden kullanılır.
+        var again = await teacher.PostAsJsonAsync($"/api/lessons/{used.NewLessonId}/cancel",
+            new CancelLesson.Request(CancelLesson.CancelledBy.School, null));
+        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+        var reuse = await teacher.PostAsJsonAsync($"/api/makeup-credits/{credit.Id}/use",
+            new MakeupCredits.UseRequest(seeded.TeacherId, pianoId, makeupStart.AddHours(1), 45));
+        Assert.Equal(HttpStatusCode.OK, reuse.StatusCode);
+    }
+
     [Fact]
     public async Task Absent_attendance_earns_no_makeup_credit()
     {

@@ -22,7 +22,8 @@ public static class CancelLesson
     // kendiliğinden vermeyeceği bir durumda hakkı yine de tanır. Her iki açık seçim de
     // audit kaydına "override" olarak düşer.
     public record Request(CancelledBy CancelledBy, string? Reason, bool? GrantMakeupCredit = null);
-    public record Response(Guid LessonId, bool MakeupCreditEarned);
+    // MakeupCreditReturned: iptal edilen ders bir telafi dersiydi ve harcadığı hak öğrenciye geri döndü.
+    public record Response(Guid LessonId, bool MakeupCreditEarned, bool MakeupCreditReturned = false);
 
     public static void MapCancelLesson(this IEndpointRouteBuilder app)
     {
@@ -41,12 +42,66 @@ public static class CancelLesson
         if (teacherScope is { } scopedTeacherId && scopedTeacherId != lesson.TeacherId)
             throw new ForbiddenException("Bu ders size atanmamış.");
 
+        if (lesson.Status == LessonStatus.Makeup)
+        {
+            var returned = await UndoMakeupAsync(
+                lesson, request, AuthContext.GetUserId(principal), db, clock, scheduler, staffNotifier, notifyStaff: true);
+            await db.SaveChangesAsync();
+            await staffNotifier.FlushEmailsAsync();
+            return Results.Ok(new Response(lesson.Id, MakeupCreditEarned: false, MakeupCreditReturned: returned));
+        }
+
         var earnsCredit = await ApplyAsync(
             lesson, request, AuthContext.GetUserId(principal), db, clock, config, scheduler, staffNotifier, notifyStaff: true);
 
         await db.SaveChangesAsync();
         await staffNotifier.FlushEmailsAsync();
         return Results.Ok(new Response(lesson.Id, earnsCredit));
+    }
+
+    // Planlanmış telafi dersinin geri alınması: yanlış öğrenciye/saate açılmış telafi böyle
+    // kaldırılır. Ders iptal olur ama YENİ hak doğmaz - dersin harcadığı hak öğrenciye geri
+    // döner (FutureLessonRemoval ile aynı kural). Normal iptal yolu burada yanlış olurdu: okul
+    // iptali telafi dersinden ikinci bir 60 günlük hak türetir, "telafisiz" ise hakkı yakar.
+    // Süre değişmez; hak kendi son geçerlilik tarihiyle işlemeye devam eder.
+    internal static async Task<bool> UndoMakeupAsync(
+        Lesson lesson, Request request, Guid? actorUserId, AbderaDbContext db, IClock clock,
+        INotificationScheduler scheduler, IStaffNotifier staffNotifier, bool notifyStaff)
+    {
+        var now = clock.UtcNow;
+        lesson.Cancel(now);
+
+        // Veliye gidecek "telafi onaylandı" ve ders hatırlatması da bu derse bağlı - ikisi de düşer.
+        await scheduler.CancelPendingAsync("lesson", lesson.Id);
+
+        var credit = await db.MakeupCredits.SingleOrDefaultAsync(item => item.UsedLessonId == lesson.Id);
+        var returned = credit is { Status: MakeupCreditStatus.Used };
+        credit?.ReleaseLesson();
+
+        db.AuditLogs.Add(AuditLog.Record(
+            actorUserId,
+            "lesson.makeup_undone",
+            nameof(Lesson),
+            lesson.Id,
+            now,
+            JsonSerializer.Serialize(new { Status = LessonStatus.Makeup.ToString(), MakeupCreditId = credit?.Id }),
+            JsonSerializer.Serialize(new
+            {
+                Status = lesson.Status.ToString(),
+                CancelledBy = request.CancelledBy.ToString(),
+                MakeupCreditId = credit?.Id,
+                MakeupCreditReturned = returned,
+                Reason = request.Reason,
+            })));
+
+        if (notifyStaff)
+        {
+            await LessonChangeNotice.NotifyMakeupUndoneAsync(
+                staffNotifier, db, clock, actorUserId, lesson.TeacherId, lesson.StudentId,
+                lesson.StartAt, lesson.Id, returned, request.Reason);
+        }
+
+        return returned;
     }
 
     // İptalin tek yeri: tekil iptal ve grup dersinin o günkü toplu iptali (LessonGroups.CancelDayAsync)
@@ -56,6 +111,13 @@ public static class CancelLesson
         Lesson lesson, Request request, Guid? actorUserId, AbderaDbContext db, IClock clock, IConfiguration config,
         INotificationScheduler scheduler, IStaffNotifier staffNotifier, bool notifyStaff)
     {
+        // Toplu iptal (grup günü) bir telafi dersine denk gelirse o da hakkını geri verir.
+        if (lesson.Status == LessonStatus.Makeup)
+        {
+            await UndoMakeupAsync(lesson, request, actorUserId, db, clock, scheduler, staffNotifier, notifyStaff);
+            return false;
+        }
+
         var now = clock.UtcNow;
         lesson.Cancel(now);
 

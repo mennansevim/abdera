@@ -114,6 +114,28 @@ internal static class LessonChangeNotice
             teacherId, actorUserId, StaffNotificationType.MakeupScheduled, "Telafi dersi planlandı", body, "lesson", makeupLessonId);
     }
 
+    // Planlanmış telafi dersi geri alındı (CancelLesson.UndoMakeupAsync): iptal bildirimi gibi
+    // düşer ama "telafisiz" yazmaz - hak öğrenciye geri döndü, yeniden planlanabilir.
+    public static async Task NotifyMakeupUndoneAsync(
+        IStaffNotifier notifier,
+        AbderaDbContext db,
+        IClock clock,
+        Guid? actorUserId,
+        Guid teacherId,
+        Guid studentId,
+        DateTimeOffset startAt,
+        Guid lessonId,
+        bool makeupCreditReturned,
+        string? reason)
+    {
+        var body = $"{await StudentNameAsync(db, studentId)} · {Format(clock, startAt)} · " +
+                   (makeupCreditReturned ? "telafi hakkı öğrenciye geri döndü" : "telafi dersi kaldırıldı");
+        if (!string.IsNullOrWhiteSpace(reason)) body += $" · {reason.Trim()}";
+
+        await notifier.NotifyLessonStaffAsync(
+            teacherId, actorUserId, StaffNotificationType.LessonCancelled, "Telafi dersi geri alındı", body, "lesson", lessonId);
+    }
+
     // Öğrenci pasife alındı: öğretmen başına tek özet (docs/10-decisions.md AI). Referans,
     // kaldırılan ilk dersin id'si - yeni bir pasife alma yeni bir bildirim olsun diye.
     public static async Task NotifyStudentLessonsRemovedAsync(

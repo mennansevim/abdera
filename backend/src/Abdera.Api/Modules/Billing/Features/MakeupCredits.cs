@@ -1,4 +1,6 @@
 using System.Security.Claims;
+using System.Text.Json;
+using Abdera.Api.Modules.Auth.Domain;
 using Abdera.Api.Modules.Billing.Domain;
 using Abdera.Api.Modules.Messaging.Domain;
 using Abdera.Api.Modules.Messaging.Features;
@@ -147,6 +149,26 @@ public static class MakeupCredits
         db.Lessons.Add(makeupLesson);
 
         credit.Use(makeupLesson.Id, clock.UtcNow);
+
+        // Takvim değiştiren her use-case gibi audit'e düşer: yanlış öğrenciye/saate açılan bir
+        // telafide "kim, ne zaman, hangi hakla" sorusu başka iz aramadan yanıtlanabilmeli.
+        db.AuditLogs.Add(AuditLog.Record(
+            AuthContext.GetUserId(principal),
+            "lesson.makeup_scheduled",
+            nameof(Lesson),
+            makeupLesson.Id,
+            clock.UtcNow,
+            JsonSerializer.Serialize(new { MakeupCreditId = credit.Id, CreditStatus = MakeupCreditStatus.Available.ToString() }),
+            JsonSerializer.Serialize(new
+            {
+                MakeupCreditId = credit.Id,
+                credit.SourceLessonId,
+                makeupLesson.StudentId,
+                makeupLesson.TeacherId,
+                makeupLesson.InstrumentId,
+                makeupLesson.StartAt,
+                makeupLesson.EndAt,
+            })));
 
         var primaryGuardianId = await PrimaryGuardianResolver.ResolveAsync(db, credit.StudentId);
         if (primaryGuardianId is { } guardianId)

@@ -72,7 +72,7 @@ public static class UpdateLesson
         if (lesson.Status != LessonStatus.Normal && !isMakeup)
             throw new ConflictException($"'{lesson.Status}' durumundaki bir ders düzenlenemez.");
         if (isMakeup && request.Status == LessonStatus.Cancelled)
-            throw new ConflictException("Telafi dersi ders detayından iptal edilemez.");
+            throw new ConflictException("Telafi dersi bu formdan iptal edilmez; ders detayındaki \"Telafiyi geri al\" ile kaldırılır.");
         if (isMakeup && request.StudentId != lesson.StudentId)
             throw new ValidationFailedException(new Dictionary<string, string[]>
             {

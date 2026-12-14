@@ -1611,7 +1611,7 @@ function LessonDetailsDialog({ lesson, isAdmin, canManage, now, onUpdated, onPla
   const [timeValue, setTimeValue] = useState(() => timeInputValue(start));
   const [durationValue, setDurationValue] = useState(() => String(duration));
   const [error, setError] = useState<string | null>(null);
-  const [confirmAction, setConfirmAction] = useState<"absent" | "cancel-with-makeup" | "cancel-without-makeup" | "cancel-by-guardian" | null>(null);
+  const [confirmAction, setConfirmAction] = useState<"absent" | "cancel-with-makeup" | "cancel-without-makeup" | "cancel-by-guardian" | "undo-makeup" | null>(null);
   const [swapping, setSwapping] = useState(false);
   const { data: enrollments } = useEnrollments(studentId);
   const eligibleEnrollments = enrollments?.filter((item) => item.status === "Active" && item.instrumentId === lesson.instrumentId) ?? [];
@@ -1631,6 +1631,9 @@ function LessonDetailsDialog({ lesson, isAdmin, canManage, now, onUpdated, onPla
   const canMarkAbsent = canManage && lesson.status === "Normal" && start.getTime() <= now.getTime();
   const canCorrectAttendance = canManage && lesson.status === "Completed" && Boolean(lesson.attendanceStatus);
   const canCancelWithMakeup = canManage && lesson.status === "Normal";
+  // Yanlış öğrenciye/saate açılmış telafi dersi geri alınır: ders kalkar, harcadığı hak öğrenciye
+  // döner, yeni hak doğmaz (CancelLesson.UndoMakeupAsync). Normal iptal butonları burada yanlış olurdu.
+  const canUndoMakeup = canManage && isMakeupLesson;
   const canSwap = canSwapLesson(lesson, canManage, isAdmin, now);
   // Yalnızca onay metni için: kararı sunucu verir (CancelLesson.cs, Policy:MakeupNoticeHours = 24).
   const guardianNoticeEnough = start.getTime() - now.getTime() >= 24 * 60 * 60 * 1000;
@@ -1691,6 +1694,11 @@ function LessonDetailsDialog({ lesson, isAdmin, canManage, now, onUpdated, onPla
       if (confirmAction === "absent") {
         await markAttendance.mutateAsync({ status: "Absent", note: "Takvimden öğrenci gelmedi olarak işaretlendi." });
         onUpdated("Ders, öğrenci gelmedi olarak tamamlandı.");
+      } else if (confirmAction === "undo-makeup") {
+        const result = await cancelLesson.mutateAsync({ lessonId: lesson.id, cancelledBy: "School", reason: "Telafi dersi geri alındı." });
+        onUpdated(result.makeupCreditReturned
+          ? "Telafi dersi kaldırıldı; telafi hakkı öğrenciye geri döndü, yeniden planlanabilir."
+          : "Telafi dersi kaldırıldı.");
       } else {
         // Okul iptalinde telafi kararı AÇIKÇA gönderilir; "Telafisiz iptal" okul kaynaklı bir
         // iptalde de kredi doğurmamalı. Veli iptalinde karar sunucudaki 24 saat kuralınındır
@@ -1795,8 +1803,8 @@ function LessonDetailsDialog({ lesson, isAdmin, canManage, now, onUpdated, onPla
             )}
             {confirmAction && (
               <div className={`border-t border-[var(--line)] p-4 ${confirmAction === "absent" ? "bg-[var(--warning-soft)]" : "bg-[var(--danger-soft)]"}`}>
-                <p className="text-sm font-bold">{confirmAction === "absent" ? "Öğrenci gelmedi olarak işaretlensin mi?" : confirmAction === "cancel-with-makeup" ? "Ders iptal edilip telafi hakkı tanımlansın mı?" : confirmAction === "cancel-by-guardian" ? "Ders veli iptali olarak kaydedilsin mi?" : "Ders telafi hakkı verilmeden iptal edilsin mi?"}</p>
-                <p className="text-meta mt-1">{confirmAction === "absent" ? "Ders tamamlandı sayılır ve yoklama Gelmedi olarak kaydedilir." : confirmAction === "cancel-with-makeup" ? "Bu ders iptal edilir; öğrenci için kullanılabilir bir telafi hakkı oluşturulur." : confirmAction === "cancel-by-guardian" ? guardianNoticeEnough ? "Derse 24 saatten fazla var: veli zamanında haber verdiği için telafi hakkı oluşur." : "Derse 24 saatten az kaldı: kurala göre telafi hakkı oluşmaz. Yine de telafi vermek istersen \"İptal et + telafi\"yi seç." : "Bu ders iptal edilir ve öğrenciye telafi hakkı TANIMLANMAZ. Tatil, yanlış açılmış ders ya da velinin telafi istemediği durumlar için."}</p>
+                <p className="text-sm font-bold">{confirmAction === "absent" ? "Öğrenci gelmedi olarak işaretlensin mi?" : confirmAction === "cancel-with-makeup" ? "Ders iptal edilip telafi hakkı tanımlansın mı?" : confirmAction === "cancel-by-guardian" ? "Ders veli iptali olarak kaydedilsin mi?" : confirmAction === "undo-makeup" ? "Telafi dersi geri alınsın mı?" : "Ders telafi hakkı verilmeden iptal edilsin mi?"}</p>
+                <p className="text-meta mt-1">{confirmAction === "absent" ? "Ders tamamlandı sayılır ve yoklama Gelmedi olarak kaydedilir." : confirmAction === "cancel-with-makeup" ? "Bu ders iptal edilir; öğrenci için kullanılabilir bir telafi hakkı oluşturulur." : confirmAction === "cancel-by-guardian" ? guardianNoticeEnough ? "Derse 24 saatten fazla var: veli zamanında haber verdiği için telafi hakkı oluşur." : "Derse 24 saatten az kaldı: kurala göre telafi hakkı oluşmaz. Yine de telafi vermek istersen \"İptal et + telafi\"yi seç." : confirmAction === "undo-makeup" ? "Bu telafi dersi takvimden kalkar. Kullandığı telafi hakkı öğrenciye geri döner; doğru gün ve saate yeniden planlayabilirsin." : "Bu ders iptal edilir ve öğrenciye telafi hakkı TANIMLANMAZ. Tatil, yanlış açılmış ders ya da velinin telafi istemediği durumlar için."}</p>
                 {offersSeriesCancel && <p className="text-meta mt-2">Bu ders haftalık bir programın parçası. Yalnız bu dersi ya da bu dersle birlikte tüm seriyi iptal edebilirsin: seri iptalinde program sona erer, sonraki haftaların dersleri kaldırılır ve bu gün/saat boşalır.</p>}
                 {error && <p role="alert" className="mt-3 text-xs font-semibold text-[var(--danger-strong)]">{error}</p>}
                 <div className="mt-3 flex flex-wrap justify-end gap-2">
@@ -1813,6 +1821,7 @@ function LessonDetailsDialog({ lesson, isAdmin, canManage, now, onUpdated, onPla
               {canCancelWithMakeup && <button type="button" onClick={() => setConfirmAction("cancel-with-makeup")} className="pressable min-h-11 w-full rounded-xl border border-[var(--danger)] bg-white px-3 text-sm font-bold text-[var(--danger-strong)] sm:w-auto sm:px-4">İptal et + telafi</button>}
               {canCancelWithMakeup && <button type="button" onClick={() => setConfirmAction("cancel-by-guardian")} className="pressable min-h-11 w-full rounded-xl border border-[var(--line)] bg-white px-3 text-sm font-bold text-[var(--danger-strong)] sm:w-auto sm:px-4">Veli iptal etti</button>}
               {canCancelWithMakeup && <button type="button" onClick={() => setConfirmAction("cancel-without-makeup")} className="pressable min-h-11 w-full rounded-xl border border-[var(--line)] bg-white px-3 text-sm font-bold text-[var(--danger-strong)] sm:w-auto sm:px-4">Telafisiz iptal</button>}
+              {canUndoMakeup && <button type="button" onClick={() => setConfirmAction("undo-makeup")} className="pressable min-h-11 w-full rounded-xl border border-[var(--danger)] bg-white px-3 text-sm font-bold text-[var(--danger-strong)] sm:w-auto sm:px-4">Telafiyi geri al</button>}
               {canPlanMakeup && <button type="button" onClick={() => onPlanMakeup(lesson)} className="pressable inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand)] px-3 text-sm font-bold text-white sm:w-auto sm:px-4"><Icon name="plus" className="h-4 w-4" />Telafi dersi ekle</button>}
               {canSwap && !swapping && <button type="button" onClick={() => { setSwapping(true); setConfirmAction(null); setError(null); }} className="pressable min-h-11 w-full rounded-xl border border-[var(--line)] bg-white px-3 text-sm font-bold text-[var(--brand-strong)] sm:w-auto sm:px-4">Yer değiştir</button>}
               {canEdit && <button type="button" onClick={() => setEditing(true)} className="pressable min-h-11 w-full rounded-xl border border-[var(--line)] bg-white px-3 text-sm font-bold text-[var(--brand-strong)] sm:w-auto sm:px-5">Düzenle</button>}

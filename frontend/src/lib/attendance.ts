@@ -307,7 +307,7 @@ export function useCancelLesson() {
     // kaynaklı iptal -> kredi, veli kaynaklı -> 24 saat kuralı) çalışır; false gönderildiğinde
     // ders telafi hakkı doğurmadan iptal edilir.
     mutationFn: ({ lessonId, cancelledBy, reason, grantMakeupCredit }: { lessonId: string; cancelledBy: "Guardian" | "School"; reason?: string; grantMakeupCredit?: boolean }) =>
-      api.post<{ lessonId: string; makeupCreditEarned: boolean }>(`/api/lessons/${lessonId}/cancel`, { cancelledBy, reason, grantMakeupCredit }),
+      api.post<{ lessonId: string; makeupCreditEarned: boolean; makeupCreditReturned: boolean }>(`/api/lessons/${lessonId}/cancel`, { cancelledBy, reason, grantMakeupCredit }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["calendar"] });
       queryClient.invalidateQueries({ queryKey: ["makeup-credits"] });
