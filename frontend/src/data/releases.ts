@@ -22,6 +22,13 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "2026.12.14.3",
+    date: "2026-12-14",
+    items: [
+      { audience: "all", text: "Yanlış gün, saat ya da öğrenciye açılan telafi dersini artık geri alabilirsin: takvimde telafi dersine dokun, \"Telafiyi geri al\" de. Ders takvimden kalkar, kullandığı telafi hakkı öğrenciye geri döner ve doğru saate yeniden planlanabilir." },
+    ],
+  },
+  {
     version: "2026.12.14.2",
     date: "2026-12-14",
     items: [
