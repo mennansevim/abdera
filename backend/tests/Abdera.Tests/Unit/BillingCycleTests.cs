@@ -45,4 +45,12 @@ public class BillingCycleTests
         Assert.Equal("2026-10", BillingCycle.AccrualMonth("2026-10", null));
         Assert.Equal("3.", BillingCycle.MessageLabel("D003"));
     }
+
+    [Fact]
+    public void Reminder_lists_several_open_periods_in_one_phrase()
+    {
+        Assert.Equal("3.", Abdera.Api.Modules.Messaging.Features.NotificationMessageBuilder.PeriodList(["D003"]));
+        Assert.Equal("2026-09 ve 2.", Abdera.Api.Modules.Messaging.Features.NotificationMessageBuilder.PeriodList(["2026-09", "D002"]));
+        Assert.Equal("2026-09, 2026-10 ve 3.", Abdera.Api.Modules.Messaging.Features.NotificationMessageBuilder.PeriodList(["2026-09", "2026-10", "D003"]));
+    }
 }

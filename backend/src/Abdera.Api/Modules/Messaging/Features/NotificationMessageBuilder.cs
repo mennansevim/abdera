@@ -234,14 +234,21 @@ public static class NotificationMessageBuilder
         if (receivable is null) return null;
 
         var guardian = await db.Guardians.SingleAsync(g => g.PhoneNumber == job.RecipientPhoneNumber);
-        return await BuildPaymentReminderAsync(receivable, guardian.FirstName, db);
+        return await BuildPaymentReminderAsync(receivable, guardian.FirstName, db, clock);
     }
 
     // Gönderimle önizleme (SendPaymentReminder.PreviewAsync) aynı metni görsün diye tek yer.
-    public static async Task<BuiltMessage> BuildPaymentReminderAsync(Receivable receivable, string guardianFirstName, AbderaDbContext db)
+    // Mesaj gönderim anındaki kaydın TÜM açık borcunu yazar (ReminderDues): birden fazla dönem
+    // birikmişse dönemler sıralanır, tutar kalanların toplamıdır - kartın "Ödeme al" tutarıyla aynı.
+    // Şablon metni Meta onaylı olduğu için değişmez; yalnızca {{period}} ve {{amount}} dolar.
+    public static async Task<BuiltMessage> BuildPaymentReminderAsync(
+        Receivable receivable, string guardianFirstName, AbderaDbContext db, IClock clock)
     {
         var enrollment = await db.Enrollments.SingleAsync(e => e.Id == receivable.EnrollmentId);
         var student = await db.Students.SingleAsync(s => s.Id == enrollment.StudentId);
+        var dues = await Modules.Billing.Features.ReminderDues.ForAsync(receivable, db, clock);
+        var periods = dues.Lines.Count > 0 ? dues.Lines.Select(line => line.Period).ToList() : [receivable.Period];
+        var amount = dues.Lines.Count > 0 ? dues.Total : receivable.Amount;
 
         // Not: bu kültür-bağımlı biçimlendirme kasıtlı ve güvenli - kullanıcıya (veliye)
         // gösterilecek bir WhatsApp metni oluşturuyoruz, JSON değil. CLAUDE.md'nin
@@ -252,11 +259,19 @@ public static class NotificationMessageBuilder
         {
             ["guardian_name"] = guardianFirstName,
             ["student_name"] = $"{student.FirstName} {student.LastName}",
-            ["period"] = BillingCycle.MessageLabel(receivable.Period),
-            ["amount"] = receivable.Amount.ToString("N2", turkishCulture),
+            ["period"] = PeriodList(periods),
+            ["amount"] = amount.ToString("N2", turkishCulture),
             ["currency"] = receivable.Currency,
         };
 
         return new BuiltMessage("payment_reminder", parameters);
+    }
+
+    // "{period} dönemi aidatı" kalıbına oturan liste: "2026-09", "2026-09 ve 2026-10",
+    // "2026-09, 2026-10 ve 3.".
+    public static string PeriodList(IReadOnlyList<string> periods)
+    {
+        var labels = periods.Select(BillingCycle.MessageLabel).ToList();
+        return labels.Count == 1 ? labels[0] : $"{string.Join(", ", labels[..^1])} ve {labels[^1]}";
     }
 }

@@ -30,7 +30,11 @@ export function DuesCard({ student }: { student: AssistantStudent | null }) {
   const lines = openDueLines(dues.data, new Date(), student?.studentId);
   const total = lines.reduce((value, line) => value + line.remaining, 0);
   const currency = lines[0]?.due.currency ?? "TRY";
-  const overdue = lines.filter((line) => line.bucket === "overdue" && !sent[line.due.id]);
+  // Hatırlatma mesajı kaydın tüm açık borcunu yazar: aynı kurs kaydının birden fazla aidatı için
+  // ayrı mesaj gitmesin, kayıt başına en eski aidat seçilir (satırlar vadeye göre sıralı).
+  const overdue = lines
+    .filter((line) => line.bucket === "overdue" && !sent[line.due.id])
+    .filter((line, index, all) => all.findIndex((other) => other.due.enrollmentId === line.due.enrollmentId) === index);
 
   async function sendReminders(target: Reminder) {
     setError(null);
@@ -110,7 +114,7 @@ export function DuesCard({ student }: { student: AssistantStudent | null }) {
         {!student && overdue.length > 1 && !confirming && (
           <button
             type="button"
-            onClick={() => { setResult(null); setConfirming({ ids: overdue.map((line) => line.due.id), title: `Vadesi geçmiş ${overdue.length} aidat için velilere hatırlatma gönderilsin mi?` }); }}
+            onClick={() => { setResult(null); setConfirming({ ids: overdue.map((line) => line.due.id), title: `Vadesi geçmiş aidatı olan ${overdue.length} kayıt için velilere hatırlatma gönderilsin mi?` }); }}
             className="pressable inline-flex min-h-10 items-center rounded-xl border border-[var(--line)] bg-white px-3 text-xs font-bold text-[var(--brand-strong)] hover:border-[var(--brand)]"
           >
             Vadesi geçenlere hatırlatma

@@ -60,14 +60,14 @@ public static class WhatsAppTemplateCatalog
                 ["teacher_name"] = "Can Yılmaz",
             }),
         new("payment_reminder", "Aidat hatırlatması", WhatsAppTemplateAudience.Guardian,
-            "Yönetici Aidatlar ekranındaki WhatsApp düğmesine bastığında, kartın en eski ödenmemiş aidatı için. Sessiz saatte basılırsa pencere açılınca gider.",
+            "Yönetici Aidatlar ekranındaki WhatsApp düğmesine bastığında. Kaydın ödenmemiş tüm dönemleri ve kalan toplam borcu yazılır. Sessiz saatte basılırsa pencere açılınca gider.",
             "Aidat Hatırlatması", [],
             new Dictionary<string, string>
             {
                 ["guardian_name"] = "Ayşe",
                 ["student_name"] = "Deniz Kaya",
-                ["period"] = "3.", // birebirde dönem numarası, grup dersinde "2026-12"
-                ["amount"] = "2.000,00",
+                ["period"] = "2. ve 3.", // birebirde dönem numarası, grup dersinde "2026-12"; birden fazlaysa listelenir
+                ["amount"] = "4.000,00", // açık dönemlerin kalan toplamı
                 ["currency"] = "TRY",
             }),
         new("instrument_maintenance_reminder", "Enstrüman bakımı", WhatsAppTemplateAudience.Guardian,

@@ -421,6 +421,55 @@ public class MessagingFlowTests : IClassFixture<AbderaWebApplicationFactory>
         Assert.False(await db.NotificationJobs.AnyAsync(j => j.ReferenceId == receivable.Id));
     }
 
+    // Veli tek dönemin tutarını görüp kalan borcu bilmiyordu: mesaj kaydın tüm açık aidatlarını ve
+    // kalanların toplamını yazar (kısmi ödeme düşülmüş).
+    [Fact]
+    public async Task Payment_reminder_lists_every_open_period_with_the_remaining_total()
+    {
+        await using var db = await _factory.CreateDbContextAsync();
+        var admin = await CreateAdminClientAsync();
+        var seeded = await SeedLessonAsync(admin, "pretotal");
+        var first = await CreateReceivableAsync(admin, seeded, "2099-05");
+        var second = await CreateReceivableAsync(admin, seeded, "2099-06");
+        // Kartı olmayan (grup) kayıt: vadesi geçmiş açık aidatlar sayılır.
+        await db.Enrollments.Where(e => e.Id == seeded.EnrollmentId)
+            .ExecuteUpdateAsync(s => s.SetProperty(e => e.CourseKind, Abdera.Api.Modules.People.Domain.CourseKind.Group));
+        await db.Receivables.Where(r => r.Id == first.Id || r.Id == second.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.DueDate, new DateOnly(2020, 1, 5)));
+        // Kayıt açılırken otomatik gelen aylık aidat bu testin konusu değil.
+        await db.Receivables.Where(r => r.EnrollmentId == seeded.EnrollmentId && r.Id != first.Id && r.Id != second.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, ReceivableStatus.Cancelled));
+        var payment = new HttpRequestMessage(HttpMethod.Post, $"/api/receivables/{first.Id}/payments")
+        {
+            Content = JsonContent.Create(new Payments.CreateRequest(500m, new DateOnly(2020, 1, 10), PaymentMethod.Cash, null, null)),
+        };
+        payment.Headers.Add("Idempotency-Key", $"pretotal-{Guid.NewGuid():N}");
+        (await admin.SendAsync(payment)).EnsureSuccessStatusCode();
+
+        var preview = await GetReminderPreviewAsync(admin, second.Id);
+
+        var culture = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+        Assert.Contains("2099-05 ve 2099-06 dönemi aidatı", preview.Body);
+        Assert.Contains($"Tutar: {(first.Amount - 500m + second.Amount).ToString("N2", culture)} TRY", preview.Body);
+    }
+
+    [Fact]
+    public async Task Payment_reminder_is_not_queued_twice_for_the_same_enrollment()
+    {
+        await using var db = await _factory.CreateDbContextAsync();
+        var admin = await CreateAdminClientAsync();
+        var seeded = await SeedLessonAsync(admin, "remdup");
+        var first = await CreateReceivableAsync(admin, seeded, "2099-05");
+        var second = await CreateReceivableAsync(admin, seeded, "2099-06");
+
+        Assert.Equal(ReminderScheduleOutcome.Scheduled, (await SendPaymentReminderAsync(admin, first.Id)).Outcome);
+        var duplicate = await SendPaymentReminderAsync(admin, second.Id);
+
+        Assert.False(duplicate.Scheduled);
+        Assert.Equal(ReminderScheduleOutcome.AlreadyQueued, duplicate.Outcome);
+        Assert.False(await db.NotificationJobs.AnyAsync(j => j.ReferenceId == second.Id));
+    }
+
     [Fact]
     public async Task Payment_reminder_preview_names_the_blocker()
     {
@@ -1395,9 +1444,9 @@ public class MessagingFlowTests : IClassFixture<AbderaWebApplicationFactory>
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
-    private static async Task<Receivables.ReceivableResponse> CreateReceivableAsync(HttpClient admin, SeededLesson seeded)
+    private static async Task<Receivables.ReceivableResponse> CreateReceivableAsync(HttpClient admin, SeededLesson seeded, string period = "2099-05")
     {
-        var response = await admin.PostAsJsonAsync("/api/receivables", new Receivables.CreateRequest(seeded.EnrollmentId, "2099-05"));
+        var response = await admin.PostAsJsonAsync("/api/receivables", new Receivables.CreateRequest(seeded.EnrollmentId, period));
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<Receivables.ReceivableResponse>(TestJson.Options))!;
     }

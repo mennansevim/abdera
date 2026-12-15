@@ -27,7 +27,7 @@ public static class SendPaymentReminder
             .RequireAuthorization(AuthorizationPolicies.AdminOnly);
     }
 
-    private static async Task<IResult> PreviewAsync(Guid receivableId, AbderaDbContext db)
+    private static async Task<IResult> PreviewAsync(Guid receivableId, AbderaDbContext db, IClock clock)
     {
         var receivable = await db.Receivables.AsNoTracking().SingleOrDefaultAsync(r => r.Id == receivableId)
             ?? throw new NotFoundException("Aidat bulunamadı.");
@@ -44,7 +44,7 @@ public static class SendPaymentReminder
             return Results.Ok(new PreviewResponse(null, null, null, "Öğrenciye bağlı veli yok. Önce öğrenci künyesinden veli ekleyin.", lastJob?.Status, lastJob?.SentAt));
 
         var guardianName = $"{guardian.FirstName} {guardian.LastName}";
-        var message = await NotificationMessageBuilder.BuildPaymentReminderAsync(receivable, guardian.FirstName, db);
+        var message = await NotificationMessageBuilder.BuildPaymentReminderAsync(receivable, guardian.FirstName, db, clock);
         var template = await db.MessageTemplates.AsNoTracking().SingleOrDefaultAsync(t => t.Name == message.TemplateName && t.IsActive);
         var body = template?.Render(message.Parameters);
 
@@ -66,6 +66,18 @@ public static class SendPaymentReminder
 
         var enrollment = await db.Enrollments.SingleAsync(e => e.Id == receivable.EnrollmentId);
         var primaryGuardianId = await PrimaryGuardianResolver.ResolveAsync(db, enrollment.StudentId);
+
+        // Mesaj kaydın tüm açık borcunu yazar (ReminderDues): aynı kaydın başka bir aidatı için
+        // bekleyen hatırlatma varsa ikinci bir job aynı toplamı veliye bir kez daha yollardı.
+        var enrollmentReceivableIds = db.Receivables
+            .Where(r => r.EnrollmentId == enrollment.Id && r.Id != receivable.Id)
+            .Select(r => r.Id);
+        var queuedForEnrollment = await db.NotificationJobs.AnyAsync(j =>
+            j.Type == NotificationJobType.PaymentReminder && j.ReferenceType == "receivable"
+            && (j.Status == NotificationJobStatus.Pending || j.Status == NotificationJobStatus.Processing)
+            && enrollmentReceivableIds.Contains(j.ReferenceId));
+        if (queuedForEnrollment)
+            return Results.Ok(new Response(false, ReminderScheduleOutcome.AlreadyQueued));
 
         // Elle tetiklenen bir hatırlatma - A6 sessiz saat kontrolü yine de uygulanır
         // (NotificationDispatcher PaymentReminder tipini otomatik öteler).

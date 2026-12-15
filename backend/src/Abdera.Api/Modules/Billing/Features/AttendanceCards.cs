@@ -251,9 +251,28 @@ public static class AttendanceCards
     private static async Task<IResult> HandleAsync(AbderaDbContext db, IClock clock)
     {
         var settings = await BillingSettings.GetCurrentAsync(db);
+        var today = DateOnly.FromDateTime(clock.ToSchoolLocal(clock.UtcNow).Date);
+        var cards = await LoadCardsAsync(db, clock, settings, today, null);
 
+        // Türkçe alfabetik sıra istemcide (localeCompare "tr") - BillingBoard ile aynı gerekçe.
+        return Results.Ok(new CardsResponse(settings.CycleBillingStartsOn, cards, EntriesFrom(today)));
+    }
+
+    // Tek kaydın kartı - veliye giden aidat hatırlatması kartın "Ödeme al" toplamını buradan okur,
+    // böylece mesajdaki tutar ekrandakiyle aynı hesaptan gelir. Aktif birebir kayıt değilse null.
+    public static async Task<Card?> LoadCardAsync(AbderaDbContext db, IClock clock, Guid enrollmentId)
+    {
+        var settings = await BillingSettings.GetCurrentAsync(db);
+        var today = DateOnly.FromDateTime(clock.ToSchoolLocal(clock.UtcNow).Date);
+        return (await LoadCardsAsync(db, clock, settings, today, enrollmentId)).SingleOrDefault();
+    }
+
+    private static async Task<List<Card>> LoadCardsAsync(
+        AbderaDbContext db, IClock clock, BillingSettings settings, DateOnly today, Guid? onlyEnrollmentId)
+    {
         var enrollments = await db.Enrollments.AsNoTracking()
             .Where(e => e.Status == EnrollmentStatus.Active && e.CourseKind == CourseKind.Individual)
+            .Where(e => onlyEnrollmentId == null || e.Id == onlyEnrollmentId)
             .ToListAsync();
         var enrollmentIds = enrollments.Select(e => e.Id).ToList();
         var studentIds = enrollments.Select(e => e.StudentId).Distinct().ToList();
@@ -271,7 +290,6 @@ public static class AttendanceCards
             .ToList();
         // Sayaç ayından beri açılmış aylık aidatlar ilk dönemleri sırayla karşılar (AD14) - kartta o
         // dönemlerin aidatı olarak görünür.
-        var today = DateOnly.FromDateTime(clock.ToSchoolLocal(clock.UtcNow).Date);
         var coverages = new Dictionary<Guid, Dictionary<int, Receivable>>();
         foreach (var enrollment in enrollments)
         {
@@ -302,8 +320,7 @@ public static class AttendanceCards
                 countingFrom, lessons, receivables, paid, earlier, coverages.GetValueOrDefault(enrollment.Id), paidOn, today));
         }
 
-        // Türkçe alfabetik sıra istemcide (localeCompare "tr") - BillingBoard ile aynı gerekçe.
-        return Results.Ok(new CardsResponse(settings.CycleBillingStartsOn, cards, EntriesFrom(today)));
+        return cards;
     }
 
     // Etkin tutarı sıfıra düzeltilen ödeme sayılmaz; tarih düzeltmesi varsa o esas alınır.

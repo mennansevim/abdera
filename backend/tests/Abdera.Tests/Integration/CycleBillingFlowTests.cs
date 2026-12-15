@@ -580,6 +580,130 @@ public class CycleBillingFlowTests : IClassFixture<AbderaWebApplicationFactory>
         return monthly.Id;
     }
 
+    // Kartta "Ödeme al · ₺18.000" yazarken veliye giden hatırlatma yalnızca en eski aidatın 6.000'ini
+    // yazıyordu. Mesaj kartın kendi toplamını (aylıkların karşıladığı dönemler + D00n, kısmi ödeme
+    // düşülmüş) ve tüm açık dönemleri yazar.
+    [Fact]
+    public async Task Payment_reminder_states_the_card_unpaid_total_and_every_open_cycle()
+    {
+        var admin = await AdminAsync();
+        var seeded = await SeedAsync(admin, "Hatirlat", 0);
+        var start = AttendanceCards.EntriesFrom(LocalDay(0)).AddDays(14);
+        var lastMonth = BillingPeriod.Format(start.Year, start.Month);
+        var thisMonth = BillingPeriod.Format(LocalDay(0).Year, LocalDay(0).Month);
+        await AddMonthlyAsync(seeded.EnrollmentId, lastMonth, start);
+        await AddMonthlyAsync(seeded.EnrollmentId, thisMonth, LocalDay(0));
+        await AddConsentingGuardianAsync(admin, seeded.StudentId);
+
+        // 9 ders: 1. ve 2. dönemi aylıklar karşılar, 9. ders 3. dönemi (D003) açar.
+        for (var day = 0; day < 9; day++) await WrittenIdAsync(await WriteAsync(admin, seeded.EnrollmentId, start.AddDays(day)));
+        var third = (await CyclesAsync(seeded.EnrollmentId)).Single(r => r.Period == "D003" && r.Status != ReceivableStatus.Cancelled);
+        var payment = new HttpRequestMessage(HttpMethod.Post, $"/api/receivables/{third.Id}/payments")
+        {
+            Content = JsonContent.Create(new Payments.CreateRequest(1000m, LocalDay(0), PaymentMethod.Cash, null, null)),
+        };
+        payment.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString("N"));
+        (await admin.SendAsync(payment)).EnsureSuccessStatusCode();
+
+        var card = await CardAsync(admin, seeded.EnrollmentId);
+        Assert.Equal(17000m, card.UnpaidAmount);
+        // Arayüzün hatırlattığı aidat: kartın en eski açık dönemi (attendance-cards.tsx remindTarget).
+        var target = card.Cycles.Select(cycle => cycle.Receivable)
+            .First(r => r is { AccruedOn: not null } && r.Status is not (ReceivableStatus.Paid or ReceivableStatus.Cancelled))!;
+
+        var preview = await ReadAsync<SendPaymentReminder.PreviewResponse>(
+            await admin.GetAsync($"/api/receivables/{target.Id}/reminder-preview"));
+
+        var culture = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+        Assert.Contains($"{lastMonth}, {thisMonth} ve 3. dönemi aidatı", preview.Body);
+        Assert.Contains($"Tutar: {card.UnpaidAmount.ToString("N2", culture)} TRY", preview.Body);
+    }
+
+    // Veli paneli aidatı kartın okuduğu gibi gösterir: Ekim'i ödenmiş, D002'si ödenmiş veli Eylül'ü
+    // 3. dönemin peşin ücreti olarak taşır. Ham satır "Eylül - Son gün 1 Eylül - Gecikti" diye borç
+    // gösteriyordu, kartta ise borç yoktu. Dönem başlayınca aidat görünür, vadesi dönemin ilk
+    // dersinden 7 gün sonradır ve açık toplam kartın UnpaidAmount'ıyla aynıdır.
+    [Fact]
+    public async Task Guardian_billing_reads_covering_monthly_dues_the_way_the_card_does()
+    {
+        var admin = await AdminAsync();
+        var seeded = await SeedAsync(admin, "Velipanel", 0);
+        var start = AttendanceCards.EntriesFrom(LocalDay(0)).AddDays(14);
+        var lastMonth = BillingPeriod.Format(start.Year, start.Month);
+        var thisMonth = BillingPeriod.Format(LocalDay(0).Year, LocalDay(0).Month);
+
+        await AddMonthlyAsync(seeded.EnrollmentId, lastMonth, start);
+        await PayAsync(admin, seeded.EnrollmentId, lastMonth, 6000m);
+        for (var day = 0; day < 5; day++) await WrittenIdAsync(await WriteAsync(admin, seeded.EnrollmentId, start.AddDays(day)));
+        await PayAsync(admin, seeded.EnrollmentId, "D002", 6000m);
+        // Bu ayın aidatı açık ve vadesi geçmiş görünüyor, ama 3. dönemi karşılıyor ve o dönem başlamadı.
+        var coveringId = await AddMonthlyAsync(seeded.EnrollmentId, thisMonth, LocalDay(20));
+        // Sayaç öncesinden kalmış ödenmemiş aylık aidat: kartta yok, veliye de borç diye gitmemeli.
+        var before = start.AddMonths(-2);
+        var precounterId = await AddMonthlyAsync(seeded.EnrollmentId, BillingPeriod.Format(before.Year, before.Month), before);
+        await using (var db = await _factory.CreateDbContextAsync())
+        {
+            await db.Receivables.Where(r => r.Id == coveringId || r.Id == precounterId)
+                .ExecuteUpdateAsync(set => set.SetProperty(r => r.Status, ReceivableStatus.Overdue));
+        }
+        var phone = await AddConsentingGuardianAsync(admin, seeded.StudentId);
+        using var guardian = await LoginAsGuardianAsync(phone);
+
+        var card = await CardAsync(admin, seeded.EnrollmentId);
+        Assert.Equal(coveringId, card.Cycles.Single(cycle => cycle.Number == 3).Receivable!.Id);
+        Assert.Equal(0m, card.UnpaidAmount);
+        var rows = await GuardianRowsAsync(guardian, seeded.EnrollmentId);
+        Assert.DoesNotContain(rows, row => row.Id == coveringId);
+        Assert.DoesNotContain(rows, row => row.Id == precounterId);
+        Assert.Equal(0m, OpenTotal(rows));
+        Assert.Equal(2, rows.Count(row => row.Status == ReceivableStatus.Paid));
+
+        // 9. ders 3. dönemi başlatır: aidat borç olur, vadesi kartınkiyle aynıdır.
+        for (var day = 5; day < 9; day++) await WrittenIdAsync(await WriteAsync(admin, seeded.EnrollmentId, start.AddDays(day)));
+        card = await CardAsync(admin, seeded.EnrollmentId);
+        var third = card.Cycles.Single(cycle => cycle.Number == 3).Receivable!;
+        Assert.Equal(coveringId, third.Id);
+        Assert.Equal(6000m, card.UnpaidAmount);
+        rows = await GuardianRowsAsync(guardian, seeded.EnrollmentId);
+        Assert.DoesNotContain(rows, row => row.Id == precounterId);
+        var shown = rows.Single(row => row.Id == coveringId);
+        Assert.Equal(third.DueDate, shown.DueDate);
+        Assert.Equal(third.Status, shown.Status);
+        Assert.Equal(card.UnpaidAmount, OpenTotal(rows));
+    }
+
+    private static decimal OpenTotal(IEnumerable<GuardianPortalData.GuardianReceivableResponse> rows) =>
+        rows.Where(row => row.Status is not (ReceivableStatus.Paid or ReceivableStatus.Cancelled))
+            .Sum(row => Math.Max(0m, row.Amount - row.TotalPaid));
+
+    private static async Task<List<GuardianPortalData.GuardianReceivableResponse>> GuardianRowsAsync(HttpClient guardian, Guid enrollmentId)
+    {
+        var billing = await ReadAsync<GuardianPortalData.GuardianBillingResponse>(await guardian.GetAsync("/api/guardian/me/billing"));
+        return billing.Enrollments.Single(enrollment => enrollment.EnrollmentId == enrollmentId).Receivables;
+    }
+
+    private async Task<HttpClient> LoginAsGuardianAsync(string rawPhone)
+    {
+        var client = _factory.CreateClient();
+        var otp = await ReadAsync<GuardianAuth.RequestOtpResponse>(
+            await client.PostAsJsonAsync("/api/guardian/otp/request", new GuardianAuth.RequestOtpRequest(rawPhone)));
+        (await client.PostAsJsonAsync("/api/guardian/otp/verify", new GuardianAuth.VerifyOtpRequest(rawPhone, otp.DebugCode!)))
+            .EnsureSuccessStatusCode();
+        return client;
+    }
+
+    private static async Task<string> AddConsentingGuardianAsync(HttpClient admin, Guid studentId)
+    {
+        var phone = $"0555{TestPhones.NextDigits()}";
+        var guardian = await ReadAsync<Guardians.GuardianResponse>(await admin.PostAsJsonAsync(
+            "/api/guardians", new Guardians.CreateRequest("Veli", "Kart", phone)));
+        (await admin.PostAsJsonAsync($"/api/students/{studentId}/guardians",
+            new LinkGuardianToStudent.Request(guardian.Id, "anne", true))).EnsureSuccessStatusCode();
+        (await admin.PatchAsJsonAsync($"/api/guardians/{guardian.Id}",
+            new Guardians.UpdateRequest("Veli", "Kart", phone, NotificationConsent: true))).EnsureSuccessStatusCode();
+        return phone;
+    }
+
     [Fact]
     public async Task Monthly_dues_are_not_opened_for_an_individual_enrollment_after_the_cycle_start()
     {

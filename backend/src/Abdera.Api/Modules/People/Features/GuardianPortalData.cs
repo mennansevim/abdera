@@ -104,6 +104,52 @@ public static class GuardianPortalData
                 group => group.Key,
                 group => group.OrderByDescending(payment => payment.CreatedAt).First().PrepayPlanMonths);
 
+        // Birebir kayıtta aidatın veliye görünen hâli yöneticinin kartındakiyle aynı olmalı (AD14, AD16):
+        // sayaç ayından beri açılmış aylık aidat bir dönemi karşılar, vadesi o dönemin ilk dersinden 7
+        // gün sonradır ve dönem başlamadıysa henüz borç değildir. Ham satır okunduğunda Ekim'i ödenmiş,
+        // Eylül'ü 3. dönemi peşin karşılayan veli "Eylül 2026 - Son gün 1 Eylül - Gecikti" görüyordu.
+        // Kartı olan kayıtta kartın dışında kalan açık aidat (sayaç öncesinden kalmış aylık aidat) de
+        // gösterilmez: sayaç öncesi dersler karta sayılmaz ve borç açmaz, yönetici kartta borç görmez.
+        // 24.09'da başlayıp sayacı 01.10'dan açılan öğrencinin ödenmemiş Eylül aidatı veliye borç diye
+        // gidiyordu. Ödenmiş geçmiş görünmeye devam eder.
+        var cardViews = new Dictionary<Guid, AttendanceCards.CycleReceivable>();
+        var carded = new HashSet<Guid>();
+        foreach (var enrollmentId in enrollmentIds)
+        {
+            var card = await AttendanceCards.LoadCardAsync(db, clock, enrollmentId);
+            if (card?.CountingFrom is null) continue;
+            carded.Add(enrollmentId);
+            foreach (var view in card.Cycles.Select(cycle => cycle.Receivable).OfType<AttendanceCards.CycleReceivable>())
+                cardViews[view.Id] = view;
+        }
+
+        GuardianReceivableResponse? ToResponse(Receivable receivable)
+        {
+            var status = receivable.Status;
+            var dueDate = receivable.DueDate;
+            if (cardViews.TryGetValue(receivable.Id, out var view))
+            {
+                // Dönemi başlamamış, ödenmemiş aidat kartta borç sayılmaz - veliye de gösterilmez.
+                if (view.AccruedOn is null && view.Status != ReceivableStatus.Paid) return null;
+                status = view.Status;
+                dueDate = view.DueDate;
+            }
+            else if (carded.Contains(receivable.EnrollmentId) && receivable.Status != ReceivableStatus.Paid)
+            {
+                return null;
+            }
+
+            return new GuardianReceivableResponse(
+                receivable.Id,
+                receivable.Period,
+                receivable.Amount,
+                receivable.Currency,
+                dueDate,
+                status,
+                paidTotals.GetValueOrDefault(receivable.Id),
+                bulkPaymentMonths.GetValueOrDefault(receivable.Id));
+        }
+
         var billing = enrollmentRows.Select(enrollment => new GuardianEnrollmentBillingResponse(
             enrollment.Id,
             enrollment.StudentId,
@@ -112,15 +158,9 @@ public static class GuardianPortalData
             enrollment.TeacherName,
             receivables
                 .Where(receivable => receivable.EnrollmentId == enrollment.Id)
-                .Select(receivable => new GuardianReceivableResponse(
-                    receivable.Id,
-                    receivable.Period,
-                    receivable.Amount,
-                    receivable.Currency,
-                    receivable.DueDate,
-                    receivable.Status,
-                    paidTotals.GetValueOrDefault(receivable.Id),
-                    bulkPaymentMonths.GetValueOrDefault(receivable.Id)))
+                .Select(ToResponse)
+                .OfType<GuardianReceivableResponse>()
+                .OrderByDescending(receivable => receivable.DueDate)
                 .ToList()))
             .ToList();
 
