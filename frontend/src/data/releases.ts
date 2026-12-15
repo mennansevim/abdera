@@ -22,6 +22,14 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "2026.12.15",
+    date: "2026-12-15",
+    items: [
+      { audience: "admin", text: "Veli ekranındaki aidat artık sizin Aidatlar ekranınızdaki kartla aynı: kartta borç yoksa veli de borç görmüyor. Daha önce karta sayılmayan eski bir ayın aidatı veliye \"Gecikti\" diye görünebiliyordu." },
+      { audience: "admin", text: "Veliye giden aidat hatırlatması artık yalnızca tek bir dönemi değil, ödenmemiş tüm dönemleri ve toplam borcu yazıyor; aynı öğrenci için iki hatırlatma üst üste gitmiyor." },
+    ],
+  },
+  {
     version: "2026.12.14.3",
     date: "2026-12-14",
     items: [
