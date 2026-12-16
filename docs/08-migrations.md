@@ -442,3 +442,9 @@ Geriye dönük doldurma: kullanılmış WhatsApp kodları (`guardian_login_codes
 veli başına en eski → `first_login_at`, en yeni → `last_login_at` ve `last_seen_at`. Kanıtı olmayan
 veli boş kalır. `Down()` üç kolonu düşürür; satır silinmez.
 
+## Ad soyaddan türeyen veli girişinin kapatılması (AX)
+
+**CloseNameDerivedGuardianLogins** (`Modules/People/Persistence/Migrations`): şema değişmez. Geçerli
+şifresi olmayan velilerin (`password_hash` boş ya da AA öncesi desenden kalma hash) `security_stamp`'i
+yenilenir, böylece tahmin edilebilir şifreyle açılmış oturumlar düşer. Şifre kolonlarına dokunulmaz.
+`Down()` boştur: kapatılan oturum geri açılamaz.

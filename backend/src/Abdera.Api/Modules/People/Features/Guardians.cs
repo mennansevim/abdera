@@ -30,14 +30,13 @@ public static class Guardians
     // durumu; düz metin "Şifreyi göster" ile tek veli için, audit'e yazılarak açılır.
     public enum PasswordState
     {
-        // Şifre hiç atanmamış: soyad + adın baş harfi (Q1) ile girer.
+        // Şifre hiç verilmemiş: yalnızca WhatsApp koduyla girer (AX).
         Default,
         // Okulun verdiği rastgele 6 haneli şifre (AA1) - yönetici tekrar görebilir.
         Issued,
         // Veli portaldan kendi şifresini belirledi - okul göremez, yalnızca sıfırlayabilir.
         GuardianSet,
-        // AA öncesi sıfırlamadan kalan hash (ad soyad deseni ya da daha eski desen). Göster
-        // yalnızca ad soyad desenine uyuyorsa çalışır.
+        // AA öncesinden kalan, ad soyaddan türemiş hash: girişte kabul edilmez (AX), yeni şifre gerekir.
         Legacy,
     }
 
@@ -64,7 +63,7 @@ public static class Guardians
         Guid Id, string FirstName, string LastName, string PhoneNumber, List<string> StudentNames, PasswordState PasswordState,
         AccessStatus AccessStatus, DateTimeOffset? FirstLoginAt, DateTimeOffset? LastLoginAt, DateTimeOffset? LastSeenAt,
         bool NotificationConsent, DateTimeOffset CreatedAt);
-    // Password null: bu şifre okulca görülemiyor (veli belirlemiş ya da eski desen) - sıfırlamak gerekir.
+    // Password null: gösterilecek şifre yok (veli belirlemiş, hiç verilmemiş ya da kapatılmış eski şifre).
     public record RevealPasswordResponse(Guid Id, string PhoneNumber, string? Password, PasswordState PasswordState);
 
     // Data Protection amacı - bu anahtarla korunan metin başka bir amaçla açılamaz.
@@ -137,36 +136,24 @@ public static class Guardians
     // (hesaba erişim sağlayan bilgi); şifrenin kendisi audit'e yazılmaz.
     private static async Task<IResult> RevealPasswordAsync(
         Guid guardianId, ClaimsPrincipal principal, AbderaDbContext db, IClock clock,
-        IPasswordHasher<Guardian> passwordHasher, IDataProtectionProvider dataProtection,
-        ILogger<Program> logger)
+        IDataProtectionProvider dataProtection, ILogger<Program> logger)
     {
         var guardian = await db.Guardians.AsNoTracking().SingleOrDefaultAsync(g => g.Id == guardianId)
             ?? throw new NotFoundException("Veli bulunamadı.");
 
         var state = StateOf(guardian.PasswordHash is not null, guardian.IssuedPasswordProtected is not null, guardian.PasswordSetByGuardian);
         string? password = null;
-        switch (state)
+        if (state == PasswordState.Issued)
         {
-            case PasswordState.Default:
-                password = GuardianPasswordGenerator.Generate(guardian.FirstName, guardian.LastName);
-                break;
-            case PasswordState.Issued:
-                try
-                {
-                    password = dataProtection.CreateProtector(IssuedPasswordPurpose).Unprotect(guardian.IssuedPasswordProtected!);
-                }
-                catch (System.Security.Cryptography.CryptographicException)
-                {
-                    // Anahtar halkası kaybolduysa (yedekten dönüş vb.) şifre açılamaz; yönetici sıfırlar.
-                    logger.LogWarning("Veli şifresinin saklı kopyası çözülemedi; sıfırlama gerekiyor.");
-                }
-                break;
-            case PasswordState.Legacy:
-                // AA öncesi sıfırlama ad soyad desenini hash'lemişti; uyuyorsa gösterilebilir.
-                var candidate = GuardianPasswordGenerator.Generate(guardian.FirstName, guardian.LastName);
-                if (passwordHasher.VerifyHashedPassword(guardian, guardian.PasswordHash!, candidate) != PasswordVerificationResult.Failed)
-                    password = candidate;
-                break;
+            try
+            {
+                password = dataProtection.CreateProtector(IssuedPasswordPurpose).Unprotect(guardian.IssuedPasswordProtected!);
+            }
+            catch (System.Security.Cryptography.CryptographicException)
+            {
+                // Anahtar halkası kaybolduysa (yedekten dönüş vb.) şifre açılamaz; yönetici sıfırlar.
+                logger.LogWarning("Veli şifresinin saklı kopyası çözülemedi; sıfırlama gerekiyor.");
+            }
         }
 
         if (password is not null)
@@ -350,7 +337,7 @@ public static class Guardians
                 ? "Karşılama mesajı WhatsApp'tan gönderildi."
                 : $"Karşılama mesajı WhatsApp'tan gönderilemedi ({welcomeResult.Error}).");
         }
-        parts.Add("Şifre WhatsApp'tan gönderilmez; veliye kendin ilet.");
+        parts.Add("Şifre veliye otomatik gitmez, sen ilet.");
 
         return Results.Ok(new ResetPasswordResponse(guardian.Id, guardian.PhoneNumber, password, string.Join(" ", parts)));
     }

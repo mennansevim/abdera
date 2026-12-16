@@ -1,6 +1,4 @@
 using System.Security.Claims;
-using System.Security.Cryptography;
-using System.Text;
 using Abdera.Api.Modules.Auth.Domain;
 using Abdera.Api.Modules.Messaging.Domain;
 using Abdera.Api.Modules.People.Domain;
@@ -35,11 +33,9 @@ public static class GuardianAuth
     public record RequestOtpResponse(string Message, string? DebugCode);
     public record VerifyOtpRequest(string PhoneNumber, string Code);
     public record VerifyOtpResponse(Guid Id, string FirstName, string LastName);
-    // UsesDefaultPassword: veli hâlâ ad soyaddan türeyen varsayılan şifreyle giriyor mu
-    // (docs/10-decisions.md Q1) - portal bu durumda şifre değiştirme hatırlatması gösterir.
     // CanSetPasswordWithCode: veli az önce WhatsApp koduyla girdi (AU5); mevcut şifreyi bilmeden
     // kendi şifresini belirleyebilir. Portal bu durumda şifre belirleme ekranını açar.
-    public record GuardianMeResponse(Guid Id, string FirstName, string LastName, string PhoneNumber, bool UsesDefaultPassword, bool CanSetPasswordWithCode);
+    public record GuardianMeResponse(Guid Id, string FirstName, string LastName, string PhoneNumber, bool CanSetPasswordWithCode);
     // CurrentPassword kodla girişten sonraki şifre belirlemede (AU5) boş gelir.
     public record ChangePasswordRequest(string? CurrentPassword, string NewPassword);
     // Karar F (ikinci) reversal: telefon + şifre ile giriş (docs/13-...). Yanıt gövdesi OTP
@@ -47,7 +43,10 @@ public static class GuardianAuth
     public record LoginRequest(string PhoneNumber, string Password);
 
     private const string OtpTemplateName = "guardian_login_otp";
-    private const string GenericFailureDetail = "Telefon numarası veya şifre hatalı.";
+    // Kayıtsız numara, yanlış şifre ve şifresi olmayan veli aynı yanıtı alır: hangi numaranın kayıtlı
+    // olduğu ya da hangi velinin şifresiz olduğu giriş ekranından öğrenilemez.
+    private const string LoginFailureDetail = "Telefon numarası veya şifre hatalı. Şifreni bilmiyorsan WhatsApp ile kod alabilirsin.";
+    private const string CodeFailureDetail = "Kod geçersiz veya süresi dolmuş, yeni bir kod iste.";
     private const string DebugPhoneNumber = "+905550000001";
     // AU5: WhatsApp koduyla açılan oturumun işareti (unix saniye). Bu süre içinde veli mevcut şifreyi
     // sormadan yeni şifre belirler - kodu alabilmek telefonun sahibi olmanın kanıtı.
@@ -98,19 +97,19 @@ public static class GuardianAuth
         {
             // Zamanlama güvenliği: geçersiz numarada da bir doğrulama maliyeti oluştur.
             passwordHasher.VerifyHashedPassword(DummyGuardian, DummyPasswordHash, request.Password ?? "");
-            return Results.Problem(statusCode: 401, title: "Giriş başarısız", detail: GenericFailureDetail);
+            return Results.Problem(statusCode: 401, title: "Giriş başarısız", detail: LoginFailureDetail);
         }
 
         var guardian = await db.Guardians.SingleOrDefaultAsync(g => g.PhoneNumber == normalizedPhone);
         if (guardian is null)
         {
             passwordHasher.VerifyHashedPassword(DummyGuardian, DummyPasswordHash, request.Password ?? "");
-            return Results.Problem(statusCode: 401, title: "Giriş başarısız", detail: GenericFailureDetail);
+            return Results.Problem(statusCode: 401, title: "Giriş başarısız", detail: LoginFailureDetail);
         }
 
         if (!PasswordMatches(guardian, request.Password, passwordHasher))
         {
-            return Results.Problem(statusCode: 401, title: "Giriş başarısız", detail: GenericFailureDetail);
+            return Results.Problem(statusCode: 401, title: "Giriş başarısız", detail: LoginFailureDetail);
         }
 
         guardian.RecordLogin(clock.UtcNow);
@@ -169,7 +168,7 @@ public static class GuardianAuth
         }
         catch (ArgumentException)
         {
-            return Results.Problem(statusCode: 401, title: "Giriş başarısız", detail: GenericFailureDetail);
+            return Results.Problem(statusCode: 401, title: "Giriş başarısız", detail: CodeFailureDetail);
         }
 
         var guardian = await db.Guardians.SingleOrDefaultAsync(g => g.PhoneNumber == normalizedPhone);
@@ -177,7 +176,7 @@ public static class GuardianAuth
         {
             passwordHasher.VerifyHashedPassword(
                 DummyGuardian, passwordHasher.HashPassword(DummyGuardian, "dummy"), request.Code);
-            return Results.Problem(statusCode: 401, title: "Giriş başarısız", detail: GenericFailureDetail);
+            return Results.Problem(statusCode: 401, title: "Giriş başarısız", detail: CodeFailureDetail);
         }
 
         var candidate = await db.GuardianLoginCodes
@@ -187,7 +186,7 @@ public static class GuardianAuth
 
         if (candidate is null || !candidate.IsUsable(clock.UtcNow))
         {
-            return Results.Problem(statusCode: 401, title: "Giriş başarısız", detail: "Kod geçersiz veya süresi dolmuş, yeni bir kod iste.");
+            return Results.Problem(statusCode: 401, title: "Giriş başarısız", detail: CodeFailureDetail);
         }
 
         var verifyResult = passwordHasher.VerifyHashedPassword(guardian, candidate.CodeHash, request.Code);
@@ -195,7 +194,7 @@ public static class GuardianAuth
         {
             candidate.RegisterFailedAttempt(clock.UtcNow);
             await db.SaveChangesAsync();
-            return Results.Problem(statusCode: 401, title: "Giriş başarısız", detail: "Kod geçersiz veya süresi dolmuş, yeni bir kod iste.");
+            return Results.Problem(statusCode: 401, title: "Giriş başarısız", detail: CodeFailureDetail);
         }
 
         candidate.MarkConsumed(clock.UtcNow);
@@ -279,7 +278,7 @@ public static class GuardianAuth
         long.TryParse(principal.FindFirstValue(CodeLoginClaimType), out var seconds)
         && clock.UtcNow - DateTimeOffset.FromUnixTimeSeconds(seconds) <= CodeLoginPasswordWindow;
 
-    private static async Task<IResult> MeAsync(ClaimsPrincipal principal, AbderaDbContext db, IPasswordHasher<Guardian> passwordHasher, IClock clock)
+    private static async Task<IResult> MeAsync(ClaimsPrincipal principal, AbderaDbContext db, IClock clock)
     {
         var id = Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!);
         var guardian = await db.Guardians.AsNoTracking().SingleOrDefaultAsync(g => g.Id == id)
@@ -295,11 +294,11 @@ public static class GuardianAuth
 
         return Results.Ok(new GuardianMeResponse(
             guardian.Id, guardian.FirstName, guardian.LastName, guardian.PhoneNumber,
-            UsesDefaultPassword(guardian, passwordHasher), CanSetPasswordWithCode(principal, clock)));
+            CanSetPasswordWithCode(principal, clock)));
     }
 
-    // docs/10-decisions.md Q1: veli şifresini kendisi değiştirir. Mevcut şifre (henüz hiç
-    // değiştirmediyse ad soyaddan türeyen varsayılan) doğrulanmadan yeni şifre yazılmaz.
+    // docs/10-decisions.md Q1: veli şifresini kendisi değiştirir. Mevcut şifre doğrulanmadan
+    // yeni şifre yazılmaz.
     // Tek istisna AU5: WhatsApp koduyla girildikten sonraki 15 dakikada mevcut şifre sorulmaz
     // ("Şifremi unuttum" yolu). Şifre belirlenince oturum işaretsiz yenilenir, pencere kapanır.
     private static async Task<IResult> ChangePasswordAsync(
@@ -323,7 +322,7 @@ public static class GuardianAuth
         {
             throw new ValidationFailedException(new Dictionary<string, string[]>
             {
-                ["newPassword"] = ["Yeni şifre ad soyaddan türeyen ilk şifreyle aynı olamaz."],
+                ["newPassword"] = ["Yeni şifre adından ve soyadından oluşamaz, kolay tahmin edilir."],
             });
         }
 
@@ -332,7 +331,10 @@ public static class GuardianAuth
         {
             throw new ValidationFailedException(new Dictionary<string, string[]>
             {
-                ["currentPassword"] = ["Mevcut şifre hatalı."],
+                // Kodla girip 15 dakikada şifre belirlememiş veli: yazabileceği bir mevcut şifre yok.
+                ["currentPassword"] = [guardian.HasUsablePassword
+                    ? "Mevcut şifre hatalı."
+                    : "Henüz şifren yok. Çıkış yapıp WhatsApp koduyla tekrar girersen kendi şifreni belirleyebilirsin."],
             });
         }
 
@@ -349,30 +351,19 @@ public static class GuardianAuth
     private const int MinPasswordLength = 6;
     private static readonly TimeSpan LastSeenThrottle = TimeSpan.FromMinutes(15);
 
-    // Şifre kontrolünün tek yeri. Hiç şifre atanmamış veli (PasswordHash null) ad soyaddan
-    // türeyen varsayılan şifreyle girer - büyük/küçük harf ve baştaki/sondaki boşluk
-    // önemsenmez (telefon klavyesi ilk harfi büyütüyor). Atanmış hash varsa yalnızca o geçerli.
+    // Şifre kontrolünün tek yeri (docs/10-decisions.md AX): şifresi olmayan veli hiçbir şifreyle
+    // giremez, WhatsApp koduyla girer. Ad soyaddan türeyen ilk şifre (Q1) ve ondan kalan eski
+    // hash'ler kaldırıldı - telefonu ve adı bilen herkes tahmin edebiliyordu.
     private static bool PasswordMatches(Guardian guardian, string? password, IPasswordHasher<Guardian> passwordHasher)
     {
-        if (guardian.PasswordHash is null)
+        if (!guardian.HasUsablePassword)
         {
-            // Zamanlama güvenliği: hash'li veliyle aynı maliyet.
+            // Zamanlama güvenliği: şifresi olan veliyle aynı maliyet.
             passwordHasher.VerifyHashedPassword(DummyGuardian, DummyPasswordHash, password ?? "");
-            var expected = GuardianPasswordGenerator.Generate(guardian.FirstName, guardian.LastName);
-            var candidate = (password ?? "").Trim().ToLowerInvariant();
-            return expected.Length > 0 && CryptographicOperations.FixedTimeEquals(
-                Encoding.UTF8.GetBytes(candidate), Encoding.UTF8.GetBytes(expected));
+            return false;
         }
 
-        return passwordHasher.VerifyHashedPassword(guardian, guardian.PasswordHash, password ?? "")
-            != PasswordVerificationResult.Failed;
-    }
-
-    private static bool UsesDefaultPassword(Guardian guardian, IPasswordHasher<Guardian> passwordHasher)
-    {
-        if (guardian.PasswordHash is null) return true;
-        var defaultPassword = GuardianPasswordGenerator.Generate(guardian.FirstName, guardian.LastName);
-        return passwordHasher.VerifyHashedPassword(guardian, guardian.PasswordHash, defaultPassword)
+        return passwordHasher.VerifyHashedPassword(guardian, guardian.PasswordHash!, password ?? "")
             != PasswordVerificationResult.Failed;
     }
 }

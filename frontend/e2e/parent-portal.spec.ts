@@ -17,7 +17,7 @@ async function mockPortal(page: Page, { billingFails = false } = {}) {
     const url = new URL(route.request().url());
     const json = (body: unknown) => route.fulfill({ json: body });
     if (url.pathname === "/api/guardian/me")
-      return json({ id: "guardian-1", firstName: "Zeynep", lastName: "Veli", phoneNumber: "+905320000000", usesDefaultPassword: false, canSetPasswordWithCode: false });
+      return json({ id: "guardian-1", firstName: "Zeynep", lastName: "Veli", phoneNumber: "+905320000000", canSetPasswordWithCode: false });
     if (url.pathname === "/api/guardian/me/students")
       return json([{ studentId: "student-1", firstName: "Ada", lastName: "Veli", instrumentName: "Piyano", teacherName: "Ayşe Öğretmen" }]);
     if (url.pathname === "/api/guardian/me/students/student-1/calendar") {

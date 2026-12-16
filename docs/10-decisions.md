@@ -666,6 +666,17 @@ Kullanıcı isteği: "tüm sistemi incele, veli ekranları, telafi ekranları, a
 - **AW10** Veliye giden ders hatırlatması / "saati değişti" / "telafi onaylandı" mesajı, ders başladıysa ya da artık geçerli değilse gönderilmez (job `Cancelled`). Veli başlamış derse katılım yanıtı veremez.
 - **AW11** Veli ekranları (web + mobil): telafi hakkının **son kullanılabilir günü** yazılır (`expiresAt` hariç sınırdır, web bir gün fazla gösteriyordu), kuruş yuvarlanmaz, kısmi ödemede kalan tutar görünür, saatler okulun saat dilimindedir (`NEXT_PUBLIC_SCHOOL_TIME_ZONE`, varsayılan `Europe/Istanbul`), yüklenmemiş bilgi "borç yok" gibi görünmez.
 
+## AX - Ad soyaddan türeyen veli şifresi kapatıldı (2026-12-16)
+
+Satış öncesi denetimde (AW) öneri olarak sunuldu, kullanıcı onayladı ("Evet, kapat"). Q1'in "varsayılan şifre", "şema değişikliği yok" ve "güvenlik notu" satırları ile AA1'in "şifresi hiç atanmamış veli ad soyad şifresiyle girmeye devam eder" cümlesinin yerine geçer.
+
+- **AX1** Kullanıcı adı telefon, şifre soyad + adın baş harfiydi: veliyi tanıyan herkes çocuğun derslerini ve borcunu görebilirdi. Artık yalnızca okulun verdiği rastgele 6 haneli şifre (AA1) ya da velinin kendi belirlediği şifre geçer (`Guardian.HasUsablePassword`, kontrolün tek yeri `GuardianAuth.PasswordMatches`).
+- **AX2** AA öncesi sıfırlamalar aynı deseni hash olarak yazmıştı (`PasswordState.Legacy`); o hash'ler silinmedi ama girişte kabul edilmez. Kapatma anında canlıda 5 şifresiz + 8 eski şifreli veli vardı, hiçbirinde giriş kaydı yoktu.
+- **AX3** Şifresi olmayan veli WhatsApp koduyla girer ve kendi şifresini belirler (AU5) ya da okul "Şifre ver" der. 15 dakika içinde şifre belirlemezse oturumu sürer, şifre ekranına zorlanmaz; sonradan değiştirmek isterse yeniden kodla girmesi söylenir. `/api/guardian/me` yanıtından `usesDefaultPassword` kaldırıldı.
+- **AX4** `CloseNameDerivedGuardianLogins` migration'ı bu velilerin güvenlik damgasını yeniler: eski şifreyle açılmış 30 günlük oturumlar düşer. Şifreyle girişler 14 Aralık öncesinde kaydedilmediği için (AV5) açık oturum olmadığı varsayılmadı.
+- **AX5** Giriş hatası her durumda aynıdır (kayıtsız numara, yanlış şifre, şifresiz veli) ve WhatsApp kodunu önerir. Kod doğrulama da kayıtsız numarada farklı metin döndürüyordu, o da tekleştirildi: hangi numaranın kayıtlı olduğu öğrenilemez.
+- **AX6** "Veli girişleri": şifresi olmayan velide ana eylem "Şifre ver", filtrede "Şifresi yok". "Şifreyi göster" yalnızca okulun verdiği şifrede çıkar.
+
 ## Master prompt'un "Required First Response" listesiyle eşleme
 
 | Master prompt maddesi | Karşılığı |

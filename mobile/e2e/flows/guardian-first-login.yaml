@@ -1,4 +1,4 @@
-# Veli ad-soyaddan türeyen varsayılan şifreyle girer; önce kendi şifresini belirler.
+# Veli okulun verdiği şifreyle girer; şifre değiştirmeye zorlanmaz (docs/10-decisions.md AX).
 appId: com.miredo.app
 name: guardian-first-login
 ---
@@ -8,11 +8,6 @@ name: guardian-first-login
     env:
       IDENTIFIER: ${GUARDIAN_PHONE}
       PASSWORD: ${GUARDIAN_PASSWORD}
-- runFlow:
-    file: common/change-password.yaml
-    env:
-      CURRENT: ${GUARDIAN_PASSWORD}
-      NEXT: ${GUARDIAN_NEW_PASSWORD}
 - extendedWaitUntil:
     visible: Dersler
     timeout: 20000

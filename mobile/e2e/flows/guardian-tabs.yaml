@@ -7,7 +7,7 @@ name: guardian-tabs
     file: common/login.yaml
     env:
       IDENTIFIER: ${GUARDIAN_PHONE}
-      PASSWORD: ${GUARDIAN_NEW_PASSWORD}
+      PASSWORD: ${GUARDIAN_PASSWORD}
 - extendedWaitUntil:
     visible: Dersler
     timeout: 20000

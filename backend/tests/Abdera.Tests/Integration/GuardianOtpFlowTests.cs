@@ -236,14 +236,33 @@ public class GuardianOtpFlowTests : IClassFixture<AbderaWebApplicationFactory>
     {
         var phone = await SeedGuardianAsync();
         using var client = _factory.CreateClient();
-        // Şifresi atanmamış veli ad soyaddan türeyen ilk şifreyle girer (Q1): "OTP Test" -> "testo".
-        var login = await client.PostAsJsonAsync("/api/guardian/login", new GuardianAuth.LoginRequest(phone, DefaultPassword()));
+        var login = await client.PostAsJsonAsync("/api/guardian/login", new GuardianAuth.LoginRequest(phone, await IssuePasswordAsync(phone)));
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
 
         var me = (await client.GetFromJsonAsync<GuardianAuth.GuardianMeResponse>("/api/guardian/me", TestJson.Options))!;
         Assert.False(me.CanSetPasswordWithCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(
             "/api/guardian/change-password", new GuardianAuth.ChangePasswordRequest(null, "KendiSifrem7"))).StatusCode);
+    }
+
+    // AX: kodla girip 15 dakikada şifre belirlememiş velinin oturumu sürer ve şifre ekranına
+    // zorlanmaz (mobil mustChangePassword = canSetPasswordWithCode); sorulacak bir mevcut şifresi
+    // olmadığından değiştirme isteği ona yeniden kodla girmesini söyler.
+    [Fact]
+    public async Task Guardian_without_a_password_is_not_trapped_after_the_code_window_closes()
+    {
+        // Örnek veli girişi şifresiz bir veliye kod işareti taşımayan oturum açar: 15 dakika sonrasıyla aynı durum.
+        using var client = _factory.CreateClient();
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync("/api/guardian/debug-login", null)).StatusCode);
+
+        var me = (await client.GetFromJsonAsync<GuardianAuth.GuardianMeResponse>("/api/guardian/me", TestJson.Options))!;
+        Assert.False(me.CanSetPasswordWithCode);
+
+        var nameDerived = GuardianPasswordGenerator.Generate(me.FirstName, me.LastName);
+        var change = await client.PostAsJsonAsync("/api/guardian/change-password", new GuardianAuth.ChangePasswordRequest(nameDerived, "KendiSifrem7"));
+        Assert.Equal(HttpStatusCode.BadRequest, change.StatusCode);
+        var errors = (await change.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>()).GetProperty("errors");
+        Assert.Contains("WhatsApp koduyla", errors.GetProperty("currentPassword")[0].GetString());
     }
 
     // AV: "Veli girişleri" ekranı. Şifreyle ya da kodla giriş veliyi Aktif yapar ve ilk/son
@@ -263,9 +282,10 @@ public class GuardianOtpFlowTests : IClassFixture<AbderaWebApplicationFactory>
         Assert.Equal(Guardians.AccessStatus.NeverLoggedIn, before.AccessStatus);
         Assert.Null(before.FirstLoginAt);
 
+        var issued = await IssuePasswordAsync(phone);
         using var portal = _factory.CreateClient();
         Assert.Equal(HttpStatusCode.OK, (await portal.PostAsJsonAsync("/api/guardian/login",
-            new GuardianAuth.LoginRequest(phone, DefaultPassword()))).StatusCode);
+            new GuardianAuth.LoginRequest(phone, issued))).StatusCode);
         var afterPassword = await RowAsync();
         Assert.Equal(Guardians.AccessStatus.Active, afterPassword.AccessStatus);
         Assert.NotNull(afterPassword.FirstLoginAt);
@@ -273,7 +293,7 @@ public class GuardianOtpFlowTests : IClassFixture<AbderaWebApplicationFactory>
         Assert.NotNull(afterPassword.LastSeenAt);
 
         Assert.Equal(HttpStatusCode.NoContent, (await portal.PostAsJsonAsync("/api/guardian/change-password",
-            new GuardianAuth.ChangePasswordRequest(DefaultPassword(), "YeniVeli55"))).StatusCode);
+            new GuardianAuth.ChangePasswordRequest(issued, "YeniVeli55"))).StatusCode);
         Assert.Equal(afterPassword.LastLoginAt, (await RowAsync()).LastLoginAt);
 
         using var codeClient = _factory.CreateClient();
@@ -290,9 +310,10 @@ public class GuardianOtpFlowTests : IClassFixture<AbderaWebApplicationFactory>
     public async Task Opening_the_portal_refreshes_last_seen_only_when_it_is_stale()
     {
         var phone = await SeedGuardianAsync();
+        var issued = await IssuePasswordAsync(phone);
         using var portal = _factory.CreateClient();
         Assert.Equal(HttpStatusCode.OK, (await portal.PostAsJsonAsync("/api/guardian/login",
-            new GuardianAuth.LoginRequest(phone, DefaultPassword()))).StatusCode);
+            new GuardianAuth.LoginRequest(phone, issued))).StatusCode);
 
         var stale = DateTimeOffset.UtcNow.AddDays(-3);
         await using (var db = await _factory.CreateDbContextAsync())
@@ -316,7 +337,16 @@ public class GuardianOtpFlowTests : IClassFixture<AbderaWebApplicationFactory>
         }
     }
 
-    private static string DefaultPassword() => GuardianPasswordGenerator.Generate("OTP", "Test");
+    // Okulun verdiği şifre (AA1): "Veli girişleri"ndeki "Şifre ver" ile aynı uç.
+    private async Task<string> IssuePasswordAsync(string phone)
+    {
+        using var admin = _factory.CreateClient();
+        (await admin.PostAsJsonAsync("/api/auth/login", new Login.Request("admin@test.local", "Test1234!"))).EnsureSuccessStatusCode();
+        await using var db = await _factory.CreateDbContextAsync();
+        var id = await db.Guardians.Where(g => g.PhoneNumber == phone).Select(g => g.Id).SingleAsync();
+        return (await (await admin.PostAsync($"/api/guardians/{id}/reset-password", null))
+            .Content.ReadFromJsonAsync<Guardians.ResetPasswordResponse>(TestJson.Options))!.Password;
+    }
 
     private async Task<string> SeedGuardianAsync()
     {

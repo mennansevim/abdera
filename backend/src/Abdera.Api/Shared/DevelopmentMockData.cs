@@ -91,7 +91,7 @@ public static class DevelopmentMockData
     // hiç giriş yapmamış olarak kalır. Yalnızca henüz giriş izi olmayan veliye uygulanır.
     private static void SeedGuardianLoginActivity(List<Guardian> guardians, IPasswordHasher<Guardian> passwordHasher, DateTimeOffset now)
     {
-        // Elif Arslan - okulun ilk şifresiyle girdi, dün de uygulamayı açtı: Aktif.
+        // Elif Arslan - WhatsApp koduyla girdi, şifre belirlemedi, dün de uygulamayı açtı: Aktif.
         var elif = guardians[1];
         if (elif.FirstLoginAt is null)
         {

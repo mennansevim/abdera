@@ -25,7 +25,6 @@ export interface GuardianMe {
   firstName: string;
   lastName: string;
   phoneNumber: string;
-  usesDefaultPassword: boolean;
   /** WhatsApp koduyla girdi (AU5): mevcut şifre sorulmadan kendi şifresini belirler. */
   canSetPasswordWithCode: boolean;
 }
@@ -60,7 +59,7 @@ async function loadSession(): Promise<Session> {
   }
   try {
     const guardian = await api.get<GuardianMe>('/api/guardian/me');
-    return { status: 'signedIn', role: 'Guardian', guardian, mustChangePassword: guardian.usesDefaultPassword || guardian.canSetPasswordWithCode };
+    return { status: 'signedIn', role: 'Guardian', guardian, mustChangePassword: guardian.canSetPasswordWithCode };
   } catch (error) {
     if (error instanceof ApiError && error.status === 0) throw error;
     return { status: 'signedOut' };

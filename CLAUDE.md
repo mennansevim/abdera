@@ -74,6 +74,7 @@ CHECK (amount >= 0)
 - **Sessiz saat:** aidat hatırlatması ve doğum günü mesajı gibi zamanlanmış (cron kaynaklı) bildirimler yalnızca `Notifications__QuietHoursStart/End` penceresinde gönderilir; pencere dışı job bir sonraki pencere başına ötelenir. Ders hatırlatması (dersten 1 saat önce) bu kurala tabi değil.
 - **WhatsApp 24 saatlik pencere:** `Guardian.conversationWindowExpiresAt` her gelen mesajda yenilenir. Pencere kapalıyken serbest metin yerine onaylı template kullanılır.
 - **Giriş ekranındaki rol seçimi bağlayıcıdır:** `POST /api/auth/login` gövdesindeki `expectedRole` hesabın gerçek rolüyle uyuşmazsa şifre doğru olsa bile `403` döner ve oturum HİÇ açılmaz. Denetim şifre doğrulamasının **ardından** çalışmalı; önüne alırsan yanlış şifreyle gelen biri hesabın rolünü (dolayısıyla varlığını) öğrenir. Alan boşsa denetim atlanır (rol seçimi olmayan istemciler).
+- **Velinin hazır şifresi yok** (`docs/10-decisions.md` AX): ad soyaddan türeyen şifre kapatıldı. Veli yalnızca okulun verdiği rastgele şifreyle, kendi belirlediği şifreyle ya da WhatsApp koduyla girer; kontrolün tek yeri `Guardian.HasUsablePassword` + `GuardianAuth.PasswordMatches`. Giriş hatası her durumda aynı metindir, "bu velinin şifresi yok" deme.
 - **Opt-out:** gelen mesaj `dur`/`iptal`/`stop` içeriyorsa rıza kapatılır, bekleyen job'lar iptal edilir, tek teyit mesajı gönderilir.
 
 ## Program.cs'te konfigürasyon okuma kuralı

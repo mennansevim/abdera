@@ -15,8 +15,6 @@ export interface GuardianMe {
   firstName: string;
   lastName: string;
   phoneNumber: string;
-  // Veli hâlâ ad soyaddan türeyen ilk şifreyle mi giriyor (docs/10-decisions.md Q1).
-  usesDefaultPassword: boolean;
   // Veli az önce WhatsApp koduyla girdi (AU5): mevcut şifreyi bilmeden kendi şifresini belirleyebilir.
   canSetPasswordWithCode: boolean;
 }
@@ -133,7 +131,7 @@ export function useGuardianLogout() {
 }
 
 // docs/10-decisions.md Q1: veli kendi şifresini değiştirir. Sunucu oturumu yeni güvenlik
-// damgasıyla tazeler; "varsayılan şifre" hatırlatması için /me yeniden çekilir.
+// damgasıyla tazeler; kodla girişin şifre belirleme penceresi kapansın diye /me yeniden çekilir.
 export function useChangeGuardianPassword() {
   const queryClient = useQueryClient();
   return useMutation<void, ApiError, { currentPassword: string | null; newPassword: string }>({

@@ -7,8 +7,7 @@ import { useChangeGuardianPassword } from "@/lib/guardian-auth";
 
 const MIN_LENGTH = 6;
 
-// docs/10-decisions.md Q1: veli ilk şifresi ad soyaddan türer (ör. Mennan Sevim → sevimm);
-// veli bu formdan kendi şifresini belirler. Kural sunucuda da denetlenir, burada yalnızca
+// Veli bu formdan kendi şifresini belirler. Kural sunucuda da denetlenir, burada yalnızca
 // erken ve anlaşılır uyarı verilir.
 // viaCode (AU5): veli WhatsApp koduyla girdi; mevcut şifre sorulmaz, veli doğrudan kendi şifresini belirler.
 export function GuardianChangePasswordForm({ onClose, onDone, viaCode = false }: { onClose: () => void; onDone: () => void; viaCode?: boolean }) {

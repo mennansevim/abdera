@@ -35,10 +35,7 @@ ADMIN_NEW_PASSWORD="E2eAdminYeni456!"
 TEACHER_EMAIL="mock.derya.celik@abdera.local"
 TEACHER_PASSWORD="DemoTeacher123!"
 GUARDIAN_PHONE="05550000001"
-GUARDIAN_PASSWORD="velid" # Demo Veli: soyad + adın baş harfi (GuardianPasswordGenerator)
-GUARDIAN_NEW_PASSWORD="VeliE2e123!"
 SIBLING_GUARDIAN_PHONE="05551000001"  # Elif Arslan: iki çocuklu veli (Emir, Deniz)
-SIBLING_GUARDIAN_PASSWORD="arslane"
 LESSON_STUDENT="İpek Öztürk"  # Derya Çelik'in öğrencisi
 # Maestro büyük/küçük harf duyarsız eşleşmede Türkçe İ/Ö'yü tutturamıyor; akışlar bu deseni kullanır.
 LESSON_STUDENT_MATCH=".*pek .zt.rk.*"
@@ -92,6 +89,15 @@ rm -f "$JAR"
 curl -sf -c "$JAR" -o /dev/null -H 'Content-Type: application/json' \
   -d "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$ADMIN_PASSWORD\",\"expectedRole\":\"Admin\"}" "$API/api/auth/login"
 curl -sf -b "$JAR" -c "$JAR" -o /dev/null -X POST "$API/api/dev/mock-data/seed"
+
+# Velinin hazır şifresi yok (docs/10-decisions.md AX): okul verir, akışlar o şifreyle girer.
+issue_guardian_password() {
+  local id
+  id="$(curl -sf -b "$JAR" "$API/api/guardians/by-phone?phone=$1" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["id"])')"
+  curl -sf -b "$JAR" -X POST "$API/api/guardians/$id/reset-password" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["password"])'
+}
+GUARDIAN_PASSWORD="$(issue_guardian_password "$GUARDIAN_PHONE")"
+SIBLING_GUARDIAN_PASSWORD="$(issue_guardian_password "$SIBLING_GUARDIAN_PHONE")"
 
 # Öğretmenin en az bir gün sonraki ilk planlı dersini 5 dakika önce başlamış gibi taşı: yoklama
 # penceresi açık olur, ders Bugün listesine düşer ve öğretmene ders değişikliği bildirimi gider.
@@ -147,7 +153,7 @@ done
 curl -sf -o /dev/null "http://127.0.0.1:$METRO_PORT/index.bundle?platform=$PLATFORM&dev=true&minify=false" || true
 
 echo "› Maestro"
-# Sıra önemli: ilk girişte şifre değiştiren akışlar (yönetici, veli) önce koşar, sonrakiler yeni
+# Sıra önemli: ilk girişte şifre değiştiren akış (yönetici) önce koşar, sonrakiler yeni
 # şifreyle girer. Maestro'nun executionOrder ayarı bu sürümde akışları hiç bulamadığı için sıra burada.
 FLOWS=(
   auth-errors
@@ -180,7 +186,6 @@ run_flow() {
     -e TEACHER_PASSWORD="$TEACHER_PASSWORD" \
     -e GUARDIAN_PHONE="$GUARDIAN_PHONE" \
     -e GUARDIAN_PASSWORD="$GUARDIAN_PASSWORD" \
-    -e GUARDIAN_NEW_PASSWORD="$GUARDIAN_NEW_PASSWORD" \
     -e SIBLING_GUARDIAN_PHONE="$SIBLING_GUARDIAN_PHONE" \
     -e SIBLING_GUARDIAN_PASSWORD="$SIBLING_GUARDIAN_PASSWORD" \
     -e LESSON_STUDENT_MATCH="$LESSON_STUDENT_MATCH" >"$OUT_DIR/maestro-$PLATFORM-$1.log" 2>&1

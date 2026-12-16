@@ -98,11 +98,10 @@ public class GuardianPortalFlowTests : IClassFixture<AbderaWebApplicationFactory
         return client;
     }
 
-    // docs/10-decisions.md Q1: şifresi hiç atanmamış veli ad soyaddan türeyen varsayılanla
-    // (soyad + adın ilk harfi) girer, sonra kendi şifresini değiştirir; eski varsayılan artık
-    // geçmez. Yönetici sıfırlaması (AA1) veliye rastgele 6 haneli yeni bir şifre verir.
+    // docs/10-decisions.md AX: ad soyaddan türeyen şifre (soyad + adın ilk harfi) hiçbir velide
+    // geçmez. Okulun verdiği rastgele şifreyle girilir, veli onu kendi şifresiyle değiştirir.
     [Fact]
-    public async Task Guardian_logs_in_with_name_derived_password_and_can_change_it()
+    public async Task Guardian_cannot_use_the_name_derived_password_but_logs_in_with_the_issued_one_and_changes_it()
     {
         var admin = await CreateAdminClientAsync();
         const string rawPhone = "05557771234";
@@ -111,55 +110,104 @@ public class GuardianPortalFlowTests : IClassFixture<AbderaWebApplicationFactory
             .Content.ReadFromJsonAsync<Guardians.GuardianResponse>(TestJson.Options))!;
 
         using var client = _factory.CreateClient();
-        Assert.Equal(HttpStatusCode.Unauthorized,
-            (await client.PostAsJsonAsync("/api/guardian/login", new GuardianAuth.LoginRequest(rawPhone, "yanlis"))).StatusCode);
-        // Telefon klavyesinin büyüttüğü ilk harf ve sondaki boşluk sorun olmamalı.
-        Assert.Equal(HttpStatusCode.OK,
-            (await client.PostAsJsonAsync("/api/guardian/login", new GuardianAuth.LoginRequest(rawPhone, "Sevimm "))).StatusCode);
+        async Task<HttpResponseMessage> LoginAsync(HttpClient http, string password, string phone = rawPhone) =>
+            await http.PostAsJsonAsync("/api/guardian/login", new GuardianAuth.LoginRequest(phone, password));
 
-        var me = (await (await client.GetAsync("/api/guardian/me"))
-            .Content.ReadFromJsonAsync<GuardianAuth.GuardianMeResponse>(TestJson.Options))!;
-        Assert.True(me.UsesDefaultPassword);
+        // Şifresiz veli, yanlış şifre ve kayıtsız numara birbirinden ayırt edilemez.
+        var nameDerived = await LoginAsync(client, "sevimm");
+        Assert.Equal(HttpStatusCode.Unauthorized, nameDerived.StatusCode);
+        var unknownPhone = await LoginAsync(client, "sevimm", "05557779999");
+        Assert.Equal(HttpStatusCode.Unauthorized, unknownPhone.StatusCode);
+        Assert.Equal(await DetailAsync(unknownPhone), await DetailAsync(nameDerived));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await LoginAsync(client, "")).StatusCode);
 
-        // Mevcut şifre hatalıysa, yeni şifre kısaysa ya da varsayılanın aynısıysa reddedilir.
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/guardian/change-password",
-            new GuardianAuth.ChangePasswordRequest("yanlis", "YeniSifre1"))).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/guardian/change-password",
-            new GuardianAuth.ChangePasswordRequest("sevimm", "kisa"))).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/guardian/change-password",
-            new GuardianAuth.ChangePasswordRequest("sevimm", "SEVIMM"))).StatusCode);
+        var issued = (await (await admin.PostAsync($"/api/guardians/{guardian.Id}/reset-password", null))
+            .Content.ReadFromJsonAsync<Guardians.ResetPasswordResponse>(TestJson.Options))!;
+        Assert.Matches("^[0-9]{6}$", issued.Password);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await LoginAsync(client, "sevimm")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await LoginAsync(client, issued.Password)).StatusCode);
 
-        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync("/api/guardian/change-password",
-            new GuardianAuth.ChangePasswordRequest("sevimm", "YeniSifre1"))).StatusCode);
+        // Mevcut şifre hatalıysa, yeni şifre kısaysa ya da ad soyad deseniyse reddedilir.
+        async Task<HttpStatusCode> ChangeAsync(string current, string next) =>
+            (await client.PostAsJsonAsync("/api/guardian/change-password", new GuardianAuth.ChangePasswordRequest(current, next))).StatusCode;
+        Assert.Equal(HttpStatusCode.BadRequest, await ChangeAsync("yanlis", "YeniSifre1"));
+        Assert.Equal(HttpStatusCode.BadRequest, await ChangeAsync(issued.Password, "kisa"));
+        Assert.Equal(HttpStatusCode.BadRequest, await ChangeAsync(issued.Password, "SEVIMM"));
+        Assert.Equal(HttpStatusCode.NoContent, await ChangeAsync(issued.Password, "YeniSifre1"));
 
         // Oturum şifre değişikliğinden sonra da geçerli kalır (güvenlik damgası tazelendi).
-        var afterChange = await client.GetAsync("/api/guardian/me");
-        Assert.Equal(HttpStatusCode.OK, afterChange.StatusCode);
-        Assert.False((await afterChange.Content.ReadFromJsonAsync<GuardianAuth.GuardianMeResponse>(TestJson.Options))!.UsesDefaultPassword);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/guardian/me")).StatusCode);
 
         using var fresh = _factory.CreateClient();
-        Assert.Equal(HttpStatusCode.Unauthorized,
-            (await fresh.PostAsJsonAsync("/api/guardian/login", new GuardianAuth.LoginRequest(rawPhone, "sevimm"))).StatusCode);
-        Assert.Equal(HttpStatusCode.OK,
-            (await fresh.PostAsJsonAsync("/api/guardian/login", new GuardianAuth.LoginRequest(rawPhone, "YeniSifre1"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await LoginAsync(fresh, issued.Password)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await LoginAsync(fresh, "YeniSifre1")).StatusCode);
 
         var reset = (await (await admin.PostAsync($"/api/guardians/{guardian.Id}/reset-password", null))
             .Content.ReadFromJsonAsync<Guardians.ResetPasswordResponse>(TestJson.Options))!;
-        Assert.Matches("^[0-9]{6}$", reset.Password);
-
         using var afterReset = _factory.CreateClient();
-        Assert.Equal(HttpStatusCode.Unauthorized,
-            (await afterReset.PostAsJsonAsync("/api/guardian/login", new GuardianAuth.LoginRequest(rawPhone, "YeniSifre1"))).StatusCode);
-        Assert.Equal(HttpStatusCode.OK,
-            (await afterReset.PostAsJsonAsync("/api/guardian/login", new GuardianAuth.LoginRequest(rawPhone, reset.Password))).StatusCode);
-        // Okulun verdiği şifre "ilk şifre" sayılmaz: portal değiştirme hatırlatması göstermez.
-        Assert.False((await (await afterReset.GetAsync("/api/guardian/me"))
-            .Content.ReadFromJsonAsync<GuardianAuth.GuardianMeResponse>(TestJson.Options))!.UsesDefaultPassword);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await LoginAsync(afterReset, "YeniSifre1")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await LoginAsync(afterReset, reset.Password)).StatusCode);
     }
 
+    // AX: AA öncesi sıfırlamalar ad soyad desenini hash olarak yazmıştı; şifre birebir tutsa da
+    // geçmez. Migration o şifreyle açılmış oturumları düşürür, geçerli şifresi olanlara dokunmaz.
+    [Fact]
+    public async Task Legacy_name_derived_hashes_are_rejected_and_only_their_sessions_are_closed()
+    {
+        var admin = await CreateAdminClientAsync();
+        async Task<(Guid Id, string Phone)> CreateAsync(string lastName, string phone) =>
+            ((await (await admin.PostAsJsonAsync("/api/guardians", new Guardians.CreateRequest("Eski", lastName, phone)))
+                .Content.ReadFromJsonAsync<Guardians.GuardianResponse>(TestJson.Options))!.Id, phone);
+
+        var legacy = await CreateAsync("Desenli", "05557771301");
+        var none = await CreateAsync("Sifresiz", "05557771302");
+        var issued = await CreateAsync("Okullu", "05557771303");
+        var own = await CreateAsync("Kendisi", "05557771304");
+        (await admin.PostAsync($"/api/guardians/{issued.Id}/reset-password", null)).EnsureSuccessStatusCode();
+
+        await using var db = await _factory.CreateDbContextAsync();
+        var hasher = new Microsoft.AspNetCore.Identity.PasswordHasher<Guardian>();
+        var legacyGuardian = await db.Guardians.SingleAsync(g => g.Id == legacy.Id);
+        var legacyHash = hasher.HashPassword(legacyGuardian, "desenlie");
+        await db.Guardians.Where(g => g.Id == legacy.Id)
+            .ExecuteUpdateAsync(set => set.SetProperty(g => g.PasswordHash, legacyHash));
+        var ownGuardian = await db.Guardians.SingleAsync(g => g.Id == own.Id);
+        ownGuardian.SetPassword(hasher.HashPassword(ownGuardian, "KendiSifrem7"), DateTimeOffset.UtcNow);
+        await db.SaveChangesAsync();
+
+        using var client = _factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/guardian/login",
+            new GuardianAuth.LoginRequest(legacy.Phone, "desenlie"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/guardian/login",
+            new GuardianAuth.LoginRequest(own.Phone, "KendiSifrem7"))).StatusCode);
+
+        // Yönetici eski şifreyi göremez; yeni şifre vermesi gerekir. Gösterilmeyen şifre audit'e düşmez.
+        var revealed = (await (await admin.PostAsync($"/api/guardians/{legacy.Id}/reveal-password", null))
+            .Content.ReadFromJsonAsync<Guardians.RevealPasswordResponse>(TestJson.Options))!;
+        Assert.Null(revealed.Password);
+        Assert.Equal(Guardians.PasswordState.Legacy, revealed.PasswordState);
+        Assert.False(await db.AuditLogs.AnyAsync(a => a.Action == "guardian.password_viewed" && a.EntityId == legacy.Id));
+
+        Guid[] ids = [legacy.Id, none.Id, issued.Id, own.Id];
+        async Task<Dictionary<Guid, Guid>> StampsAsync() =>
+            await db.Guardians.AsNoTracking().Where(g => ids.Contains(g.Id)).ToDictionaryAsync(g => g.Id, g => g.SecurityStamp);
+        var before = await StampsAsync();
+        await db.Database.ExecuteSqlRawAsync(Abdera.Api.Modules.People.Persistence.Migrations.CloseNameDerivedGuardianLogins.CloseSessionsSql);
+        var after = await StampsAsync();
+        Assert.NotEqual(before[legacy.Id], after[legacy.Id]);
+        Assert.NotEqual(before[none.Id], after[none.Id]);
+        Assert.NotEqual(after[legacy.Id], after[none.Id]);
+        Assert.Equal(before[issued.Id], after[issued.Id]);
+        Assert.Equal(before[own.Id], after[own.Id]);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/guardian/me")).StatusCode);
+    }
+
+    private static async Task<string?> DetailAsync(HttpResponseMessage response) =>
+        (await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>()).GetProperty("detail").GetString();
+
     // docs/10-decisions.md AA: "Veli girişleri" ekranı. Yönetici her velinin şifre durumunu görür;
-    // ad soyad şifresini ve okulun verdiği şifreyi tekrar görebilir, velinin kendi belirlediği
-    // şifreyi göremez (yalnızca sıfırlar). Göstermek audit'e düşer, şifrenin kendisi düşmez.
+    // okulun verdiği şifreyi tekrar görebilir, velinin kendi belirlediği şifreyi göremez (yalnızca
+    // sıfırlar); şifre hiç verilmediyse gösterilecek bir şey yoktur (AX). Göstermek audit'e düşer, şifrenin kendisi düşmez.
     [Fact]
     public async Task Admin_sees_guardian_login_states_and_can_reveal_school_issued_passwords_only()
     {
@@ -185,7 +233,7 @@ public class GuardianPortalFlowTests : IClassFixture<AbderaWebApplicationFactory
         var initial = await RowAsync();
         Assert.Equal(Guardians.PasswordState.Default, initial.PasswordState);
         Assert.Equal(["Deniz Çelik"], initial.StudentNames);
-        Assert.Equal("celika", (await RevealAsync()).Password);
+        Assert.Null((await RevealAsync()).Password);
 
         var reset = (await (await admin.PostAsync($"/api/guardians/{guardian.Id}/reset-password", null))
             .Content.ReadFromJsonAsync<Guardians.ResetPasswordResponse>(TestJson.Options))!;
@@ -209,8 +257,8 @@ public class GuardianPortalFlowTests : IClassFixture<AbderaWebApplicationFactory
             var stored = await db.Guardians.AsNoTracking().SingleAsync(g => g.Id == guardian.Id);
             Assert.Null(stored.IssuedPasswordProtected);
             Assert.True(stored.PasswordSetByGuardian);
-            // İki başarılı gösterim (ad soyad + okulun şifresi) audit'te; başarısız gösterim yazılmaz.
-            Assert.Equal(2, await db.AuditLogs.CountAsync(a => a.Action == "guardian.password_viewed" && a.EntityId == guardian.Id));
+            // Tek başarılı gösterim (okulun şifresi) audit'te; gösterilecek şifre yoksa yazılmaz.
+            Assert.Equal(1, await db.AuditLogs.CountAsync(a => a.Action == "guardian.password_viewed" && a.EntityId == guardian.Id));
             Assert.Equal(1, await db.AuditLogs.CountAsync(a => a.Action == "guardian.password_reset" && a.EntityId == guardian.Id));
             var guardianAudit = await db.AuditLogs.AsNoTracking().Where(a => a.EntityId == guardian.Id).ToListAsync();
             Assert.DoesNotContain(guardianAudit, a => (a.AfterJson ?? "").Contains(reset.Password) || (a.BeforeJson ?? "").Contains(reset.Password));
@@ -253,7 +301,7 @@ public class GuardianPortalFlowTests : IClassFixture<AbderaWebApplicationFactory
         var first = (await (await admin.PostAsync($"/api/guardians/{guardian.Id}/reset-password", null))
             .Content.ReadFromJsonAsync<Guardians.ResetPasswordResponse>(TestJson.Options))!;
         Assert.Contains("Karşılama mesajı WhatsApp'tan gönderildi.", first.Message);
-        Assert.Contains("Şifre WhatsApp'tan gönderilmez", first.Message);
+        Assert.Contains("Şifre veliye otomatik gitmez", first.Message);
 
         await using (var db = await _factory.CreateDbContextAsync())
         {
@@ -268,7 +316,7 @@ public class GuardianPortalFlowTests : IClassFixture<AbderaWebApplicationFactory
         var second = (await (await admin.PostAsync($"/api/guardians/{guardian.Id}/reset-password", null))
             .Content.ReadFromJsonAsync<Guardians.ResetPasswordResponse>(TestJson.Options))!;
         Assert.DoesNotContain("Karşılama", second.Message);
-        Assert.Contains("Şifre WhatsApp'tan gönderilmez", second.Message);
+        Assert.Contains("Şifre veliye otomatik gitmez", second.Message);
 
         // Borç kapandıktan sonra karşılama şablonları da onaya tabidir.
         await using (var closedDb = await _factory.CreateDbContextAsync())

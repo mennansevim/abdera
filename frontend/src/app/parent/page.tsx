@@ -111,15 +111,6 @@ export default function ParentPage() {
 
       <main className="mx-auto max-w-2xl px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-4">
         {passwordChanged && <div className="mb-3"><Notice onDismiss={() => setPasswordChanged(false)}>Şifren değiştirildi.</Notice></div>}
-        {/* Yalnızca ana sayfada: her sekmede tekrar etmesi asıl içeriği aşağı itiyordu. */}
-        {tab === "home" && guardian.usesDefaultPassword && !passwordChanged && (
-          <div role="status" className="mb-4 flex items-center gap-3 rounded-2xl bg-[var(--warning-soft)] px-4 py-3 text-[var(--warning-strong)]">
-            <Icon name="shield" className="h-5 w-5 shrink-0" />
-            <p className="min-w-0 flex-1 text-sm font-semibold">Güvenliğin için okulun verdiği ilk şifreyi değiştir.</p>
-            <button type="button" onClick={() => setShowPasswordForm(true)} className="pressable min-h-11 shrink-0 rounded-xl bg-white px-3 text-sm font-bold">Değiştir</button>
-          </div>
-        )}
-
         {tab === "home" && (
           <HomeView
             lessons={calendarQuery.data}

@@ -1,13 +1,10 @@
 namespace Abdera.Api.Shared;
 
-// docs/10-decisions.md Q1 - veli varsayılan şifresi ad soyaddan türer:
-//   {soyad, küçük harf}{adın ilk harfi, küçük}
-// Örn: "Mennan Sevim" -> "sevimm", "Ayşe Nur Çelik" -> "celika".
-// Türkçe karakterler ASCII'ye indirgenir ki veli şifreyi herhangi bir klavyeyle sorunsuz
-// girebilsin; boşluk/tire gibi harf olmayan her şey atılır. Güvenlik: kamuya açık bilgiden
-// türediği için YALNIZCA ilk şifredir - portal, bu şifreyle giren veliye değiştirmesini
-// hatırlatır (GuardianAuth.ChangePasswordAsync). Tek kaynak: giriş yedeği, admin sıfırlama
-// ve "varsayılan şifre mi" denetimi hep bunu kullanır.
+// Velinin ad soyadından türeyen tahmin edilebilir desen:
+//   {soyad, küçük harf}{adın ilk harfi, küçük} - "Ayşe Nur Çelik" -> "celika".
+// Bir dönem ilk şifreydi (docs/10-decisions.md Q1), artık hiçbir veliye şifre olarak verilmez ve
+// girişte kabul edilmez (AX). Tek kullanımı veli kendi şifresini belirlerken bu deseni reddetmek
+// (GuardianAuth.ChangePasswordAsync).
 public static class GuardianPasswordGenerator
 {
     public static string Generate(string firstName, string lastName)

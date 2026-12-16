@@ -6,8 +6,8 @@ import { space } from '@/constants/theme';
 import { errorText } from '@/lib/api';
 import { useSession } from '@/lib/session';
 
-// Şifre değiştirme: personelde ilk girişte zorunlu (mustChangePassword), velide ad soyaddan türeyen
-// ilk şifreyle giriliyorsa (usesDefaultPassword). Kural metnini sunucu döner; burada yalnızca eşleşme.
+// Şifre değiştirme: personelde ilk girişte zorunlu (mustChangePassword), velide WhatsApp
+// koduyla girildiyse (canSetPasswordWithCode). Kural metnini sunucu döner; burada yalnızca eşleşme.
 export function PasswordForm({ onDone }: { onDone?: () => void }) {
   const { session, changePassword } = useSession();
   // AU5: WhatsApp koduyla giren veli mevcut şifreyi bilmiyor; sunucu da sormuyor.

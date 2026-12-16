@@ -307,10 +307,10 @@ export function useResetGuardianPassword() {
 export type GuardianPasswordState = "Default" | "Issued" | "GuardianSet" | "Legacy";
 
 export const GUARDIAN_PASSWORD_STATE_LABEL: Record<GuardianPasswordState, string> = {
-  Default: "Ad soyad şifresi",
+  Default: "Şifre verilmedi",
   Issued: "Okulun verdiği şifre",
   GuardianSet: "Velinin kendi şifresi",
-  Legacy: "Eski şifre",
+  Legacy: "Eski şifre geçersiz",
 };
 
 // docs/10-decisions.md AV: şifreden ayrı ikinci eksen - veli portalı/uygulamayı kullanıyor mu.

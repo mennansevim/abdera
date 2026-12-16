@@ -9,11 +9,6 @@ name: guardian-siblings
     env:
       IDENTIFIER: ${SIBLING_GUARDIAN_PHONE}
       PASSWORD: ${SIBLING_GUARDIAN_PASSWORD}
-- runFlow:
-    file: common/change-password.yaml
-    env:
-      CURRENT: ${SIBLING_GUARDIAN_PASSWORD}
-      NEXT: ${GUARDIAN_NEW_PASSWORD}
 - extendedWaitUntil:
     visible:
       id: student-Deniz

@@ -34,7 +34,7 @@ public class Guardian
     public Guid SecurityStamp { get; private set; }
     // Karar F (ikinci) reversal: veli artık telefon + ŞİFRE ile giriş yapabiliyor
     // (docs/13-toplu-kurulum-ve-fix-list.md). Nullable - şifresi henüz üretilmemiş veli
-    // yalnızca OTP ile girer. Hash IPasswordHasher<Guardian> ile üretilir (OTP kod hash'iyle
+    // yalnızca WhatsApp koduyla girer. Hash IPasswordHasher<Guardian> ile üretilir (OTP kod hash'iyle
     // aynı altyapı), `users` tablosuna hâlâ dokunulmaz.
     public string? PasswordHash { get; private set; }
     // docs/10-decisions.md AA1: okulun verdiği şifre (rastgele 6 hane) yöneticinin tekrar
@@ -43,6 +43,9 @@ public class Guardian
     public string? IssuedPasswordProtected { get; private set; }
     // Veli portaldan kendi şifresini belirledi mi. Okul yeni şifre verince false'a döner.
     public bool PasswordSetByGuardian { get; private set; }
+    // docs/10-decisions.md AX: yalnızca okulun verdiği rastgele şifre ya da velinin kendi belirlediği
+    // şifre geçer. Bu ikisi dışında kalan eski hash'ler ad soyaddan türüyordu, tahmin edilebilir.
+    public bool HasUsablePassword => PasswordHash is not null && (PasswordSetByGuardian || IssuedPasswordProtected is not null);
     // docs/10-decisions.md AV: "Veli girişleri" ekranı velinin portalı/uygulamayı kullanıp
     // kullanmadığını gösterir. İlk giriş veliyi "Aktif" yapar. Oturum 30 gün kalıcı olduğundan
     // son giriş tek başına kullanımı göstermez; son görülme portal/uygulama açılışında
