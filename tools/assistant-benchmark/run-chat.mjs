@@ -2,7 +2,7 @@
 // Asistan sohbet benchmark'ı: cases.json'daki her cümleyi gerçek sohbet ucuna
 // (POST /api/assistant/chat, gerçek dil modeli) tek mesajlık bir sohbet olarak gönderir ve modelin
 // açtığı kartı beklenenle karşılaştırır. Yerel geliştirme ortamı + Ai_Chatbot_ApiKey gerekir
-// (README.md). Her vaka bir model çağrısıdır; 117 vaka birkaç dakika sürer.
+// (README.md). Her vaka bir model çağrısıdır; 116 vaka birkaç dakika sürer.
 //
 //   node tools/assistant-benchmark/run-chat.mjs [--cases cases.json] [--only R] [--api http://localhost:8080]
 //     [--log <API günlüğü>] [--budget <toplam maliyet dosyası>] [--repeat 2]

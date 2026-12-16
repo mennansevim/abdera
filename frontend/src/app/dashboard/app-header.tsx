@@ -21,7 +21,6 @@ const CORE_LINKS: NavItem[] = [
   { href: "/dashboard/students", label: "Öğrenciler", icon: "students", section: "Eğitim" },
   { href: "/dashboard/progress", label: "Gelişim", icon: "activity", section: "Eğitim" },
   { href: "/dashboard/attendance", label: "Yoklama", icon: "check", section: "Eğitim" },
-  { href: "/dashboard/library", label: "Kütüphane", icon: "note", section: "Eğitim" },
   { href: "/dashboard/teachers", label: "Öğretmenler", icon: "teachers", section: "Eğitim" },
   { href: "/dashboard/calendar", label: "Takvim", icon: "calendar", section: "Planlama" },
   { href: "/dashboard/groups", label: "Grup dersleri", icon: "students", section: "Planlama" },
@@ -83,7 +82,6 @@ export function AppShell({ me, children }: { me: Me; children: React.ReactNode }
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
   const [sidebarCollapsed, setSidebarCollapsed] = useSessionState("abdera:sidebar-collapsed", false, sidebarStorageOptions);
-  const isLibrary = pathname.startsWith("/dashboard/library");
   const isAdmin = me.role === "Admin";
   const alerts = useAdminAlerts(isAdmin);
   // "Öğretmenler" sayfası öğretmen isim/branş dizini olsa da - kullanıcı isteği üzerine
@@ -221,7 +219,7 @@ export function AppShell({ me, children }: { me: Me; children: React.ReactNode }
         <WhatsNewDialog me={me} />
         <MobileAssistantButton />
 
-        <main className={isLibrary ? "mx-auto min-h-dvh w-full max-w-[94rem] px-3 pb-24 pt-3 lg:p-4" : `mx-auto w-full max-w-[94rem] px-4 pb-24 sm:px-6 lg:min-h-dvh lg:px-6 lg:pb-8 lg:pt-5 xl:px-8 ${me.role === "Teacher" ? "min-h-dvh pt-4" : "min-h-[calc(100dvh-4rem)] pt-5"}`}>
+        <main className={`mx-auto w-full max-w-[94rem] px-4 pb-24 sm:px-6 lg:min-h-dvh lg:px-6 lg:pb-8 lg:pt-5 xl:px-8 ${me.role === "Teacher" ? "min-h-dvh pt-4" : "min-h-[calc(100dvh-4rem)] pt-5"}`}>
           {children}
         </main>
 

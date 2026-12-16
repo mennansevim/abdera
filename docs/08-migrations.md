@@ -135,10 +135,12 @@ sonrası eski davranışı isteyen bir revert `TuitionPricer.LoadAsync`'i de ger
 
 ## library_score_files (nota kitabı eser PDF'leri)
 
-**AddLibraryScoreFiles** (Library modülü, `Modules/Library/Persistence/Migrations`): okulun
+> Modül kaldırıldı (`docs/10-decisions.md` AY); tablo bir sonraki sürümde düşürülecek.
+
+**AddLibraryScoreFiles** (`Persistence/Migrations`): okulun
 yayıncı izniyle okul içinde kullandığı basılı nota kitaplarından eser başına PDF. Dosyalar
 repo herkese açık olduğu için repoya girmez; bu tabloda durur ve yalnızca giriş yapmış
-öğretmen/yönetici oturumuna sunulur (`Modules/Library/Features/ScoreFiles.cs`). Kitap başına
+öğretmen/yönetici oturumuna sunulurdu. Kitap başına
 değil eser başına satır tutulur: Vercel'de istek/yanıt gövdesi 4,5 MB ile sınırlı, kitaplar 9-11 MB.
 
 ```
@@ -148,9 +150,9 @@ CHECK (size_bytes > 0)
 CHECK (page_count > 0)
 ```
 
-`entry_id` frontend'deki `school-books.json` eser kimliğidir (`book-<kitap>-<no>`); katalog
+`entry_id` frontend'deki (kaldırılan) `school-books.json` eser kimliğidir (`book-<kitap>-<no>`); katalog
 kodda, dosya veritabanında. Kişiye/derse/aidata referans vermediği için `PersonEraser` kapsamı
-dışında. Dosyalar `tools/import-score-pdfs.py` ile kitap PDF'inden bölünüp yüklenir.
+dışında. Dosyalar kitap PDF'inden bölünüp yüklenmişti.
 
 ## progress_summaries ("Genel gelişim" AI yorumu önbelleği)
 
@@ -196,7 +198,9 @@ iki tabloyu düşürür (yerelde ileri-geri-ileri denendi).
 
 ## library_pieces, library_suggestions (okulun eklediği eserler, öğrenciye öneri)
 
-**AddLibraryPiecesAndSuggestions** (Library modülü): öğretmen/yöneticinin kütüphaneye kendisinin
+> Modül kaldırıldı (`docs/10-decisions.md` AY); tablo bir sonraki sürümde düşürülecek.
+
+**AddLibraryPiecesAndSuggestions** (`Persistence/Migrations`): öğretmen/yöneticinin kütüphaneye kendisinin
 eklediği eserler (katalogda olmayan repertuvar, örn. bateri) ve kütüphaneden öğrenciye öneri.
 Aynı migration `library_score_files.page_count`'u null yapar: tarayıcıdan yüklenen PDF'in sayfa
 sayısı bilinmez (PDF kütüphanesi eklemedik).
@@ -448,3 +452,14 @@ veli boş kalır. `Down()` üç kolonu düşürür; satır silinmez.
 şifresi olmayan velilerin (`password_hash` boş ya da AA öncesi desenden kalma hash) `security_stamp`'i
 yenilenir, böylece tahmin edilebilir şifreyle açılmış oturumlar düşer. Şifre kolonlarına dokunulmaz.
 `Down()` boştur: kapatılan oturum geri açılamaz.
+
+## Kütüphane modülünün kaldırılması (AY)
+
+**RemoveLibraryModel** (`Persistence/Migrations`): `Up()` ve `Down()` bilerek boştur, yalnızca EF model
+snapshot'ını günceller. `library_score_files`, `library_pieces` ve `library_suggestions` verileriyle
+birlikte bir sürüm daha durur (expand/contract).
+
+**Kalan adım (sonraki sürüm):** tablolar artık modelde olmadığı için EF düşürme kodunu kendisi üretmez.
+Boş bir migration açılıp `Up()`'a üç `DropTable` elle yazılır; aynı değişiklikte `PersonEraser`'daki dört
+`library_*` ifadesi ve `PersonDeletionFlowTests`'teki öneri satırı kaldırılır. Nota PDF'leri repoda
+yoktur, düşürmeden sonra yalnızca veritabanı yedeğinden döner.

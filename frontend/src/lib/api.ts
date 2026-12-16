@@ -41,6 +41,13 @@ export class ApiError extends Error {
   }
 }
 
+// Sunucunun söylediği en açık nedeni gösterir (önce alan hatası); API'den gelmeyen hatada fallback.
+export function errorMessage(error: unknown, fallback: string) {
+  if (!(error instanceof ApiError)) return fallback;
+  const fieldError = error.errors ? Object.values(error.errors)[0]?.[0] : undefined;
+  return fieldError ?? error.detail ?? error.title ?? fallback;
+}
+
 // Gövdesiz hata yanıtları için okunabilir karşılıklar. Backend'in çoğu hatası RFC 7807
 // ProblemDetails taşır, ama altyapı katmanından gelen bazı yanıtlar (rate limiter, proxy,
 // 404) boş gövdeyle döner - o durumda ekranda yalnızca "Bir hata oluştu" görünüyordu ve

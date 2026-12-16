@@ -77,8 +77,7 @@ loadtest/results/
 tools/bulk-seed/sample-credentials.json
 tools/bulk-seed/last-run-report.*
 
-# Nota kitabı PDF'leri yayıncı izniyle yalnızca okul içinde kullanılır; repo herkese açık.
-# Dosyalar veritabanında durur (tools/import-score-pdfs.py), buraya asla girmez.
+# PDF'ler (örn. yayıncı izinli nota kitapları) repoya girmez; repo herkese açık.
 *.pdf
 .venv/
 

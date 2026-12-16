@@ -92,7 +92,6 @@
     { "id": "N06", "category": "Yönlendirme", "role": "Admin", "text": "Ders notu nasıl yazılır", "expected": { "kind": "Navigate", "navigation": "progress" } },
     { "id": "N07", "category": "Yönlendirme", "role": "Admin", "text": "Grup dersleri nerede", "expected": { "kind": "Navigate", "navigation": "groups" } },
     { "id": "N08", "category": "Yönlendirme", "role": "Admin", "text": "Şifremi nasıl değiştiririm", "expected": { "kind": "Navigate", "navigation": "settings" } },
-    { "id": "N09", "category": "Yönlendirme", "role": "Admin", "text": "Kütüphane", "expected": { "kind": "Navigate", "navigation": "library" } },
     { "id": "N10", "category": "Yönlendirme", "role": "Admin", "text": "Yeni öğrenci nasıl kaydedilir", "expected": { "kind": "Navigate", "navigation": "students-new" } },
     { "id": "N11", "category": "Yönlendirme", "role": "Admin", "text": "Banka hareketlerine nereden bakarım", "expected": { "kind": "Navigate", "navigation": "banking" } },
     { "id": "N12", "category": "Yönlendirme", "role": "Admin", "text": "WhatsApp mesajları nerede", "expected": { "kind": "Navigate", "navigation": "notifications" } },

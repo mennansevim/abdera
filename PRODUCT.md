@@ -31,7 +31,7 @@ Tek bir okulun kendi gerçek işleyişine göre yazılmış bir araç, genel bir
 ## Operating Context
 
 - **Branşlar:** Birebir müzik dersleri (piyano, gitar, keman, bateri) ve grup olarak verilen resim atölyesi (6 kişi, 90 dakika). Müzik kursları her zaman Birebir.
-- **Ekranlar:** Bugün, Öğrenciler, Gelişim, Yoklama, Kütüphane, Öğretmenler, Performans, Takvim, Grup dersleri, Yıl Sonu Gösterisi, Müsaitlik, Aidatlar (Aidatlar + Fiyat politikası), Gelir ve gider, Mesaj Merkezi, Banka, Yedekleme, Ayarlar, Hata bildir, Asistan.
+- **Ekranlar:** Bugün, Öğrenciler, Gelişim, Yoklama, Öğretmenler, Performans, Takvim, Grup dersleri, Yıl Sonu Gösterisi, Müsaitlik, Aidatlar (Aidatlar + Fiyat politikası), Gelir ve gider, Mesaj Merkezi, Banka, Yedekleme, Ayarlar, Hata bildir, Asistan.
 - **Zaman:** Okul saati `Europe/Istanbul`. Dersler ağırlıkla hafta içi akşamları ve cumartesi.
 - **Dış kanallar:** Veliye WhatsApp (Meta Cloud API; geliştirmede sahte istemci). Gelen havale sanal IBAN üzerinden otomatik eşleşebiliyor; belirsiz durumda işlem yöneticinin incelemesine düşüyor.
 - **Yayın:** Hetzner sunucusunda docker compose, tek alan adı (Caddy).
@@ -39,7 +39,7 @@ Tek bir okulun kendi gerçek işleyişine göre yazılmış bir araç, genel bir
 ## Capabilities and Constraints
 
 - Ders takvimi ve tekrarlayan seriler, sürükle-bırak ile taşıma, telafi planlama, öğretmen izni ve okul tatili.
-- Yoklama (Geldi / Gelmedi / Mazeretli), veli RSVP'si, gelişim notları, eser kütüphanesi.
+- Yoklama (Geldi / Gelmedi / Mazeretli), veli RSVP'si, gelişim notları.
 - Aidat ve tahsilat:
   - Arayüzün tek tahsilat yolu var.
   - Durum dili dört kelime: Ödenmedi · Yaklaşıyor · Tamam · Başlamadı.

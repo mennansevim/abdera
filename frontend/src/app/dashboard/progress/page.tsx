@@ -5,7 +5,6 @@ import { Suspense, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { Icon } from "@/components/icons";
 import { QuickNoteBar, type QuickNotePatch } from "@/components/quick-note-bar";
-import { StudentLibrarySuggestions } from "@/components/music-library/student-suggestions";
 import { FormActions, FormMessage, Modal, PageHeader } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { byDisplayName, useStudents, useTeacherOverviews, type Student, type Teacher } from "@/lib/people";
@@ -206,7 +205,6 @@ function ProgressPageContent() {
               onLastWorkedFrom={setLastWorkedFrom}
               onClearFilters={clearFilters}
             />
-            <StudentLibrarySuggestions key={`suggestions-${activeStudent.id}`} studentId={activeStudent.id} />
             <div className="app-card p-4">
               <StudentAudioClipsPanel key={`audio-${activeStudent.id}`} studentId={activeStudent.id} isAdmin={isAdmin} />
             </div>

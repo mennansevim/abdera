@@ -4,7 +4,7 @@ import { useState } from "react";
 import { DUE_BUCKET_LABEL, openDueLines, type AssistantStudent, type DueBucket, type DueLine } from "@/lib/assistant";
 import { COURSE_KIND_LABEL, PAYMENT_REMINDER_OUTCOME_TEXT, useBillingDues, useSendPaymentReminder, type PaymentReminderOutcome } from "@/lib/billing";
 import { formatDay, formatMoney, formatPeriod } from "@/lib/billing-format";
-import { errorMessage } from "@/lib/library";
+import { errorMessage } from "@/lib/api";
 import { Actions, AssistantCard, ConfirmBox, DoneLine, ErrorLine, GoLink, Loading, StudentHeading } from "./shared";
 
 // "Aidat günü gelenleri listele": vadesi geçmiş ve 7 gün içinde gelen ödenmemiş aidatlar

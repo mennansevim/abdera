@@ -5,7 +5,7 @@ import { Icon } from "@/components/icons";
 import { MonthInput } from "@/components/month-input";
 import { fromIsoDate, relativeWeekName } from "@/components/week-picker";
 import { FormActions, FormMessage } from "@/components/ui";
-import { errorMessage } from "@/lib/library";
+import { errorMessage } from "@/lib/api";
 import {
   formatDayMonth, formatPayWeek, payoutMoney, shiftWeekStart,
   useCreateTeacherGroupPayout, useCreateTeacherPayout, useSetTeacherPayRate, useTeacherGroupMonth, useTeacherPayoutWeek,

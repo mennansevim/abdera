@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { addDays, dayLabel, hasPassed, hhmm, localDateKey, type AssistantMove, type AssistantStudent } from "@/lib/assistant";
 import { useRescheduleLesson } from "@/lib/attendance";
-import { errorMessage } from "@/lib/library";
+import { errorMessage } from "@/lib/api";
 import { useRescheduleLessonSeries, useTeacherAvailability, useUpdateLesson, type CalendarLesson, type StudentLessonSeries, type TeacherAvailability } from "@/lib/scheduling";
 import { checkManualSlot, findOpenSlots, findRecurringSlots, type SuggestedSlot } from "@/lib/smart-scheduling";
 import { useMe } from "@/lib/use-auth";

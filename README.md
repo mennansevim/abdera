@@ -315,13 +315,6 @@ docker compose up
 
 İlk giriş: `.env`'deki `Bootstrap__AdminEmail` / `Bootstrap__AdminPassword` ile — yalnızca `users` tablosu boşken bir kere çalışır, ilk girişte kalıcı şifre belirlemen istenir.
 
-Nota kitabı PDF'leri (okulun yayıncı izniyle yalnızca okul içinde kullandığı kitaplar) repoya **girmez** — repo herkese açık. Kitap PDF'i eser eser bölünüp veritabanına yüklenir ve yalnızca giriş yapmış öğretmen/yönetici açabilir; herkese açık `/kutuphane` sayfasında kitap eseri hiç görünmez. Sayfa aralıkları `frontend/src/data/school-books.json`'da. Yükleme (yerelde `--dev-login`, canlıda `--api https://...` ile yönetici e-postası/şifresi sorulur):
-
-```bash
-python3 -m venv .venv && .venv/bin/pip install pypdf
-.venv/bin/python tools/import-score-pdfs.py --dev-login --book piyano-albumu="/yol/Piyano Albümü.pdf"
-```
-
 Yerelde şifresiz giriş: `.env`'e `Auth__DevLogin__Enabled=true` ekle (`ASPNETCORE_ENVIRONMENT=Development` ile birlikte). Giriş ekranı `localhost`'tan açıldığında e-posta/şifre yerine seçili rolün hesaplarını listeleyen bir seçici çıkar; hesabı seçip **Giriş yap**'a basmak şifre sormadan oturum açar ("Şifreyle giriş yap" normal forma döner). Uçlar (`GET /api/dev/auth/accounts`, `POST /api/dev/auth/login`) başka hiçbir ortamda kayıtlı değildir; bayrak Production'da açık gelirse API hiç başlamaz.
 
 WhatsApp geliştirmesi Meta hesabı olmadan yapılabilir: `WhatsApp__Provider=Fake` (varsayılan) giden mesajları loglar, gerçek bir API çağrısı yapmaz. Gelen webhook'u taklit eden dev-only uç noktalar (`POST /api/dev/whatsapp/simulate-text`, `simulate-rsvp` — yalnızca Development ortamı) RSVP/opt-out/deterministik intent akışlarını Meta hesabı olmadan uçtan uca test etmeyi sağlıyor. Ayrıntı: [`docs/06-whatsapp.md`](docs/06-whatsapp.md).

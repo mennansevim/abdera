@@ -9,11 +9,11 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
 
-namespace Abdera.Api.Modules.Library.Persistence.Migrations
+namespace Abdera.Api.Persistence.Migrations
 {
     [DbContext(typeof(AbderaDbContext))]
-    [Migration("20260924132019_AddLibraryScoreFiles")]
-    partial class AddLibraryScoreFiles
+    [Migration("20261216072349_RemoveLibraryModel")]
+    partial class RemoveLibraryModel
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -105,6 +105,41 @@ namespace Abdera.Api.Modules.Library.Persistence.Migrations
                     b.ToTable("lesson_rsvps", (string)null);
                 });
 
+            modelBuilder.Entity("Abdera.Api.Modules.Attendance.Domain.ManualAttendanceEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<Guid>("EnrollmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("enrollment_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EnrollmentId", "Date")
+                        .IsUnique();
+
+                    b.ToTable("manual_attendance_entries", (string)null);
+                });
+
             modelBuilder.Entity("Abdera.Api.Modules.Auth.Domain.AuditLog", b =>
                 {
                     b.Property<Guid>("Id")
@@ -162,6 +197,11 @@ namespace Abdera.Api.Modules.Library.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<string>("DisplayName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("display_name");
+
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasMaxLength(320)
@@ -184,6 +224,11 @@ namespace Abdera.Api.Modules.Library.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("password_hash");
+
+                    b.Property<string>("PhoneNumber")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("phone_number");
 
                     b.Property<string>("Role")
                         .IsRequired()
@@ -351,6 +396,10 @@ namespace Abdera.Api.Modules.Library.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<DateOnly?>("CycleBillingStartsOn")
+                        .HasColumnType("date")
+                        .HasColumnName("cycle_billing_starts_on");
 
                     b.Property<int>("DueDayOfMonth")
                         .HasColumnType("integer")
@@ -607,6 +656,49 @@ namespace Abdera.Api.Modules.Library.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Abdera.Api.Modules.Billing.Domain.PaymentDateCorrection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly>("CorrectedDate")
+                        .HasColumnType("date")
+                        .HasColumnName("corrected_date");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid>("PaymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("payment_id");
+
+                    b.Property<DateOnly>("PreviousDate")
+                        .HasColumnType("date")
+                        .HasColumnName("previous_date");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PaymentId", "CreatedAt");
+
+                    b.ToTable("payment_date_corrections", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_payment_date_corrections_changed", "corrected_date <> previous_date");
+                        });
+                });
+
             modelBuilder.Entity("Abdera.Api.Modules.Billing.Domain.PrepayDiscountTier", b =>
                 {
                     b.Property<Guid>("Id")
@@ -641,6 +733,14 @@ namespace Abdera.Api.Modules.Library.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<Guid?>("AccruedLessonId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("accrued_lesson_id");
+
+                    b.Property<DateOnly?>("AccruedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("accrued_on");
 
                     b.Property<decimal>("Amount")
                         .HasColumnType("numeric(12,2)")
@@ -729,6 +829,323 @@ namespace Abdera.Api.Modules.Library.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Abdera.Api.Modules.Billing.Domain.RecurringExpense", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("category");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("recurring_expenses", (string)null);
+                });
+
+            modelBuilder.Entity("Abdera.Api.Modules.Billing.Domain.RecurringExpenseAmount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasDefaultValue("TRY")
+                        .HasColumnName("currency");
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_from");
+
+                    b.Property<DateOnly?>("EffectiveUntil")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_until");
+
+                    b.Property<decimal>("MonthlyAmount")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("monthly_amount");
+
+                    b.Property<Guid>("RecurringExpenseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recurring_expense_id");
+
+                    b.Property<DateTimeOffset?>("SupersededAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("superseded_at");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecurringExpenseId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_recurring_expense_amounts_one_open")
+                        .HasFilter("effective_until IS NULL AND superseded_at IS NULL");
+
+                    b.HasIndex("RecurringExpenseId", "EffectiveFrom");
+
+                    b.ToTable("recurring_expense_amounts", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_recurring_expense_amounts_amount", "monthly_amount > 0");
+
+                            t.HasCheckConstraint("CK_recurring_expense_amounts_range", "effective_until IS NULL OR effective_until >= effective_from");
+                        });
+                });
+
+            modelBuilder.Entity("Abdera.Api.Modules.Billing.Domain.TeacherMonthlyGroupPayout", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<decimal>("ComputedAmount")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("computed_amount");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasDefaultValue("TRY")
+                        .HasColumnName("currency");
+
+                    b.Property<Guid>("ExpenseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("expense_id");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
+                    b.Property<DateOnly>("PaidOn")
+                        .HasColumnType("date")
+                        .HasColumnName("paid_on");
+
+                    b.Property<string>("Period")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)")
+                        .HasColumnName("period");
+
+                    b.Property<int>("ReceivableCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("receivable_count");
+
+                    b.Property<decimal>("RevenueBase")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("revenue_base");
+
+                    b.Property<decimal>("SharePercent")
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("share_percent");
+
+                    b.Property<Guid>("TeacherId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("teacher_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TeacherId", "Period")
+                        .IsUnique()
+                        .HasDatabaseName("ix_teacher_monthly_group_payouts_teacher_period");
+
+                    b.ToTable("teacher_monthly_group_payouts", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_teacher_monthly_group_payouts_amount", "amount > 0");
+
+                            t.HasCheckConstraint("CK_teacher_monthly_group_payouts_revenue", "revenue_base > 0");
+
+                            t.HasCheckConstraint("CK_teacher_monthly_group_payouts_share", "share_percent > 0 AND share_percent <= 100");
+                        });
+                });
+
+            modelBuilder.Entity("Abdera.Api.Modules.Billing.Domain.TeacherPayRate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("AmountPerLesson")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("amount_per_lesson");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasDefaultValue("TRY")
+                        .HasColumnName("currency");
+
+                    b.Property<Guid>("TeacherId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("teacher_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TeacherId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_teacher_pay_rates_teacher");
+
+                    b.ToTable("teacher_pay_rates", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_teacher_pay_rates_amount", "amount_per_lesson > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Abdera.Api.Modules.Billing.Domain.TeacherWeeklyPayout", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<decimal>("ComputedAmount")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("computed_amount");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasDefaultValue("TRY")
+                        .HasColumnName("currency");
+
+                    b.Property<Guid>("ExpenseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("expense_id");
+
+                    b.Property<int>("LessonCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("lesson_count");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
+                    b.Property<DateOnly>("PaidOn")
+                        .HasColumnType("date")
+                        .HasColumnName("paid_on");
+
+                    b.Property<decimal>("RatePerLesson")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("rate_per_lesson");
+
+                    b.Property<Guid>("TeacherId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("teacher_id");
+
+                    b.Property<DateOnly>("WeekEnd")
+                        .HasColumnType("date")
+                        .HasColumnName("week_end");
+
+                    b.Property<DateOnly>("WeekStart")
+                        .HasColumnType("date")
+                        .HasColumnName("week_start");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WeekStart");
+
+                    b.HasIndex("TeacherId", "WeekStart")
+                        .IsUnique()
+                        .HasDatabaseName("ix_teacher_weekly_payouts_teacher_week");
+
+                    b.ToTable("teacher_weekly_payouts", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_teacher_weekly_payouts_amount", "amount > 0");
+
+                            t.HasCheckConstraint("CK_teacher_weekly_payouts_lessons", "lesson_count > 0");
+
+                            t.HasCheckConstraint("CK_teacher_weekly_payouts_week", "week_end > week_start");
+                        });
+                });
+
             modelBuilder.Entity("Abdera.Api.Modules.Billing.Domain.TuitionRate", b =>
                 {
                     b.Property<Guid>("Id")
@@ -788,52 +1205,6 @@ namespace Abdera.Api.Modules.Library.Persistence.Migrations
                             t.HasCheckConstraint("CK_tuition_rates_amount", "monthly_amount >= 0");
 
                             t.HasCheckConstraint("CK_tuition_rates_effective_range", "effective_until IS NULL OR effective_until >= effective_from");
-                        });
-                });
-
-            modelBuilder.Entity("Abdera.Api.Modules.Library.Domain.ScoreFile", b =>
-                {
-                    b.Property<string>("EntryId")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)")
-                        .HasColumnName("entry_id");
-
-                    b.Property<byte[]>("Content")
-                        .IsRequired()
-                        .HasColumnType("bytea")
-                        .HasColumnName("content");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<int>("PageCount")
-                        .HasColumnType("integer")
-                        .HasColumnName("page_count");
-
-                    b.Property<int>("SizeBytes")
-                        .HasColumnType("integer")
-                        .HasColumnName("size_bytes");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("updated_at");
-
-                    b.Property<Guid?>("UploadedBy")
-                        .HasColumnType("uuid")
-                        .HasColumnName("uploaded_by");
-
-                    b.Property<Guid>("Version")
-                        .HasColumnType("uuid")
-                        .HasColumnName("version");
-
-                    b.HasKey("EntryId");
-
-                    b.ToTable("library_score_files", null, t =>
-                        {
-                            t.HasCheckConstraint("ck_library_score_files_pages", "page_count > 0");
-
-                            t.HasCheckConstraint("ck_library_score_files_size", "size_bytes > 0");
                         });
                 });
 
@@ -1041,6 +1412,47 @@ namespace Abdera.Api.Modules.Library.Persistence.Migrations
                     b.ToTable("staff_notifications", (string)null);
                 });
 
+            modelBuilder.Entity("Abdera.Api.Modules.Messaging.Domain.StaffNotificationPreference", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("EmailEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("email_enabled");
+
+                    b.Property<string>("Topic")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("topic");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<bool>("WhatsAppEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("whatsapp_enabled");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "Topic")
+                        .IsUnique();
+
+                    b.ToTable("staff_notification_preferences", (string)null);
+                });
+
             modelBuilder.Entity("Abdera.Api.Modules.Messaging.Domain.WhatsAppMessage", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1188,6 +1600,177 @@ namespace Abdera.Api.Modules.Library.Persistence.Migrations
                     b.ToTable("backup_runs", (string)null);
                 });
 
+            modelBuilder.Entity("Abdera.Api.Modules.Ops.Domain.BugReport", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AppVersion")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("app_version");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("description");
+
+                    b.Property<DateTimeOffset?>("FeedbackAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("feedback_at");
+
+                    b.Property<string>("FeedbackNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("feedback_note");
+
+                    b.Property<int?>("GithubIssueNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("github_issue_number");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("PagePath")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("page_path");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("resolved_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("TriageNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("triage_note");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UserAgent")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("user_agent");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedByUserId", "Status");
+
+                    b.HasIndex("Status", "CreatedAt");
+
+                    b.ToTable("bug_reports", (string)null);
+                });
+
+            modelBuilder.Entity("Abdera.Api.Modules.Ops.Domain.DataExport", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<byte[]>("Content")
+                        .HasColumnType("bytea")
+                        .HasColumnName("content");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("error_message");
+
+                    b.Property<string>("FileName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("file_name");
+
+                    b.Property<Guid?>("RequestedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by");
+
+                    b.Property<int?>("SizeBytes")
+                        .HasColumnType("integer")
+                        .HasColumnName("size_bytes");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.ToTable("data_exports", (string)null);
+                });
+
+            modelBuilder.Entity("Abdera.Api.Modules.Ops.Domain.JobHeartbeat", b =>
+                {
+                    b.Property<string>("JobName")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("job_name");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("last_error");
+
+                    b.Property<DateTimeOffset?>("LastFailedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_failed_at");
+
+                    b.Property<DateTimeOffset?>("LastSucceededAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_succeeded_at");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("JobName");
+
+                    b.ToTable("job_heartbeats", (string)null);
+                });
+
             modelBuilder.Entity("Abdera.Api.Modules.Ops.Domain.SystemHealthStatus", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1237,6 +1820,20 @@ namespace Abdera.Api.Modules.Library.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<DateOnly?>("CycleStartsOn")
+                        .HasColumnType("date")
+                        .HasColumnName("cycle_starts_on");
+
+                    b.Property<string>("EndNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("end_note");
+
+                    b.Property<string>("EndReason")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("end_reason");
+
                     b.Property<DateOnly?>("EndedAt")
                         .HasColumnType("date")
                         .HasColumnName("ended_at");
@@ -1244,6 +1841,11 @@ namespace Abdera.Api.Modules.Library.Persistence.Migrations
                     b.Property<Guid>("InstrumentId")
                         .HasColumnType("uuid")
                         .HasColumnName("instrument_id");
+
+                    b.Property<string>("InstrumentVariant")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("instrument_variant");
 
                     b.Property<decimal?>("ManualDiscountPercent")
                         .HasColumnType("numeric(5,2)")
@@ -1290,6 +1892,8 @@ namespace Abdera.Api.Modules.Library.Persistence.Migrations
 
                     b.ToTable("enrollments", null, t =>
                         {
+                            t.HasCheckConstraint("CK_enrollments_end_reason_only_when_ended", "(end_reason IS NULL AND end_note IS NULL) OR status = 'Ended'");
+
                             t.HasCheckConstraint("CK_enrollments_manual_discount_percent", "manual_discount_percent IS NULL OR (manual_discount_percent >= 0 AND manual_discount_percent <= 100)");
                         });
                 });
@@ -1313,11 +1917,23 @@ namespace Abdera.Api.Modules.Library.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<DateTimeOffset?>("FirstLoginAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_login_at");
+
                     b.Property<string>("FirstName")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("first_name");
+
+                    b.Property<string>("IssuedPasswordProtected")
+                        .HasColumnType("text")
+                        .HasColumnName("issued_password_protected");
+
+                    b.Property<DateTimeOffset?>("LastLoginAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_login_at");
 
                     b.Property<string>("LastName")
                         .IsRequired()
@@ -1325,15 +1941,25 @@ namespace Abdera.Api.Modules.Library.Persistence.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("last_name");
 
+                    b.Property<DateTimeOffset?>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen_at");
+
                     b.Property<bool>("NotificationConsent")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
-                        .HasDefaultValue(true)
+                        .HasDefaultValue(false)
                         .HasColumnName("notification_consent");
 
                     b.Property<string>("PasswordHash")
                         .HasColumnType("text")
                         .HasColumnName("password_hash");
+
+                    b.Property<bool>("PasswordSetByGuardian")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("password_set_by_guardian");
 
                     b.Property<string>("PhoneNumber")
                         .IsRequired()
@@ -1350,6 +1976,12 @@ namespace Abdera.Api.Modules.Library.Persistence.Migrations
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
+
+                    b.Property<bool>("WelcomeMessagePending")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("welcome_message_pending");
 
                     b.Property<bool>("WhatsappEnabled")
                         .ValueGeneratedOnAdd()
@@ -1521,6 +2153,16 @@ namespace Abdera.Api.Modules.Library.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<DateTimeOffset?>("AudioConsentUpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("audio_consent_updated_at");
+
+                    b.Property<bool>("AudioRecordingConsent")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("audio_recording_consent");
+
                     b.Property<DateOnly>("BirthDate")
                         .HasColumnType("date")
                         .HasColumnName("birth_date");
@@ -1671,6 +2313,11 @@ namespace Abdera.Api.Modules.Library.Persistence.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("last_name");
 
+                    b.Property<string>("PhoneNumber")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("phone_number");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -1709,6 +2356,271 @@ namespace Abdera.Api.Modules.Library.Persistence.Migrations
                     b.HasIndex("InstrumentId");
 
                     b.ToTable("teacher_instruments", (string)null);
+                });
+
+            modelBuilder.Entity("Abdera.Api.Modules.Profitability.Domain.GrowthIdea", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int?>("AlreadyComingPercent")
+                        .HasColumnType("integer")
+                        .HasColumnName("already_coming_percent");
+
+                    b.Property<string>("BranchName")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("branch_name");
+
+                    b.Property<string>("CourseKind")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("course_kind");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency");
+
+                    b.Property<int?>("DiscountMonths")
+                        .HasColumnType("integer")
+                        .HasColumnName("discount_months");
+
+                    b.Property<decimal?>("DiscountPercent")
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("discount_percent");
+
+                    b.Property<Guid?>("InstrumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("instrument_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<int?>("LostStudents")
+                        .HasColumnType("integer")
+                        .HasColumnName("lost_students");
+
+                    b.Property<decimal?>("MonthlyAmount")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("monthly_amount");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("note");
+
+                    b.Property<decimal?>("OneTimeCost")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("one_time_cost");
+
+                    b.Property<decimal?>("PriceChangePercent")
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("price_change_percent");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<int?>("Students")
+                        .HasColumnType("integer")
+                        .HasColumnName("students");
+
+                    b.Property<decimal?>("TeacherRatePerLesson")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("teacher_rate_per_lesson");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InstrumentId");
+
+                    b.ToTable("growth_ideas", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_growth_ideas_one_time_cost", "one_time_cost IS NULL OR one_time_cost >= 0");
+
+                            t.HasCheckConstraint("ck_growth_ideas_students", "students IS NULL OR students BETWEEN 1 AND 200");
+                        });
+                });
+
+            modelBuilder.Entity("Abdera.Api.Modules.Profitability.Domain.ProfitCommentary", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("model");
+
+                    b.Property<string>("Period")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)")
+                        .HasColumnName("period");
+
+                    b.Property<int>("RefreshCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("refresh_count");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("text");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Period")
+                        .IsUnique();
+
+                    b.ToTable("profit_commentaries", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_profit_commentaries_refresh_count", "refresh_count BETWEEN 0 AND 3");
+                        });
+                });
+
+            modelBuilder.Entity("Abdera.Api.Modules.Progress.Domain.AudioClip", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("BackedUpAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("backed_up_at");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("content_type");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<int>("DurationSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("duration_seconds");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("file_name");
+
+                    b.Property<Guid?>("LessonId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lesson_id");
+
+                    b.Property<string>("PieceTitle")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("piece_title");
+
+                    b.Property<Guid?>("SharedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("shared_by_user_id");
+
+                    b.Property<DateTimeOffset?>("SharedWithGuardianAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("shared_with_guardian_at");
+
+                    b.Property<int>("SizeBytes")
+                        .HasColumnType("integer")
+                        .HasColumnName("size_bytes");
+
+                    b.Property<bool>("Starred")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("starred");
+
+                    b.Property<Guid>("StudentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("student_id");
+
+                    b.Property<Guid?>("TeacherId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("teacher_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_audio_clips_not_backed_up")
+                        .HasFilter("backed_up_at IS NULL");
+
+                    b.HasIndex("FileName")
+                        .IsUnique();
+
+                    b.HasIndex("LessonId");
+
+                    b.HasIndex("StudentId", "CreatedAt");
+
+                    b.ToTable("audio_clips", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_audio_clips_duration", "duration_seconds BETWEEN 1 AND 60");
+
+                            t.HasCheckConstraint("ck_audio_clips_size", "size_bytes > 0 AND size_bytes <= 409600");
+                        });
                 });
 
             modelBuilder.Entity("Abdera.Api.Modules.Progress.Domain.LessonNote", b =>
@@ -1785,6 +2697,10 @@ namespace Abdera.Api.Modules.Library.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("practiced");
 
+                    b.Property<int?>("Rating")
+                        .HasColumnType("integer")
+                        .HasColumnName("rating");
+
                     b.Property<Guid>("TeacherId")
                         .HasColumnType("uuid")
                         .HasColumnName("teacher_id");
@@ -1797,7 +2713,10 @@ namespace Abdera.Api.Modules.Library.Persistence.Migrations
 
                     b.HasIndex("LessonId");
 
-                    b.ToTable("lesson_notes", (string)null);
+                    b.ToTable("lesson_notes", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_lesson_notes_rating", "rating IS NULL OR rating BETWEEN 1 AND 5");
+                        });
                 });
 
             modelBuilder.Entity("Abdera.Api.Modules.Progress.Domain.PracticeAssignment", b =>
@@ -1897,6 +2816,68 @@ namespace Abdera.Api.Modules.Library.Persistence.Migrations
                     b.ToTable("practice_journal_entries", (string)null);
                 });
 
+            modelBuilder.Entity("Abdera.Api.Modules.Progress.Domain.ProgressSummary", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("model");
+
+                    b.Property<DateOnly>("PeriodStart")
+                        .HasColumnType("date")
+                        .HasColumnName("period_start");
+
+                    b.Property<DateTimeOffset>("SourceLatestNoteAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("source_latest_note_at");
+
+                    b.Property<int>("SourceNoteCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("source_note_count");
+
+                    b.Property<Guid>("StudentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("student_id");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("summary");
+
+                    b.Property<Guid?>("TeacherId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("teacher_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TeacherId");
+
+                    b.HasIndex("StudentId", "TeacherId", "PeriodStart")
+                        .IsUnique();
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("StudentId", "TeacherId", "PeriodStart"), false);
+
+                    b.ToTable("progress_summaries", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_progress_summaries_source_note_count", "source_note_count > 0");
+                        });
+                });
+
             modelBuilder.Entity("Abdera.Api.Modules.Progress.Domain.SkillAssessment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1980,6 +2961,83 @@ namespace Abdera.Api.Modules.Library.Persistence.Migrations
                     b.HasIndex("InstrumentId");
 
                     b.ToTable("skill_definitions", (string)null);
+                });
+
+            modelBuilder.Entity("Abdera.Api.Modules.Progress.Domain.TermReport", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("comment");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("EnrollmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("enrollment_id");
+
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("published_at");
+
+                    b.Property<Guid?>("PublishedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("published_by_user_id");
+
+                    b.Property<string>("SnapshotJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("snapshot_json");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("StudentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("student_id");
+
+                    b.Property<Guid>("TeacherId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("teacher_id");
+
+                    b.Property<string>("Term")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("term");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudentId");
+
+                    b.HasIndex("EnrollmentId", "Term")
+                        .IsUnique();
+
+                    b.HasIndex("TeacherId", "Term");
+
+                    b.ToTable("term_reports", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_term_reports_published_complete", "status <> 'Published' OR (comment IS NOT NULL AND snapshot_json IS NOT NULL AND published_at IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Abdera.Api.Modules.Scheduling.Domain.Lesson", b =>
@@ -2101,6 +3159,85 @@ namespace Abdera.Api.Modules.Library.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Abdera.Api.Modules.Scheduling.Domain.LessonGroup", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Capacity")
+                        .HasColumnType("integer")
+                        .HasColumnName("capacity");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("DayOfWeek")
+                        .HasColumnType("integer")
+                        .HasColumnName("day_of_week");
+
+                    b.Property<int>("DurationMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("duration_minutes");
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_from");
+
+                    b.Property<DateOnly?>("EndedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("ended_on");
+
+                    b.Property<Guid>("InstrumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("instrument_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("name");
+
+                    b.Property<TimeOnly>("StartTime")
+                        .HasColumnType("time without time zone")
+                        .HasColumnName("start_time");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TeacherId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("teacher_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InstrumentId");
+
+                    b.HasIndex("TeacherId", "Status");
+
+                    b.ToTable("lesson_groups", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_lesson_groups_capacity", "capacity BETWEEN 2 AND 12");
+
+                            t.HasCheckConstraint("ck_lesson_groups_duration", "duration_minutes BETWEEN 15 AND 180");
+                        });
+                });
+
             modelBuilder.Entity("Abdera.Api.Modules.Scheduling.Domain.LessonSeries", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2132,6 +3269,10 @@ namespace Abdera.Api.Modules.Library.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("enrollment_id");
 
+                    b.Property<Guid?>("LessonGroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lesson_group_id");
+
                     b.Property<TimeOnly>("StartTime")
                         .HasColumnType("time without time zone")
                         .HasColumnName("start_time");
@@ -2149,6 +3290,8 @@ namespace Abdera.Api.Modules.Library.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("EnrollmentId");
+
+                    b.HasIndex("LessonGroupId");
 
                     b.ToTable("lesson_series", (string)null);
                 });
@@ -2450,6 +3593,33 @@ namespace Abdera.Api.Modules.Library.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Abdera.Api.Modules.Billing.Domain.PaymentDateCorrection", b =>
+                {
+                    b.HasOne("Abdera.Api.Modules.Billing.Domain.Payment", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Abdera.Api.Modules.Billing.Domain.RecurringExpenseAmount", b =>
+                {
+                    b.HasOne("Abdera.Api.Modules.Billing.Domain.RecurringExpense", null)
+                        .WithMany("Amounts")
+                        .HasForeignKey("RecurringExpenseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Abdera.Api.Modules.Messaging.Domain.StaffNotificationPreference", b =>
+                {
+                    b.HasOne("Abdera.Api.Modules.Auth.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Abdera.Api.Modules.People.Domain.Enrollment", b =>
                 {
                     b.HasOne("Abdera.Api.Modules.People.Domain.Instrument", null)
@@ -2534,6 +3704,23 @@ namespace Abdera.Api.Modules.Library.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Abdera.Api.Modules.Profitability.Domain.GrowthIdea", b =>
+                {
+                    b.HasOne("Abdera.Api.Modules.People.Domain.Instrument", null)
+                        .WithMany()
+                        .HasForeignKey("InstrumentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Abdera.Api.Modules.Progress.Domain.AudioClip", b =>
+                {
+                    b.HasOne("Abdera.Api.Modules.People.Domain.Student", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Abdera.Api.Modules.Progress.Domain.PracticeAssignment", b =>
                 {
                     b.HasOne("Abdera.Api.Modules.Scheduling.Domain.Lesson", null)
@@ -2555,6 +3742,20 @@ namespace Abdera.Api.Modules.Library.Persistence.Migrations
                         .HasForeignKey("StudentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Abdera.Api.Modules.Progress.Domain.ProgressSummary", b =>
+                {
+                    b.HasOne("Abdera.Api.Modules.People.Domain.Student", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Abdera.Api.Modules.People.Domain.Teacher", null)
+                        .WithMany()
+                        .HasForeignKey("TeacherId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Abdera.Api.Modules.Progress.Domain.SkillAssessment", b =>
@@ -2591,6 +3792,50 @@ namespace Abdera.Api.Modules.Library.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("Abdera.Api.Modules.Progress.Domain.TermReport", b =>
+                {
+                    b.HasOne("Abdera.Api.Modules.People.Domain.Enrollment", null)
+                        .WithMany()
+                        .HasForeignKey("EnrollmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Abdera.Api.Modules.People.Domain.Student", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Abdera.Api.Modules.People.Domain.Teacher", null)
+                        .WithMany()
+                        .HasForeignKey("TeacherId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Abdera.Api.Modules.Scheduling.Domain.LessonGroup", b =>
+                {
+                    b.HasOne("Abdera.Api.Modules.People.Domain.Instrument", null)
+                        .WithMany()
+                        .HasForeignKey("InstrumentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Abdera.Api.Modules.People.Domain.Teacher", null)
+                        .WithMany()
+                        .HasForeignKey("TeacherId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Abdera.Api.Modules.Scheduling.Domain.LessonSeries", b =>
+                {
+                    b.HasOne("Abdera.Api.Modules.Scheduling.Domain.LessonGroup", null)
+                        .WithMany()
+                        .HasForeignKey("LessonGroupId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("Abdera.Api.Modules.Show.Domain.ShowItem", b =>
                 {
                     b.HasOne("Abdera.Api.Modules.Show.Domain.ShowEvent", null)
@@ -2607,6 +3852,11 @@ namespace Abdera.Api.Modules.Library.Persistence.Migrations
                         .HasForeignKey("StudentId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Abdera.Api.Modules.Billing.Domain.RecurringExpense", b =>
+                {
+                    b.Navigation("Amounts");
                 });
 #pragma warning restore 612, 618
         }

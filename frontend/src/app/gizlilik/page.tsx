@@ -3,7 +3,7 @@ import Link from "next/link";
 import { BrandMark } from "@/components/icons";
 
 // Meta (WhatsApp Cloud API) uygulamasının yayınlanması herkese açık bir gizlilik politikası
-// URL'si ister. Oturum gerektirmez; /kutuphane ile aynı yalın başlık düzenini kullanır.
+// URL'si ister. Oturum gerektirmez.
 export const metadata: Metadata = {
   title: "Gizlilik Politikası",
   description: "Abdera Sanat okul yönetim paneli ve WhatsApp bildirimleri için gizlilik politikası ve KVKK aydınlatma metni.",

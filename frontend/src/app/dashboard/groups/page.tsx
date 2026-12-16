@@ -8,8 +8,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { AddButton, EmptyState, FormActions, FormMessage, Modal, Notice, PageHeader, Panel } from "@/components/ui";
 import { Icon, InstrumentSilhouette } from "@/components/icons";
-import { api } from "@/lib/api";
-import { errorMessage } from "@/lib/library";
+import { api, errorMessage } from "@/lib/api";
 import { buildInstrumentColorMap, INSTRUMENT_TONES } from "@/lib/lesson-colors";
 import { ENROLLMENT_END_REASON_LABELS, useInstruments, useStudents, useTeachers, type EnrollmentEndReason } from "@/lib/people";
 import {

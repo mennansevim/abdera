@@ -4,11 +4,10 @@ import { Suspense, useEffect, useMemo, useRef, useState, type DragEvent, type Fo
 import { createPortal } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Icon, InstrumentSilhouette, instrumentBadgeStyle } from "@/components/icons";
-import { ApiError } from "@/lib/api";
+import { ApiError, errorMessage } from "@/lib/api";
 import { ATTENDANCE_LABELS, useCancelGroupDay, useCancelLesson, useMarkAttendance, useRescheduleLesson, type AttendanceStatus } from "@/lib/attendance";
 import { useMakeupCredits } from "@/lib/billing";
 import { buildInstrumentColorMap, INSTRUMENT_TONES, type InstrumentTone } from "@/lib/lesson-colors";
-import { errorMessage } from "@/lib/library";
 import { useEnrollments, useInstruments, useStudents, useTeachers } from "@/lib/people";
 import { useCalendar, useEndLessonSeries, useLesson, useRescheduleLessonSeries, useUpdateLesson, type CalendarLesson } from "@/lib/scheduling";
 import { useMe } from "@/lib/use-auth";

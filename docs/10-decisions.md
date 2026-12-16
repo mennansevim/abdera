@@ -677,6 +677,13 @@ Satış öncesi denetimde (AW) öneri olarak sunuldu, kullanıcı onayladı ("Ev
 - **AX5** Giriş hatası her durumda aynıdır (kayıtsız numara, yanlış şifre, şifresiz veli) ve WhatsApp kodunu önerir. Kod doğrulama da kayıtsız numarada farklı metin döndürüyordu, o da tekleştirildi: hangi numaranın kayıtlı olduğu öğrenilemez.
 - **AX6** "Veli girişleri": şifresi olmayan velide ana eylem "Şifre ver", filtrede "Şifresi yok". "Şifreyi göster" yalnızca okulun verdiği şifrede çıkar.
 
+## AY - Kütüphane modülü kaldırıldı (2026-12-16)
+
+Kullanıcının açık talebi ("kütüphane modülünü tamamen kaldır").
+
+- **AY1** Panel sekmesi, herkese açık `/kutuphane` sayfası, Gelişim ekranındaki eser önerileri, asistanın "Kütüphane" yönlendirmesi, `/api/library/*` ve `library-suggestions` uçları, eser katalogları ve yükleme betikleri kaldırıldı. Eski adresler 404 döner.
+- **AY2** Üç tablo (`library_score_files`, `library_pieces`, `library_suggestions`) verileriyle bir sürüm daha durur, sonraki sürümde ayrı bir migration'la düşürülür (kullanıcı seçimi; `docs/08-migrations.md` expand/contract kuralı). O zamana kadar `PersonEraser` bu tabloları temizlemeyi sürdürür, silinen öğrencinin önerisi geride kalmaz.
+
 ## Master prompt'un "Required First Response" listesiyle eşleme
 
 | Master prompt maddesi | Karşılığı |

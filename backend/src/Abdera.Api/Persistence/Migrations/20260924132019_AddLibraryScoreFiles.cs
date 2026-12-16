@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace Abdera.Api.Modules.Library.Persistence.Migrations
+namespace Abdera.Api.Persistence.Migrations
 {
     /// <inheritdoc />
     public partial class AddLibraryScoreFiles : Migration

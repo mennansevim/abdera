@@ -4,7 +4,7 @@ import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type Key
 import { usePathname } from "next/navigation";
 import { createPortal } from "react-dom";
 import { Icon, type IconName } from "@/components/icons";
-import { errorMessage } from "@/lib/library";
+import { errorMessage } from "@/lib/api";
 import { meDisplayName, useMe } from "@/lib/use-auth";
 import { useAssistantChat, type AssistantCardData, type ChatHistoryItem } from "@/lib/assistant";
 import { AssistantIntro, introSeen, markIntroSeen, type IntroExample } from "./assistant-intro";

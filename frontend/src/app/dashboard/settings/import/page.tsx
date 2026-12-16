@@ -9,7 +9,7 @@ import {
   dataExportFileUrl, importTemplateUrl, isExportInProgress, useDataExports, useRequestDataExport, useSpreadsheetImport,
   type DataExport, type ImportKind, type ImportReport, type ImportRowStatus,
 } from "@/lib/imports";
-import { errorMessage } from "@/lib/library";
+import { errorMessage } from "@/lib/api";
 import { useMe } from "@/lib/use-auth";
 
 // Excel'den içe aktarma (docs/10-decisions.md AF), yalnızca yönetici. Akış: boş şablonu indir,

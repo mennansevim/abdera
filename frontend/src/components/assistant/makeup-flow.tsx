@@ -4,7 +4,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { addDays, dayLabel, hasPassed, hhmm, localDateKey, type AssistantMove, type AssistantStudent } from "@/lib/assistant";
 import { useMakeupCredits, useUseMakeupCredit, type MakeupCredit } from "@/lib/billing";
 import { formatDay } from "@/lib/billing-format";
-import { errorMessage } from "@/lib/library";
+import { errorMessage } from "@/lib/api";
 import { useCalendar, useLesson, useSchoolCalendarDays, useTeacherAvailability } from "@/lib/scheduling";
 import { checkManualSlot, findOpenSlots } from "@/lib/smart-scheduling";
 import { Actions, AssistantCard, Choice, ConfirmBox, DoneLine, ErrorLine, GoLink, Loading, StudentHeading, WarningLine } from "./shared";

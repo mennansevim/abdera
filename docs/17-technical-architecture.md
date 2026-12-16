@@ -47,7 +47,6 @@ backend/src/Abdera.Api/
 │   ├── Billing/    # tarife, aidat, tahsilat, gider, telafi kredisi, öğretmen ödemesi
 │   ├── Profitability/ # kârlılık özeti, büyüme fikirleri, aylık AI yorumu
 │   ├── Show/       # yıl sonu gösterisi ve sahne akışı
-│   ├── Library/    # eser kataloğu ve nota PDF'leri
 │   ├── Messaging/  # template, webhook, bildirim kuyruğu
 │   ├── Banking/    # sanal IBAN, gelen işlem, eşleştirme
 │   ├── Ops/        # yedekleme, sistem sağlığı, arka plan işi kaydı, hata bildirimi

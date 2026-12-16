@@ -24,7 +24,6 @@ public static class NavigationTargets
         new("notifications", "Mesaj Merkezi", "/dashboard/notifications", true, ["mesaj merkez", "whatsapp", "bildirim"]),
         new("guardians", "Veli girişleri", "/dashboard/guardians", true, ["veli"]),
         new("backups", "Yedekleme", "/dashboard/backups", true, ["yedek"]),
-        new("library", "Kütüphane", "/dashboard/library", false, ["kutuphane", "nota", "partisyon", "eser"]),
         new("shows", "Yıl Sonu Gösterisi", "/dashboard/shows", false, ["gosteri", "konser", "sahne"]),
         new("groups", "Grup dersleri", "/dashboard/groups", false, ["grup"]),
         new("calendar", "Takvim", "/dashboard/calendar", false, ["takvim", "ders program"]),

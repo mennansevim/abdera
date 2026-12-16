@@ -243,6 +243,7 @@ public static class PersonEraser
         DELETE FROM lesson_series WHERE id IN (SELECT id FROM _ser);
         DELETE FROM enrollments WHERE id IN (SELECT id FROM _enr);
 
+        -- Kütüphane modülü kaldırıldı; library_* satırları tablolar düşürülene kadar temizlenir (AY2).
         DELETE FROM library_suggestions WHERE student_id = @student_id;
         DELETE FROM student_photos WHERE student_id = @student_id;
 

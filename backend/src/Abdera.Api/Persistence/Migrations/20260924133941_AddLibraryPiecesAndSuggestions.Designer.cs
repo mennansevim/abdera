@@ -9,7 +9,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
 
-namespace Abdera.Api.Modules.Library.Persistence.Migrations
+namespace Abdera.Api.Persistence.Migrations
 {
     [DbContext(typeof(AbderaDbContext))]
     [Migration("20260924133941_AddLibraryPiecesAndSuggestions")]
