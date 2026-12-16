@@ -20,7 +20,9 @@ public static class MakeupCredits
     public record CreditResponse(
         Guid Id, Guid StudentId, Guid SourceLessonId, MakeupCreditEarnedReason EarnedReason,
         DateTimeOffset EarnedAt, DateTimeOffset ExpiresAt, MakeupCreditStatus Status, Guid? UsedLessonId,
-        DateTimeOffset SourceLessonStartAt);
+        DateTimeOffset SourceLessonStartAt,
+        // Telafi bu kursta planlanır (öğrenci kursu bırakmadıysa); arayüz kurs listesini bununla daraltır.
+        Guid SourceInstrumentId = default);
 
     public record UseRequest(Guid TeacherId, Guid InstrumentId, DateTimeOffset StartAt, int DurationMinutes);
     public record UseResponse(Guid CreditId, Guid NewLessonId);
@@ -48,7 +50,7 @@ public static class MakeupCredits
             .Join(db.Lessons,
                 credit => credit.SourceLessonId,
                 lesson => lesson.Id,
-                (credit, lesson) => new { Credit = credit, SourceLessonStartAt = lesson.StartAt })
+                (credit, lesson) => new { Credit = credit, SourceLessonStartAt = lesson.StartAt, lesson.InstrumentId })
             .OrderByDescending(item => item.Credit.EarnedAt)
             .Select(item => new CreditResponse(
                 item.Credit.Id,
@@ -59,7 +61,8 @@ public static class MakeupCredits
                 item.Credit.ExpiresAt,
                 item.Credit.Status,
                 item.Credit.UsedLessonId,
-                item.SourceLessonStartAt))
+                item.SourceLessonStartAt,
+                item.InstrumentId))
             .ToListAsync();
 
         return Results.Ok(credits);
@@ -87,6 +90,21 @@ public static class MakeupCredits
         var sourceLesson = await db.Lessons.AsNoTracking()
             .SingleOrDefaultAsync(lesson => lesson.Id == credit.SourceLessonId)
             ?? throw new NotFoundException("İptal edilen kaynak ders bulunamadı.");
+
+        // Hak iptal edilen dersin telafisidir: iki kurs alan öğrencide piyano hakkıyla yanlışlıkla gitar
+        // dersi açılabiliyor, ders gitar kartını dolduruyor, piyano dersi telafisiz kalıyordu (AW7).
+        // Öğretmen değişebilir. Öğrenci o kursu bıraktıysa hak yanmasın: aktif başka kursunda kullanılır.
+        if (request.InstrumentId != sourceLesson.InstrumentId &&
+            await db.Enrollments.AnyAsync(enrollment =>
+                enrollment.StudentId == credit.StudentId &&
+                enrollment.InstrumentId == sourceLesson.InstrumentId &&
+                enrollment.Status == EnrollmentStatus.Active))
+        {
+            throw new ValidationFailedException(new Dictionary<string, string[]>
+            {
+                ["instrumentId"] = ["Telafi dersi, hakkı doğuran dersle aynı kursta planlanmalı."],
+            });
+        }
 
         EnsureWithinCreditWindow(credit, sourceLesson.StartAt, request.StartAt, clock);
 

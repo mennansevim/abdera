@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import type { GuardianLesson } from "@/lib/guardian";
-import { EmptyCard, LoadError, Pill, SkeletonStack, ViewHeader, formatDayLabel, formatTime, rsvpPill } from "./shared";
+import { EmptyCard, LoadError, Pill, SkeletonStack, ViewHeader, formatDayLabel, formatLongDay, formatTime, rsvpPill, schoolDay } from "./shared";
 
 // Eski ekran yalnızca bugünden başlayan 7 günü gün gün seçtiriyordu; veli "bir sonraki ders ne
 // zaman?" sorusu için gün gün dokunmak zorundaydı. Artık yüklenen 60 günün tamamı gün başlıklı
@@ -16,12 +16,14 @@ export function CalendarView({ lessons, loading, error, refetch, today }: {
 }) {
   const days = useMemo(() => {
     const groups = new Map<string, GuardianLesson[]>();
-    for (const lesson of [...(lessons ?? [])].sort((a, b) => a.startAt.localeCompare(b.startAt))) {
-      const key = new Date(lesson.startAt).toDateString();
+    // Başlamış ama bitmemiş ders listede kalır; biten ders düşer.
+    const ahead = (lessons ?? []).filter((lesson) => new Date(lesson.endAt) > today);
+    for (const lesson of ahead.sort((a, b) => a.startAt.localeCompare(b.startAt))) {
+      const key = schoolDay(lesson.startAt);
       groups.set(key, [...(groups.get(key) ?? []), lesson]);
     }
     return [...groups.values()];
-  }, [lessons]);
+  }, [lessons, today]);
 
   return (
     <div>
@@ -42,7 +44,7 @@ export function CalendarView({ lessons, loading, error, refetch, today }: {
               <section key={first.id}>
                 <h2 className={`mb-2 text-sm font-bold first-letter:uppercase ${isToday ? "text-[var(--brand-strong)]" : "text-[var(--muted)]"}`}>
                   {label === "Bugün" || label === "Yarın"
-                    ? `${label} · ${new Date(first.startAt).toLocaleDateString("tr-TR", { weekday: "long", day: "numeric", month: "long" })}`
+                    ? `${label} · ${formatLongDay(first.startAt)}`
                     : label}
                 </h2>
                 <div className="space-y-2">

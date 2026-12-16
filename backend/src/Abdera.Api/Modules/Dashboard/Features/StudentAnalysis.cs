@@ -210,7 +210,7 @@ public static class StudentAnalysis
             .ToListAsync();
 
         decimal? openBalance = billingVisible
-            ? await ComputeOpenBalanceAsync(enrollments.Select(e => e.Id).ToList(), db)
+            ? await ComputeOpenBalanceAsync(enrollments.Select(e => e.Id).ToList(), db, clock)
             : null;
 
         var courses = enrollments
@@ -266,14 +266,7 @@ public static class StudentAnalysis
             });
     }
 
-    private static async Task<decimal> ComputeOpenBalanceAsync(List<Guid> enrollmentIds, AbderaDbContext db)
-    {
-        var open = await db.Receivables.AsNoTracking()
-            .Where(r => enrollmentIds.Contains(r.EnrollmentId) &&
-                        r.Status != ReceivableStatus.Cancelled && r.Status != ReceivableStatus.Paid)
-            .Select(r => new { r.Id, r.Amount })
-            .ToListAsync();
-        var totals = await Receivables.ComputeTotalsPaidAsync(open.Select(r => r.Id), db);
-        return open.Sum(r => Math.Max(0, r.Amount - totals.GetValueOrDefault(r.Id)));
-    }
+    // Aidatlar ekranındaki kartla aynı borç (OpenDues): dönemi başlamamış aidat bakiyeye girmez.
+    private static async Task<decimal> ComputeOpenBalanceAsync(List<Guid> enrollmentIds, AbderaDbContext db, IClock clock) =>
+        (await OpenDues.ForEnrollmentsAsync(db, clock, enrollmentIds)).Sum(due => due.Remaining);
 }

@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using Abdera.Api.Modules.Auth.Domain;
 using Abdera.Api.Modules.Billing.Domain;
+using Abdera.Api.Modules.Billing.Features;
 using Abdera.Api.Modules.Messaging.Features;
 using Abdera.Api.Modules.Scheduling.Domain;
 using Abdera.Api.Shared;
@@ -35,7 +36,12 @@ public static class CancelLesson
         Guid lessonId, Request request, ClaimsPrincipal principal, AbderaDbContext db, IClock clock, IConfiguration config, INotificationScheduler scheduler,
         IStaffNotifier staffNotifier)
     {
-        var lesson = await db.Lessons.SingleOrDefaultAsync(l => l.Id == lessonId)
+        // UpdateLesson ile aynı gerekçe: Lesson'da concurrency kolonu yok. Kilitsiz okunduğunda çift
+        // dokunulan "İptal et" dersi iki kez iptal edip öğrenciye iki telafi hakkı açıyordu (AW8).
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var lesson = await db.Lessons
+            .FromSqlInterpolated($"SELECT * FROM lessons WHERE id = {lessonId} FOR UPDATE")
+            .SingleOrDefaultAsync()
             ?? throw new NotFoundException("Ders bulunamadı.");
 
         var teacherScope = await AuthContext.ResolveTeacherScopeAsync(principal, db);
@@ -47,6 +53,7 @@ public static class CancelLesson
             var returned = await UndoMakeupAsync(
                 lesson, request, AuthContext.GetUserId(principal), db, clock, scheduler, staffNotifier, notifyStaff: true);
             await db.SaveChangesAsync();
+            await transaction.CommitAsync();
             await staffNotifier.FlushEmailsAsync();
             return Results.Ok(new Response(lesson.Id, MakeupCreditEarned: false, MakeupCreditReturned: returned));
         }
@@ -55,6 +62,7 @@ public static class CancelLesson
             lesson, request, AuthContext.GetUserId(principal), db, clock, config, scheduler, staffNotifier, notifyStaff: true);
 
         await db.SaveChangesAsync();
+        await transaction.CommitAsync();
         await staffNotifier.FlushEmailsAsync();
         return Results.Ok(new Response(lesson.Id, earnsCredit));
     }
@@ -75,8 +83,7 @@ public static class CancelLesson
         await scheduler.CancelPendingAsync("lesson", lesson.Id);
 
         var credit = await db.MakeupCredits.SingleOrDefaultAsync(item => item.UsedLessonId == lesson.Id);
-        var returned = credit is { Status: MakeupCreditStatus.Used };
-        credit?.ReleaseLesson();
+        var returned = credit is not null && await ExcusedMakeupCredit.ReleaseAsync(db, credit, actorUserId, now);
 
         db.AuditLogs.Add(AuditLog.Record(
             actorUserId,

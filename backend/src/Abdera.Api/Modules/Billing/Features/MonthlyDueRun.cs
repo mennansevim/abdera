@@ -184,6 +184,9 @@ public static class MonthlyDueRun
 
             // Birebir derste geçiş tarihinden sonra aidatı yoklama kartı açar (CycleReceivableAccruer).
             if (pricer.BillsByCycle(enrollment, period)) continue;
+            // Gelecek ay başlayacak kayda bu ayın borcu yazılmaz (EnrollmentReceivableOpener ile aynı
+            // kural); kayıt açılırken atlanan satırı gece üretimi açıyordu (AW4).
+            if (BillingPeriod.StartsAfter(enrollment.StartedAt, period)) continue;
 
             var priced = pricer.Price(enrollment, period);
             if (priced is null)

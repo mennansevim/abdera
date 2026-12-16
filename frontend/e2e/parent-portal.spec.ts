@@ -1,0 +1,89 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// docs/10-decisions.md AW11: veli portalı başlamış dersi listeden düşürüyor, telafi hakkını bir gün
+// uzun gösteriyor, kuruşu yuvarlıyor ve yüklenemeyen aidatı "Henüz aidat yok" diye yazıyordu.
+// Sunucu sahtelenir; tarayıcı bilerek New York saatindedir - ders saati yine okulun saati olmalı.
+test.use({ timezoneId: "America/New_York", locale: "tr-TR", viewport: { width: 390, height: 844 } });
+
+const NOW = new Date("2026-12-16T13:10:00Z"); // İstanbul 16:10
+
+async function mockPortal(page: Page, { billingFails = false } = {}) {
+  const posted: string[] = [];
+  const lesson = (id: string, startAt: string, endAt: string, status = "Normal") => ({
+    id, startAt, endAt, status, instrumentName: "Piyano", teacherName: "Ayşe Öğretmen", rsvpResponse: "Unknown",
+  });
+  await page.clock.setFixedTime(NOW);
+  await page.route("**/api/**", async (route) => {
+    const url = new URL(route.request().url());
+    const json = (body: unknown) => route.fulfill({ json: body });
+    if (url.pathname === "/api/guardian/me")
+      return json({ id: "guardian-1", firstName: "Zeynep", lastName: "Veli", phoneNumber: "+905320000000", usesDefaultPassword: false, canSetPasswordWithCode: false });
+    if (url.pathname === "/api/guardian/me/students")
+      return json([{ studentId: "student-1", firstName: "Ada", lastName: "Veli", instrumentName: "Piyano", teacherName: "Ayşe Öğretmen" }]);
+    if (url.pathname === "/api/guardian/me/students/student-1/calendar") {
+      const lessons = [
+        lesson("finished", "2026-12-16T10:00:00Z", "2026-12-16T10:45:00Z"),
+        lesson("running", "2026-12-16T13:00:00Z", "2026-12-16T13:45:00Z"),
+        // İstanbul'da 23 Aralık 00:30; New York'ta hâlâ 22 Aralık.
+        lesson("late", "2026-12-22T21:30:00Z", "2026-12-22T22:15:00Z"),
+      ];
+      const from = url.searchParams.get("from")!;
+      return json(lessons.filter((item) => new Date(item.startAt) >= new Date(from)));
+    }
+    if (url.pathname === "/api/guardian/me/billing") {
+      if (billingFails) return route.fulfill({ status: 500, json: { title: "Hata" } });
+      return json({
+        enrollments: [{
+          enrollmentId: "enrollment-1", studentId: "student-1", studentName: "Ada Veli", instrumentName: "Piyano", teacherName: "Ayşe Öğretmen",
+          receivables: [
+            { id: "r2", period: "D002", amount: 4252.5, currency: "TRY", dueDate: "2026-12-20", status: "Partial", totalPaid: 1000, prepayPlanMonths: null },
+            { id: "r1", period: "D001", amount: 4252.5, currency: "TRY", dueDate: "2026-11-20", status: "Paid", totalPaid: 4252.5, prepayPlanMonths: null },
+          ],
+        }],
+        // Hariç sınır: 7 Ocak 00:00 (İstanbul). Son kullanılabilir gün 6 Ocak.
+        makeupCredits: [{ id: "credit-1", studentId: "student-1", earnedReason: "Excused", earnedAt: "2026-12-16T09:00:00Z", expiresAt: "2027-01-06T21:00:00Z" }],
+        virtualIban: null,
+      });
+    }
+    if (url.pathname.endsWith("/rsvp")) posted.push(url.pathname);
+    if (url.pathname.endsWith("/progress")) return json({ studentId: "student-1", presentCount: 0, absentCount: 0, excusedCount: 0, entries: [] });
+    if (url.pathname.endsWith("/practice-journal")) return json({ entries: [], totalMinutes: 0, badges: [] });
+    return json([]);
+  });
+  return posted;
+}
+
+test("a lesson in progress stays visible at school time without attendance buttons", async ({ page }) => {
+  await mockPortal(page);
+  await page.goto("/parent");
+
+  await expect(page.getByText("Şu anki ders", { exact: true })).toBeVisible();
+  await expect(page.getByText("16:00 – 16:45")).toBeVisible();
+  await expect(page.getByText("Ders başladı.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Geliyorum" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Takvim", exact: true }).click();
+  await expect(page.getByRole("heading", { name: /Bugün/ })).toBeVisible();
+  await expect(page.getByText("13:00", { exact: true })).toHaveCount(0); // biten ders
+  await expect(page.getByRole("heading", { name: /23 Aralık/ })).toBeVisible();
+  await expect(page.getByText("00:30", { exact: true })).toBeVisible();
+});
+
+test("the debt shows the remaining amount to the kuruş and the last usable makeup day", async ({ page }) => {
+  await mockPortal(page);
+  await page.goto("/parent");
+  await expect(page.getByText("Son gün 6 Ocak")).toBeVisible();
+
+  await page.getByRole("button", { name: "Ödeme ayrıntılarını aç" }).click();
+  await expect(page.getByText("₺3.252,50").first()).toBeVisible();
+  await expect(page.getByText("₺4.252,50")).toBeVisible();
+  await expect(page.getByText("Son gün 6 Ocak")).toBeVisible();
+});
+
+test("a billing request that fails is not shown as no debt", async ({ page }) => {
+  await mockPortal(page, { billingFails: true });
+  await page.goto("/parent");
+  await expect(page.getByText("Yüklenemedi").first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Henüz aidat yok")).toHaveCount(0);
+  await expect(page.getByText("Kullanılabilir hak yok")).toHaveCount(0);
+});

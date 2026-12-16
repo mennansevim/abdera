@@ -5,6 +5,7 @@ using Abdera.Api.Modules.Messaging.Domain;
 using Abdera.Api.Modules.Messaging.Features;
 using Abdera.Api.Modules.People;
 using Abdera.Api.Modules.Scheduling.Domain;
+using Abdera.Api.Modules.Scheduling.Infrastructure;
 using Abdera.Api.Shared;
 using Microsoft.EntityFrameworkCore;
 
@@ -90,6 +91,9 @@ public static class ChangeRequests
         var changeRequest = await db.LessonChangeRequests.SingleOrDefaultAsync(r => r.Id == requestId)
             ?? throw new NotFoundException("Değişiklik talebi bulunamadı.");
         var lesson = await db.Lessons.SingleAsync(l => l.Id == changeRequest.LessonId);
+        // İki kez dokunulan "Onayla" dersi iki kez taşımasın: ikincisi onaylanmış talebi görür (AW8).
+        await using var transaction = await LessonRowLock.AcquireAsync(db, lesson);
+        await db.Entry(changeRequest).ReloadAsync();
 
         var hasConflict = await LessonConflictChecker.HasOverlapAsync(
             db, lesson.TeacherId, lesson.StudentId, changeRequest.ProposedStartAt, changeRequest.ProposedEndAt, excludeLessonId: lesson.Id);
@@ -144,6 +148,7 @@ public static class ChangeRequests
             })));
 
         await db.SaveChangesAsync();
+        if (transaction is not null) await transaction.CommitAsync();
         await staffNotifier.FlushEmailsAsync();
         return Results.Ok(new ApproveResponse(ToResponse(changeRequest), newLesson.Id));
     }

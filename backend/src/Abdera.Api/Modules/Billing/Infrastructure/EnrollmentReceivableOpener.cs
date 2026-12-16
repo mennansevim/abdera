@@ -47,7 +47,7 @@ public static class EnrollmentReceivableOpener
 
         // Başlangıcı ileri bir ayda olan kayıt bu ayın borcunu doğurmaz; o ayın aidatını
         // zamanı gelince aylık üretim açar.
-        if (enrollment.StartedAt > BillingPeriod.FirstDay(period).AddMonths(1).AddDays(-1))
+        if (BillingPeriod.StartsAfter(enrollment.StartedAt, period))
             return Outcome.StartsInLaterPeriod;
 
         if (await db.Receivables.AnyAsync(r => r.EnrollmentId == enrollmentId && r.Period == period))

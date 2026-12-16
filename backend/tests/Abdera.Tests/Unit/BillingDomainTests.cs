@@ -190,4 +190,60 @@ public class BillingDomainTests
         Assert.Throws<ArgumentException>(() => PaymentCorrection.Create(paymentId, 950m, 900m, " ", actorId, Now));
         Assert.Throws<ArgumentException>(() => PaymentCorrection.Create(paymentId, 950m, 950m, "aynı", actorId, Now));
     }
+
+    // --- Sıfır tutarlı aidat (docs/10-decisions.md AW3) -------------------------------------------
+
+    private static readonly TuitionCalculator.Breakdown Free = new(6000m, 100m, "Elle indirim (%100)", 0m);
+    private static readonly TuitionCalculator.Breakdown Full = new(6000m, 0m, null, 6000m);
+
+    [Fact]
+    public void A_due_that_nets_to_zero_is_born_settled_and_never_becomes_overdue()
+    {
+        var receivable = Receivable.Create(Guid.NewGuid(), Guid.NewGuid(), "2026-07", Free, "TRY", new DateOnly(2026, 7, 1), Now);
+        Assert.True(receivable.IsSettledAtZero);
+
+        receivable.MarkOverdueIfPastDue(new DateOnly(2026, 8, 19), Now);
+        Assert.Equal(ReceivableStatus.Paid, receivable.Status);
+    }
+
+    [Fact]
+    public void Repricing_to_zero_settles_the_due_and_repricing_back_reopens_it()
+    {
+        var receivable = CreateUnpaidReceivable(6000m, new DateOnly(2026, 9, 5));
+
+        receivable.Reprice(Free, null, Now);
+        Assert.True(receivable.IsSettledAtZero);
+
+        receivable.Reprice(Full, null, Now);
+        Assert.Equal(ReceivableStatus.Unpaid, receivable.Status);
+        Assert.Equal(6000m, receivable.Amount);
+    }
+
+    [Fact]
+    public void Only_a_due_settled_at_zero_can_be_cancelled_or_repriced_after_settling()
+    {
+        var paid = CreateUnpaidReceivable(6000m, new DateOnly(2026, 9, 5));
+        paid.RecordPaymentEffect(6000m, Now);
+        Assert.False(paid.IsSettledAtZero);
+        Assert.Throws<ConflictException>(() => paid.Cancel(Now));
+        Assert.Throws<ConflictException>(() => paid.Reprice(Free, null, Now));
+
+        var free = Receivable.Create(Guid.NewGuid(), Guid.NewGuid(), "2026-09", Free, "TRY", new DateOnly(2026, 9, 5), Now);
+        free.Cancel(Now);
+        Assert.Equal(ReceivableStatus.Cancelled, free.Status);
+    }
+
+    [Fact]
+    public void A_cancelled_cycle_can_be_reopened_for_an_advance_payment_without_an_accrual()
+    {
+        var cycle = Receivable.CreateCycle(
+            Guid.NewGuid(), Guid.NewGuid(), 2, Full, "TRY", new DateOnly(2026, 9, 8), Now, new DateOnly(2026, 9, 1), Guid.NewGuid());
+        Assert.Throws<InvalidOperationException>(() => cycle.ReopenCycle(Guid.NewGuid(), Full, "TRY", null, null, new DateOnly(2026, 9, 10), Now));
+
+        cycle.Cancel(Now);
+        cycle.ReopenCycle(Guid.NewGuid(), Full, "TRY", lessonId: null, accruedOn: null, new DateOnly(2026, 9, 10), Now);
+        Assert.Equal(ReceivableStatus.Unpaid, cycle.Status);
+        Assert.Null(cycle.AccruedOn);
+        Assert.Null(cycle.AccruedLessonId);
+    }
 }

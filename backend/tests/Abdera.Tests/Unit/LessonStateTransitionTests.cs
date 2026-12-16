@@ -175,4 +175,19 @@ public class LessonStateTransitionTests
             start.AddMinutes(durationMinutes),
             Now));
     }
+
+    // Taşınan dersin eski satırı geçmiştir; işlem yeni satırda yapılır (docs/10-decisions.md AW8).
+    [Fact]
+    public void The_old_row_of_a_moved_lesson_can_neither_be_cancelled_nor_completed()
+    {
+        var lesson = CreateNormalLesson();
+        var moved = Lesson.CreateRescheduled(lesson, lesson.StartAt.AddDays(1), lesson.EndAt.AddDays(1), Now);
+        Assert.Equal(LessonStatus.Rescheduled, lesson.Status);
+
+        Assert.Throws<ConflictException>(() => lesson.Cancel(Now));
+        Assert.Throws<ConflictException>(() => lesson.Complete(lesson.StartAt));
+
+        moved.Cancel(Now);
+        Assert.Equal(LessonStatus.Cancelled, moved.Status);
+    }
 }

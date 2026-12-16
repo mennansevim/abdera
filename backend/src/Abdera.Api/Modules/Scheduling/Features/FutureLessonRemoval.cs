@@ -1,4 +1,5 @@
 using Abdera.Api.Modules.Billing.Domain;
+using Abdera.Api.Modules.Billing.Features;
 using Abdera.Api.Modules.Messaging.Domain;
 using Abdera.Api.Modules.Scheduling.Domain;
 using Abdera.Api.Shared;
@@ -39,7 +40,7 @@ internal static class FutureLessonRemoval
         var makeupCredits = await db.MakeupCredits
             .Where(credit => credit.UsedLessonId != null && lessonIds.Contains(credit.UsedLessonId.Value))
             .ToListAsync();
-        foreach (var credit in makeupCredits) credit.ReleaseLesson();
+        foreach (var credit in makeupCredits) await ExcusedMakeupCredit.ReleaseAsync(db, credit, actorUserId: null, now);
 
         // Nadir: ileri tarihli derse not/ödev/kayıt bağlanmışsa o içerik korunur, ders iptal edilir.
         var withContent = await LoadLessonsWithContentAsync(lessonIds, db);

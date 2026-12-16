@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Abdera.Api.Modules.Attendance.Domain;
 using Abdera.Api.Modules.Auth.Domain;
 using Abdera.Api.Modules.Billing.Domain;
 using Abdera.Api.Modules.Scheduling.Domain;
@@ -17,6 +18,30 @@ namespace Abdera.Api.Modules.Billing.Features;
 // Attendance modülü bu sınıfı açık bir çağrıyla kullanır; makeup_credits'e kendisi yazmaz.
 public static class ExcusedMakeupCredit
 {
+    // Planlanmış telafi dersi kaldırıldı: harcanan hak geri döner. Ama hakkı doğuran Mazeretli yoklama
+    // bu arada düzeltildiyse (öğrenci aslında derse gelmiş) ortada telafi edilecek ders yoktur, hak
+    // geri dönmez, Revoked olur (AW9). Yoklama düzeltilirken hak Used olduğu için geri alınamamıştı.
+    // true: hak öğrenciye geri döndü.
+    public static async Task<bool> ReleaseAsync(AbderaDbContext db, MakeupCredit credit, Guid? actorUserId, DateTimeOffset now)
+    {
+        if (credit.Status != MakeupCreditStatus.Used) return false;
+        credit.ReleaseLesson();
+        if (credit.EarnedReason != MakeupCreditEarnedReason.Excused) return true;
+
+        var sourceStatus = await db.LessonAttendances
+            .Where(attendance => attendance.LessonId == credit.SourceLessonId)
+            .Select(attendance => (AttendanceStatus?)attendance.Status)
+            .SingleOrDefaultAsync();
+        if (sourceStatus is null or AttendanceStatus.Excused) return true;
+
+        credit.Revoke();
+        db.AuditLogs.Add(AuditLog.Record(
+            actorUserId, "makeup_credit.revoked", nameof(MakeupCredit), credit.Id, now,
+            JsonSerializer.Serialize(new { Status = MakeupCreditStatus.Used.ToString() }),
+            JsonSerializer.Serialize(new { Status = credit.Status.ToString(), Reason = "Telafi dersi kaldırıldı; kaynak ders artık Mazeretli değil." })));
+        return false;
+    }
+
     public static async Task SyncAsync(
         AbderaDbContext db, Lesson lesson, bool isExcused, IClock clock, IConfiguration config, Guid? actorUserId)
     {

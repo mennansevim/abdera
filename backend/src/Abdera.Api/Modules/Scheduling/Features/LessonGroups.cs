@@ -239,6 +239,14 @@ public static class LessonGroups
         // bakılmaz; yalnızca hâlâ işlenebilir (iptal/tamamlanmamış) dersler iptal edilir.
         var seriesIds = db.LessonSeries.Where(s => s.LessonGroupId == groupId).Select(s => s.Id);
         var startAt = request.StartAt.ToUniversalTime();
+        // Kilit CancelLesson ile aynı gerekçe (AW8): çift dokunuş her üyeye ikinci bir hak açmasın.
+        // Önce satırlar kilitlenir, durumlarına sonra bakılır.
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            SELECT 1 FROM lessons
+            WHERE start_at = {startAt} AND lesson_series_id IN (SELECT id FROM lesson_series WHERE lesson_group_id = {groupId})
+            ORDER BY id FOR UPDATE
+            """);
         var lessons = await db.Lessons
             .Where(l => l.LessonSeriesId != null && seriesIds.Contains(l.LessonSeriesId.Value) && l.StartAt == startAt)
             // Rescheduled: başka saate taşınmış dersin eski kaydı - o saatte artık ders yok.
@@ -264,6 +272,7 @@ public static class LessonGroups
             lessons.Count, request.GrantMakeupCredit, request.Reason, lessons[0].Id);
 
         await db.SaveChangesAsync();
+        await transaction.CommitAsync();
         await staffNotifier.FlushEmailsAsync();
         return Results.Ok(new CancelDayResponse(lessons.Count, credits));
     }

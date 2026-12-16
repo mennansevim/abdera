@@ -259,21 +259,30 @@ public static class AttendanceCards
     }
 
     // Tek kaydın kartı - veliye giden aidat hatırlatması kartın "Ödeme al" toplamını buradan okur,
-    // böylece mesajdaki tutar ekrandakiyle aynı hesaptan gelir. Aktif birebir kayıt değilse null.
-    public static async Task<Card?> LoadCardAsync(AbderaDbContext db, IClock clock, Guid enrollmentId)
+    // böylece mesajdaki tutar ekrandakiyle aynı hesaptan gelir. Birebir kayıt değilse null.
+    public static async Task<Card?> LoadCardAsync(AbderaDbContext db, IClock clock, Guid enrollmentId) =>
+        (await LoadCardsForAsync(db, clock, [enrollmentId])).SingleOrDefault();
+
+    // Aidatlar ekranının tersine BİTMİŞ kaydı da hesaplar (AW6): kurs bitince veli paneli ham satırlara
+    // dönüyor, kartta borç sayılmayan aidat bir anda "Gecikti" görünüyordu.
+    public static async Task<List<Card>> LoadCardsForAsync(AbderaDbContext db, IClock clock, IReadOnlyCollection<Guid> enrollmentIds)
     {
         var settings = await BillingSettings.GetCurrentAsync(db);
         var today = DateOnly.FromDateTime(clock.ToSchoolLocal(clock.UtcNow).Date);
-        return (await LoadCardsAsync(db, clock, settings, today, enrollmentId)).SingleOrDefault();
+        return await LoadCardsAsync(db, clock, settings, today, enrollmentIds);
     }
 
     private static async Task<List<Card>> LoadCardsAsync(
-        AbderaDbContext db, IClock clock, BillingSettings settings, DateOnly today, Guid? onlyEnrollmentId)
+        AbderaDbContext db, IClock clock, BillingSettings settings, DateOnly today, IReadOnlyCollection<Guid>? onlyEnrollmentIds)
     {
-        var enrollments = await db.Enrollments.AsNoTracking()
-            .Where(e => e.Status == EnrollmentStatus.Active && e.CourseKind == CourseKind.Individual)
-            .Where(e => onlyEnrollmentId == null || e.Id == onlyEnrollmentId)
-            .ToListAsync();
+        var query = db.Enrollments.AsNoTracking().Where(e => e.CourseKind == CourseKind.Individual);
+        query = onlyEnrollmentIds is null
+            ? query.Where(e => e.Status == EnrollmentStatus.Active)
+            : query.Where(e => onlyEnrollmentIds.Contains(e.Id));
+        var enrollments = (await query.ToListAsync())
+            // Sayaç başlamadan bitmiş kaydın kartı hiç olmadı; aidatı aylık satırın kendisidir.
+            .Where(e => e.EndedAt is not { } ended || CycleReceivableAccruer.CountingFrom(e, settings) is not { } from || from <= ended)
+            .ToList();
         var enrollmentIds = enrollments.Select(e => e.Id).ToList();
         var studentIds = enrollments.Select(e => e.StudentId).Distinct().ToList();
         var teacherIds = enrollments.Select(e => e.TeacherId).Distinct().ToList();

@@ -45,7 +45,9 @@ public static class BillingDailyJob
         var today = DateOnly.FromDateTime(clock.ToSchoolLocal(now).Date);
 
         var candidates = await db.Receivables
-            .Where(r => (r.Status == ReceivableStatus.Unpaid || r.Status == ReceivableStatus.Partial) && r.DueDate < today)
+            .Where(r => ((r.Status == ReceivableStatus.Unpaid || r.Status == ReceivableStatus.Partial) && r.DueDate < today)
+                // Tam burslu öğrencinin eski sıfır tutarlı satırları: gecikmez, kapanır (AW3).
+                || (r.Amount == 0m && r.Status != ReceivableStatus.Paid && r.Status != ReceivableStatus.Cancelled))
             .ToListAsync(cancellationToken);
 
         foreach (var receivable in candidates)
@@ -56,6 +58,6 @@ public static class BillingDailyJob
         if (candidates.Count > 0)
             await db.SaveChangesAsync(cancellationToken);
 
-        return candidates.Count;
+        return candidates.Count(receivable => receivable.Status == ReceivableStatus.Overdue);
     }
 }

@@ -11,7 +11,7 @@ import {
   SkeletonStack,
   ViewHeader,
   formatDate,
-  formatInstantDate,
+  formatLastDay,
   formatMoney,
   formatPeriod,
   isOpenReceivable,
@@ -112,7 +112,7 @@ export function BillingView({ billing, loading, error, refetch, fetching, studen
               <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--brand-soft)] text-[var(--brand-strong)]"><Icon name="swap" className="h-4 w-4" /></span>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-bold">1 telafi dersi</p>
-                <p className="text-[.8125rem] text-[var(--muted)]">{formatInstantDate(credit.expiresAt)} tarihine kadar kullanılabilir</p>
+                <p className="text-[.8125rem] text-[var(--muted)]">Son gün {formatLastDay(credit.expiresAt)}</p>
               </div>
             </div>
           ))}

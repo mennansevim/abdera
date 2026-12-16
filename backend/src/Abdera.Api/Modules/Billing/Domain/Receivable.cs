@@ -65,12 +65,21 @@ public class Receivable
             Amount = breakdown.NetAmount,
             Currency = currency,
             DueDate = dueDate,
-            Status = ReceivableStatus.Unpaid,
+            Status = OpeningStatus(breakdown.NetAmount),
             PrepayPlanId = prepayPlanId,
             CreatedAt = now,
             UpdatedAt = now,
         };
     }
+
+    // Net tutarı sıfır olan aidat (tam burs, tutarı sıfıra indirilmiş ay) kapanmış doğar (AW3):
+    // tahsil edilecek para yok. Açık doğduğunda gece taraması onu "Gecikti"ye çeviriyor, veli
+    // "Gecikti · ₺0", yönetici hatırlatma simgesi görüyordu.
+    private static ReceivableStatus OpeningStatus(decimal netAmount) =>
+        netAmount == 0m ? ReceivableStatus.Paid : ReceivableStatus.Unpaid;
+
+    // Ödeme alınarak değil, tutarı sıfır olduğu için kapanmış aidat.
+    public bool IsSettledAtZero => Status == ReceivableStatus.Paid && Amount == 0m;
 
     // Dönem aidatı. accruedOn/accruedLessonId boşsa dönem peşin tahsil ediliyordur ve henüz başlamamıştır.
     public static Receivable CreateCycle(
@@ -112,10 +121,10 @@ public class Receivable
 
     // Yoklama düzeltmesiyle iptal edilmiş bir dönem yeniden doldu. UNIQUE (enrollment_id, period)
     // ikinci bir satıra izin vermediği için iptal edilen satır yeni fiyatla yeniden açılır;
-    // çağıran bunu audit_log'a yazar.
+    // çağıran bunu audit_log'a yazar. accruedOn boşsa dönem peşin tahsil ediliyordur (CreateCycle gibi).
     public void ReopenCycle(
         Guid tuitionRateId, TuitionCalculator.Breakdown breakdown, string currency,
-        Guid? lessonId, DateOnly accruedOn, DateOnly dueDate, DateTimeOffset now)
+        Guid? lessonId, DateOnly? accruedOn, DateOnly dueDate, DateTimeOffset now, Guid? prepayPlanId = null)
     {
         if (Status != ReceivableStatus.Cancelled)
             throw new InvalidOperationException("Yalnızca iptal edilmiş dönem yeniden açılabilir.");
@@ -129,7 +138,8 @@ public class Receivable
         DueDate = dueDate;
         AccruedLessonId = lessonId;
         AccruedOn = accruedOn;
-        Status = ReceivableStatus.Unpaid;
+        PrepayPlanId = prepayPlanId;
+        Status = OpeningStatus(breakdown.NetAmount);
         UpdatedAt = now;
     }
 
@@ -141,8 +151,12 @@ public class Receivable
     {
         if (Status == ReceivableStatus.Cancelled)
             throw new ConflictException("İptal edilmiş bir aidatın tutarı değiştirilemez.");
-        if (Status is ReceivableStatus.Paid or ReceivableStatus.Partial)
+        if (Status is (ReceivableStatus.Paid or ReceivableStatus.Partial) && !IsSettledAtZero)
             throw new ConflictException("Üzerinde ödeme bulunan bir aidatın tutarı değiştirilemez.");
+
+        // Burs verilince sıfıra inen aidat kapanır, burs kalkınca yeniden açılır; diğer durumlarda
+        // (Unpaid/Overdue) gecikme bilgisi korunur.
+        if (breakdown.NetAmount == 0m || IsSettledAtZero) Status = OpeningStatus(breakdown.NetAmount);
 
         BaseAmount = breakdown.BaseAmount;
         DiscountPercent = breakdown.DiscountPercent;
@@ -172,6 +186,14 @@ public class Receivable
     // "OVERDUE türetilmiş bir görünüm değil, saklanan bir durumdur").
     public void MarkOverdueIfPastDue(DateOnly today, DateTimeOffset now)
     {
+        // AW3'ten önce açık doğmuş sıfır tutarlı satır gecikmez, kapanır.
+        if (Amount == 0m && Status is (ReceivableStatus.Unpaid or ReceivableStatus.Partial or ReceivableStatus.Overdue))
+        {
+            Status = ReceivableStatus.Paid;
+            UpdatedAt = now;
+            return;
+        }
+
         if (Status is ReceivableStatus.Unpaid or ReceivableStatus.Partial && DueDate < today)
         {
             Status = ReceivableStatus.Overdue;
@@ -181,7 +203,7 @@ public class Receivable
 
     public void Cancel(DateTimeOffset now)
     {
-        if (Status == ReceivableStatus.Paid)
+        if (Status == ReceivableStatus.Paid && !IsSettledAtZero)
             throw new ConflictException("Ödenmiş bir aidat iptal edilemez.");
 
         Status = ReceivableStatus.Cancelled;

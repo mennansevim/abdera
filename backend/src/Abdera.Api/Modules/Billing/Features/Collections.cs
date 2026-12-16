@@ -193,20 +193,32 @@ public static class Collections
                         item.Rate.Currency, context.Pricer.DueDateFor(item.Period), now, prepayPlanId);
                 db.Receivables.Add(receivable);
             }
+            else if (receivable.Status == ReceivableStatus.Cancelled)
+            {
+                // Yoklama düzeltmesiyle geri alınmış dönem yeniden (peşin) tahsil ediliyor: UNIQUE
+                // (enrollment_id, period) ikinci satıra izin vermez, aynı satır açılır (AW1). Dersi
+                // işlenince henüz açılmamış dönem gibi tahakkuk eder.
+                receivable.ReopenCycle(
+                    item.Rate!.Id, item.Breakdown, item.Rate.Currency, lessonId: null, accruedOn: null,
+                    request.PaymentDate, now, prepayPlanId);
+            }
             else if (item.CanReprice && (item.Breakdown != Snapshot(receivable) || prepayPlanId is not null))
             {
                 receivable.Reprice(item.Breakdown, prepayPlanId, now);
             }
 
             var due = request.PartialAmount ?? receivable.Amount - alreadyPaid;
-            if (due <= 0) continue;
-
-            db.Payments.Add(Payment.Create(
-                receivable.Id, due, request.PaymentDate, request.Method, null, request.Note, actorId, now,
-                prepayPlanId, prepayPlanId is null ? null : months,
-                idempotencyKey: first ? idempotencyKey : null));
-            first = false;
-            receivable.RecordPaymentEffect(alreadyPaid + due, now);
+            // Tutarı sıfıra inen ay (tam burs, "bu ay ücretsiz") kapanmış sayılır; ödeme satırı
+            // doğmaz ama karar audit'e yazılır.
+            if (due > 0)
+            {
+                db.Payments.Add(Payment.Create(
+                    receivable.Id, due, request.PaymentDate, request.Method, null, request.Note, actorId, now,
+                    prepayPlanId, prepayPlanId is null ? null : months,
+                    idempotencyKey: first ? idempotencyKey : null));
+                first = false;
+                receivable.RecordPaymentEffect(alreadyPaid + due, now);
+            }
             settled.Add(receivable);
 
             // Seçilen indirim, politikanın o öğrenci için ne diyeceğiyle yan yana yazılır:
@@ -305,7 +317,8 @@ public static class Collections
         // Peşin kademesi yeniden fiyatlanabilecek aylar üzerinden sayılır - kısmi ödenmiş ay
         // tutarı değişmeyeceği için "peşin" sayılmaz.
         var repriceable = periods.Count(period =>
-            !existing.TryGetValue(period, out var receivable) || CanReprice(receivable, paid.GetValueOrDefault(receivable.Id)));
+            !existing.TryGetValue(period, out var receivable) || CanReprice(receivable, paid.GetValueOrDefault(receivable.Id))
+            || (receivable.Status == ReceivableStatus.Cancelled && BillingCycle.IsKey(period)));
         var prepayPercent = choice is { Prepay: true } && repriceable > 1 ? pricer.PrepayPercentFor(repriceable) : 0m;
 
         var discountContext = choice is null
@@ -327,11 +340,14 @@ public static class Collections
         {
             existing.TryGetValue(period, out var receivable);
             var alreadyPaid = receivable is null ? 0m : paid.GetValueOrDefault(receivable.Id);
+            // Geri alınmış dönem kartta hiç açılmamış gibi görünür; tahsilat da öyle davranır. İptal
+            // edilmiş AYLIK aidat ise yöneticinin kararıdır, tahsil edilmez.
+            var reopensCycle = receivable is { Status: ReceivableStatus.Cancelled } && BillingCycle.IsKey(period) && alreadyPaid == 0m;
 
             string? blocked = receivable?.Status switch
             {
                 ReceivableStatus.Paid => "Zaten ödenmiş",
-                ReceivableStatus.Cancelled => "İptal edilmiş",
+                ReceivableStatus.Cancelled when !reopensCycle => "İptal edilmiş",
                 _ => null,
             };
             if (blocked is not null)
@@ -344,7 +360,7 @@ public static class Collections
 
             // Üzerinde ödeme olan ay (Partial ya da kısmi ödenip vadesi geçmiş Overdue) ve "seçimsiz"
             // (tek dokunuş) tahsilattaki açılmış ay donmuş tutarıyla kalır, kalanı tahsil edilir.
-            if (receivable is not null && (!CanReprice(receivable, alreadyPaid) || choice is null))
+            if (receivable is not null && !reopensCycle && (!CanReprice(receivable, alreadyPaid) || choice is null))
             {
                 currency = receivable.Currency;
                 var snapshot = Snapshot(receivable);
@@ -370,7 +386,7 @@ public static class Collections
             }
 
             // Dönem aidatı tahakkuk gününün, henüz başlamamış (peşin) dönem bugünün tarifesiyle fiyatlanır.
-            var pricedOn = isCycle ? receivable?.AccruedOn ?? today : BillingPeriod.FirstDay(period);
+            var pricedOn = isCycle ? (reopensCycle ? null : receivable?.AccruedOn) ?? today : BillingPeriod.FirstDay(period);
             var rate = pricer.RateFor(enrollment.CourseKind, pricedOn);
             if (rate is null)
             {
@@ -385,9 +401,9 @@ public static class Collections
                 ? TuitionCalculator.ComputePrepaidMonthly(rate.MonthlyAmount, discountContext, prepayPercent)
                 : TuitionCalculator.ComputeMonthly(rate.MonthlyAmount, discountContext);
             priced.Add(new Priced(period, receivable, rate, breakdown, alreadyPaid, true));
-            rows.Add(new Row(period, receivable?.Id, receivable?.Status, breakdown.BaseAmount, breakdown.DiscountPercent,
+            rows.Add(new Row(period, receivable?.Id, reopensCycle ? null : receivable?.Status, breakdown.BaseAmount, breakdown.DiscountPercent,
                 breakdown.DiscountReason, breakdown.NetAmount, alreadyPaid, breakdown.NetAmount - alreadyPaid,
-                receivable is not null && breakdown != Snapshot(receivable), null));
+                receivable is not null && !reopensCycle && breakdown != Snapshot(receivable), null));
         }
 
         var quote = new Quote(

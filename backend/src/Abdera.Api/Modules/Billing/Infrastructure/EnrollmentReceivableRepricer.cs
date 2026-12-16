@@ -27,10 +27,16 @@ public static class EnrollmentReceivableRepricer
         Enrollment enrollment, AbderaDbContext db, Guid? actorId, DateTimeOffset now,
         Func<Receivable, bool>? only = null, string auditAction = EnrollmentChangeAction)
     {
-        var candidates = await db.Receivables
-            .Where(r => r.EnrollmentId == enrollment.Id && r.PrepayPlanId == null)
-            .Where(r => r.Status == ReceivableStatus.Unpaid || r.Status == ReceivableStatus.Overdue)
+        var rows = await db.Receivables
+            .Where(r => r.EnrollmentId == enrollment.Id && r.PrepayPlanId == null && r.Status != ReceivableStatus.Cancelled)
             .ToListAsync();
+        // Burs kalkınca yalnızca içinde bulunulan (en son açılmış) dönem yeniden fiyatlanır; geçmişin
+        // ücretsiz dönemleri geriye dönük borca dönüşmez (AW3).
+        var latest = rows.Where(r => !BillingCycle.IsKey(r.Period) || r.AccruedOn is not null)
+            .MaxBy(r => r.AccruedOn ?? BillingPeriod.FirstDay(r.Period));
+        var candidates = rows
+            .Where(r => r.Status is ReceivableStatus.Unpaid or ReceivableStatus.Overdue || (r == latest && r.IsSettledAtZero))
+            .ToList();
         if (only is not null) candidates = candidates.Where(only).ToList();
         if (candidates.Count == 0) return 0;
 

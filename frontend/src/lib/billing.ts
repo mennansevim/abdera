@@ -240,6 +240,7 @@ export interface MakeupCredit {
   status: MakeupCreditStatus;
   usedLessonId: string | null;
   sourceLessonStartAt: string;
+  sourceInstrumentId: string;
 }
 
 export function useMakeupCredits(studentId: string) {
@@ -374,6 +375,8 @@ export function useCorrectPayment(studentId: string) {
     mutationFn: ({ paymentId, correctedAmount, reason }: { paymentId: string; correctedAmount: number; reason: string }) =>
       api.post(`/api/payments/${paymentId}/corrections`, { correctedAmount, reason }),
     onSuccess: () => {
+      // Geri alınan ödeme kartın para yuvasını (ve dönem eşlemesini) değiştirir.
+      queryClient.invalidateQueries({ queryKey: ["attendance-cards"] });
       queryClient.invalidateQueries({ queryKey: ["student-billing", studentId] });
       queryClient.invalidateQueries({ queryKey: ["billing-dues"] });
       queryClient.invalidateQueries({ queryKey: ["receivables"] });

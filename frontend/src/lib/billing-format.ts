@@ -36,7 +36,8 @@ export function formatPeriod(period: string | null | undefined) {
 }
 
 export function formatMoney(value: number, currency: string) {
-  return new Intl.NumberFormat("tr-TR", { style: "currency", currency, maximumFractionDigits: 0 }).format(value);
+  // Kuruşlu tutar (ör. iki indirimli grup dersi 4.061,25) yuvarlanmadan yazılır.
+  return new Intl.NumberFormat("tr-TR", { style: "currency", currency, minimumFractionDigits: Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 2 }).format(value);
 }
 
 export function formatDay(isoDate: string) {

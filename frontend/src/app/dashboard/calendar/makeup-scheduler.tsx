@@ -97,14 +97,17 @@ export function MakeupScheduler({
 
   const { data: enrollments, isLoading: enrollmentsLoading } = useEnrollments(activeStudentId);
   const allActiveEnrollments = enrollments?.filter((item) => item.status === "Active") ?? [];
+  const activeCredit = activeCredits.find((item) => item.id === creditId) ?? activeCredits[0];
+  // Telafi, hakkı doğuran dersle aynı kursta planlanır; öğrenci o kursu bıraktıysa diğer kursları
+  // seçilebilir. Sunucu da aynı kuralı uygular (MakeupCredits.UseAsync).
+  const sameInstrument = allActiveEnrollments.filter((item) => item.instrumentId === activeCredit?.sourceInstrumentId);
   const activeEnrollments = context
     ? allActiveEnrollments.filter((item) => item.teacherId === context.teacherId && item.instrumentId === context.instrumentId)
-    : allActiveEnrollments;
+    : sameInstrument.length ? sameInstrument : allActiveEnrollments;
   const contextualEnrollment = context ? activeEnrollments[0] : undefined;
   const enrollment = activeEnrollments.find((item) => item.id === enrollmentId)
     ?? contextualEnrollment
     ?? activeEnrollments[0];
-  const activeCredit = activeCredits.find((item) => item.id === creditId) ?? activeCredits[0];
   const sourceLessonStartAt = activeCredit?.sourceLessonStartAt ?? context?.sourceLessonStartAt;
   const { data: availability, isLoading: availabilityLoading } = useTeacherAvailability(enrollment?.teacherId ?? "");
   const range = makeupSearchRange(sourceLessonStartAt);
@@ -158,6 +161,12 @@ export function MakeupScheduler({
     const teacherName = context?.teacherId === item.teacherId ? context.teacherName : `${teacher?.firstName ?? ""} ${teacher?.lastName ?? ""}`.trim();
     const instrumentName = context?.instrumentId === item.instrumentId ? context.instrumentName : instrument?.name;
     return `${instrumentName ?? "Ders"} · ${teacherName || "Öğretmen"}`;
+  }
+
+  function creditLabel(credit: MakeupCredit) {
+    const instrument = instruments?.find((row) => row.id === credit.sourceInstrumentId)?.name;
+    const lastDay = new Date(new Date(credit.expiresAt).getTime() - 1).toLocaleDateString("tr-TR");
+    return [instrument, `son gün ${lastDay}`].filter(Boolean).join(" · ");
   }
 
   async function place() {
@@ -214,9 +223,9 @@ export function MakeupScheduler({
             </select>
           </label>
           <label className="form-label">Telafi hakkı
-            <select value={activeCredit?.id ?? ""} onChange={(event) => setCreditId(event.target.value)} disabled={!activeStudentId} className="field text-sm">
+            <select value={activeCredit?.id ?? ""} onChange={(event) => { setCreditId(event.target.value); setEnrollmentId(""); setSelectedSlot(null); }} disabled={!activeStudentId} className="field text-sm">
               <option value="">Telafi hakkı seç</option>
-              {activeCredits.map((credit) => <option key={credit.id} value={credit.id}>Son kullanım {new Date(credit.expiresAt).toLocaleDateString("tr-TR")}</option>)}
+              {activeCredits.map((credit) => <option key={credit.id} value={credit.id}>{creditLabel(credit)}</option>)}
             </select>
           </label>
         </div>

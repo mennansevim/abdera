@@ -98,15 +98,28 @@ public static class Receivables
         return Results.Created($"/api/receivables/{receivable.Id}", ToResponse(receivable, 0, []));
     }
 
-    private static async Task<IResult> CancelAsync(Guid receivableId, AbderaDbContext db, IClock clock)
+    private static async Task<IResult> CancelAsync(Guid receivableId, ClaimsPrincipal principal, AbderaDbContext db, IClock clock)
     {
         var receivable = await db.Receivables.SingleOrDefaultAsync(r => r.Id == receivableId)
             ?? throw new NotFoundException("Aidat bulunamadı.");
 
+        // Kısmi ödenmiş aidat iptal edilirse alınan para karttan ve veli panelinden kaybolurdu;
+        // önce ödeme geri alınır (PaymentCorrections), sonra aidat iptal edilir.
+        var totalPaid = (await ComputeTotalsPaidAsync([receivableId], db)).GetValueOrDefault(receivableId);
+        if (totalPaid > 0m)
+            throw new ConflictException("Üzerinde ödeme bulunan bir aidat iptal edilemez. Önce ödemeyi geri alın.");
+
+        var previousStatus = receivable.Status;
         receivable.Cancel(clock.UtcNow);
+        if (previousStatus != receivable.Status)
+        {
+            db.AuditLogs.Add(AuditLog.Record(
+                AuthContext.GetUserId(principal), "receivable.cancelled", nameof(Receivable), receivable.Id, clock.UtcNow,
+                beforeJson: JsonSerializer.Serialize(new { period = receivable.Period, amount = receivable.Amount, status = previousStatus.ToString() }),
+                afterJson: JsonSerializer.Serialize(new { status = receivable.Status.ToString() })));
+        }
         await db.SaveChangesAsync();
 
-        var totalPaid = (await ComputeTotalsPaidAsync([receivableId], db)).GetValueOrDefault(receivableId);
         var payments = await ComputePaymentsAsync([receivableId], db);
         return Results.Ok(ToResponse(receivable, totalPaid, payments.GetValueOrDefault(receivableId) ?? []));
     }

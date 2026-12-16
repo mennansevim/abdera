@@ -165,6 +165,15 @@ public static class CycleReceivableAccruer
             .ThenByDescending(e => e.StartedAt)
             .FirstOrDefaultAsync();
 
+    // Aidata giren ya da geri alınan para da kartı kaydırabilir: hangi aylığın hangi dönemi karşıladığı
+    // ödemelere bakar (AssignCoverage). Ödeme kaydedildikten sonra çağrılır; dönemle faturalanmayan
+    // kayıtta (grup dersi) bir şey yapmaz.
+    public static async Task SyncForEnrollmentAsync(AbderaDbContext db, IClock clock, Guid enrollmentId, Guid? actorId)
+    {
+        var enrollment = await db.Enrollments.SingleOrDefaultAsync(e => e.Id == enrollmentId);
+        if (enrollment is not null) await SyncAsync(db, clock, enrollment, actorId);
+    }
+
     public static async Task SyncAsync(AbderaDbContext db, IClock clock, Enrollment enrollment, Guid? actorId)
     {
         var settings = await BillingSettings.GetCurrentAsync(db);
@@ -243,15 +252,18 @@ public static class CycleReceivableAccruer
                 afterJson: CycleJson(created, opening)));
         }
 
-        // Kartta artık var olmayan dönemler (yoklama Geldi'den Gelmedi'ye düzeltildi) ve aylık aidatın
-        // karşıladığı dönem için açılmış D00n.
-        var stale = cycles.Where(pair => (pair.Key > required || coverage.ContainsKey(pair.Key)) && pair.Value.AccruedOn is not null
+        // Kartta artık var olmayan dönemler (yoklama Geldi'den Gelmedi'ye düzeltildi), aylık aidatın
+        // karşıladığı dönem için açılmış D00n ve peşin tahsilatı geri alınmış, dersi işlenmemiş dönem
+        // (AW2): ödemesi kalmayan bu satır kartta görünmez ama raporlarda gecikmiş borç sayılırdı.
+        var stale = cycles.Where(pair => (pair.Key > required || coverage.ContainsKey(pair.Key))
             && pair.Value.Status != ReceivableStatus.Cancelled).Select(pair => pair.Value).ToList();
         if (stale.Count > 0)
         {
             var paid = await Features.Receivables.ComputeTotalsPaidAsync(stale.Select(r => r.Id), db);
             foreach (var receivable in stale)
             {
+                // Peşin ödenmiş (ya da tutarı bilerek sıfırlanmış) başlamamış dönem olduğu gibi bekler.
+                if (receivable.AccruedOn is null && (paid.GetValueOrDefault(receivable.Id) > 0m || receivable.IsSettledAtZero)) continue;
                 var before = JsonSerializer.Serialize(new
                 {
                     period = receivable.Period,
@@ -268,7 +280,7 @@ public static class CycleReceivableAccruer
                     afterJson: JsonSerializer.Serialize(new
                     {
                         status = receivable.Status.ToString(),
-                        reason = "Yoklama düzeltmesi, dönem başlangıcı değişikliği ya da dönemi karşılayan aylık aidat dönemi geri aldı.",
+                        reason = "Yoklama düzeltmesi, dönem başlangıcı değişikliği, geri alınan ödeme ya da dönemi karşılayan aylık aidat dönemi geri aldı.",
                     })));
             }
         }

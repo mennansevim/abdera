@@ -152,6 +152,10 @@ public class Lesson
     // (Attendance/Billing) ölçülür - burada yalnızca durum geçişi var, telafi kredisi kararı yok.
     public void Cancel(DateTimeOffset now)
     {
+        // Rescheduled: ders başka saate taşındı, bu satır yalnızca geçmiş. Eski sekmeden gelen iptal,
+        // yeni saatte ders dururken ikinci bir telafi hakkı doğururdu (AW8).
+        if (Status is LessonStatus.Rescheduled)
+            throw new ConflictException("Bu ders başka bir saate taşındı. Takvimi yenileyip dersin yeni kaydında işlem yapın.");
         if (Status is LessonStatus.Cancelled or LessonStatus.Completed)
             throw new ConflictException($"'{Status}' durumundaki bir ders iptal edilemez.");
 
@@ -169,6 +173,8 @@ public class Lesson
     {
         if (Status is LessonStatus.Cancelled)
             throw new ConflictException("İptal edilmiş bir derse yoklama girilemez.");
+        if (Status is LessonStatus.Rescheduled)
+            throw new ConflictException("Bu ders başka bir saate taşındı. Takvimi yenileyip dersin yeni kaydında işlem yapın.");
         // Gün şeridinden ileri bir gün seçilip "Geldi" denebiliyordu: ders Completed olup
         // öğretmenin haftalık ödemesine giriyor, yoklama hatırlatması da hiç sorulmuyordu.
         if (StartAt - AttendanceOpensBeforeStart > now)

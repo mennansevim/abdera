@@ -6,6 +6,7 @@ using Abdera.Api.Modules.Messaging.Features;
 using Abdera.Api.Modules.Progress.Domain;
 using Abdera.Api.Modules.Progress.Infrastructure;
 using Abdera.Api.Modules.Scheduling.Domain;
+using Abdera.Api.Modules.Scheduling.Infrastructure;
 using Abdera.Api.Shared;
 
 namespace Abdera.Api.Modules.Progress.Features;
@@ -23,6 +24,8 @@ internal static class LessonNoteWriter
         AbderaDbContext db, IClock clock, IStaffNotifier notifier, Lesson lesson, LessonNote note,
         Guid actorUserId, string auditAction)
     {
+        // Not ile yoklama aynı anda kaydedilebilir; otomatik "geldi" o yoklamayla çakışmasın.
+        await using var transaction = await LessonRowLock.AcquireAsync(db, lesson);
         db.LessonNotes.Add(note);
         db.AuditLogs.Add(AuditLog.Record(
             actorUserId,
@@ -50,5 +53,6 @@ internal static class LessonNoteWriter
         // yazıldıysa kapanır (not önce kaydedilmeli ki "bekleyen ders" sorgusu onu görsün).
         if (await LessonNoteReminderJob.RefreshForTeacherAsync(db, clock, notifier, lesson.TeacherId))
             await db.SaveChangesAsync();
+        if (transaction is not null) await transaction.CommitAsync();
     }
 }

@@ -81,6 +81,17 @@ public class TuitionAndDuesFlowTests : IClassFixture<AbderaWebApplicationFactory
             $"/api/students/{studentId}/enrollments",
             new Enrollments.CreateRequest(teacherId, instrumentId, TestPeriods.StartsInLaterPeriod, kind)));
 
+    // Aylık üretim başlamamış kaydı faturalamaz (docs/10-decisions.md AW4). Geçmiş bir ayı faturalayan
+    // test, EnrollAsync'in ileri ayda açtığı kayıtların başlangıcını o aydan önceye çeker.
+    private async Task StartedBeforeAsync(string period, params Guid[] enrollmentIds)
+    {
+        await using var db = await _factory.CreateDbContextAsync();
+        var startedAt = BillingPeriod.FirstDay(period).AddDays(-30);
+        var updated = await db.Enrollments.Where(enrollment => enrollmentIds.Contains(enrollment.Id))
+            .ExecuteUpdateAsync(set => set.SetProperty(enrollment => enrollment.StartedAt, startedAt));
+        Assert.Equal(enrollmentIds.Length, updated);
+    }
+
     // Kardeş indirimi kutusu - PATCH /api/students/{id}. Yalnızca Admin değiştirebilir.
     private async Task SetSiblingDiscountAsync(HttpClient client, Students.StudentResponse student, bool value)
     {
@@ -122,7 +133,7 @@ public class TuitionAndDuesFlowTests : IClassFixture<AbderaWebApplicationFactory
         // İki kursa giden öğrenci -> %5.
         var twoCourses = await CreateStudentAsync(admin, "Ikikurs");
         var firstCourse = await EnrollAsync(admin, twoCourses.Id, teacher.Id, piano);
-        await EnrollAsync(admin, twoCourses.Id, teacher.Id, art, CourseKind.Group);
+        var groupCourse = await EnrollAsync(admin, twoCourses.Id, teacher.Id, art, CourseKind.Group);
 
         // Kardeş indirimi AÇIK İŞARETLE gelir, ortak veliden çıkarılmaz (H13).
         var siblingA = await CreateStudentAsync(admin, "KardesA");
@@ -133,6 +144,7 @@ public class TuitionAndDuesFlowTests : IClassFixture<AbderaWebApplicationFactory
         var unmarkedSibling = await EnrollAsync(admin, siblingB.Id, teacher.Id, piano);
         await LinkSiblingsAsync(admin, siblingA.Id, siblingB.Id);
         await SetSiblingDiscountAsync(admin, siblingA, true);
+        await StartedBeforeAsync("2026-09", plainEnrollment.Id, firstCourse.Id, groupCourse.Id, siblingEnrollment.Id, unmarkedSibling.Id);
 
         var plan = await ReadAsync<MonthlyDueRun.PlanResponse>(
             await admin.GetAsync("/api/receivables/monthly-run?period=2026-09"));
@@ -176,6 +188,7 @@ public class TuitionAndDuesFlowTests : IClassFixture<AbderaWebApplicationFactory
         var teacher = await CreateTeacherAsync(admin, "Uretim", piano);
         var student = await CreateStudentAsync(admin, "Uretim");
         var enrollment = await EnrollAsync(admin, student.Id, teacher.Id, piano);
+        await StartedBeforeAsync("2026-10", enrollment.Id);
 
         var preview = await ReadAsync<MonthlyDueRun.PlanResponse>(
             await admin.GetAsync("/api/receivables/monthly-run?period=2026-10"));
@@ -218,6 +231,7 @@ public class TuitionAndDuesFlowTests : IClassFixture<AbderaWebApplicationFactory
         var teacher = await CreateTeacherAsync(admin, "Otomatik", piano);
         var student = await CreateStudentAsync(admin, "Otomatik");
         var enrollment = await EnrollAsync(admin, student.Id, teacher.Id, piano);
+        await StartedBeforeAsync("2026-12", enrollment.Id);
 
         var result = await MonthlyDueRun.RunAsync(db, clock, "2026-12", actorId: null, throwIfEmpty: false);
         Assert.True(result.CreatedCount > 0);
@@ -249,6 +263,7 @@ public class TuitionAndDuesFlowTests : IClassFixture<AbderaWebApplicationFactory
         var teacher = await CreateTeacherAsync(admin, "Tarifesiz", piano);
         var student = await CreateStudentAsync(admin, "Tarifesiz");
         var enrollment = await EnrollAsync(admin, student.Id, teacher.Id, piano);
+        await StartedBeforeAsync("2026-08", enrollment.Id);
 
         // Tarife 2026-09'da yürürlüğe giriyor; ondan önceki bir dönemde geçerli tarife yok.
         var plan = await ReadAsync<MonthlyDueRun.PlanResponse>(

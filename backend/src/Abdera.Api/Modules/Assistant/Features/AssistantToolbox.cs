@@ -272,17 +272,14 @@ public sealed class AssistantToolbox(
         Guid? studentId = string.IsNullOrWhiteSpace(studentArgument) ? null : ResolveStudent(studentArgument);
 
         var today = Today();
-        var receivables = await db.Receivables
-            .Where(r => r.Status != ReceivableStatus.Paid && r.Status != ReceivableStatus.Cancelled)
-            .Join(db.Enrollments, r => r.EnrollmentId, e => e.Id, (r, e) => new { Receivable = r, e.StudentId })
-            .Where(x => studentId == null ? x.Receivable.DueDate <= today.AddDays(7) : x.StudentId == studentId)
-            .ToListAsync(cancellationToken);
-        var paid = await Receivables.ComputeTotalsPaidAsync(receivables.Select(x => x.Receivable.Id), db);
-
-        var lines = receivables
-            .Select(x => new { x.StudentId, x.Receivable, Remaining = x.Receivable.Amount - paid.GetValueOrDefault(x.Receivable.Id) })
-            .Where(x => x.Remaining > 0 && visibleStudents.Any(s => s.StudentId == x.StudentId))
-            .OrderBy(x => x.Receivable.DueDate)
+        var studentByEnrollment = await db.Enrollments.AsNoTracking()
+            .Where(e => studentId == null || e.StudentId == studentId)
+            .ToDictionaryAsync(e => e.Id, e => e.StudentId, cancellationToken);
+        // Aidatlar ekranındaki kartla aynı borç (OpenDues): dönemi başlamamış aidat sayılmaz.
+        var lines = (await OpenDues.ForEnrollmentsAsync(db, clock, studentByEnrollment.Keys))
+            .Where(due => studentId is not null || due.DueDate <= today.AddDays(7))
+            .Select(due => new { StudentId = studentByEnrollment[due.EnrollmentId], Due = due })
+            .Where(x => visibleStudents.Any(s => s.StudentId == x.StudentId))
             .ToList();
 
         return new JsonObject
@@ -291,14 +288,14 @@ public sealed class AssistantToolbox(
             ["dues"] = new JsonArray(lines.Select(x => (JsonNode)new JsonObject
             {
                 ["student"] = names.CodeFor(x.StudentId),
-                ["period"] = x.Receivable.Period,
-                ["remaining"] = x.Remaining,
-                ["currency"] = x.Receivable.Currency,
-                ["due_date"] = x.Receivable.DueDate.ToString("yyyy-MM-dd"),
-                ["state"] = x.Receivable.DueDate < today ? "vadesi geçti" : x.Receivable.DueDate == today ? "bugün" : "yaklaşıyor",
-                ["partially_paid"] = x.Receivable.Status == ReceivableStatus.Partial,
+                ["period"] = x.Due.Period,
+                ["remaining"] = x.Due.Remaining,
+                ["currency"] = x.Due.Currency,
+                ["due_date"] = x.Due.DueDate.ToString("yyyy-MM-dd"),
+                ["state"] = x.Due.DueDate < today ? "vadesi geçti" : x.Due.DueDate == today ? "bugün" : "yaklaşıyor",
+                ["partially_paid"] = x.Due.Status == ReceivableStatus.Partial,
             }).ToArray()),
-            ["total_remaining"] = lines.Sum(x => x.Remaining),
+            ["total_remaining"] = lines.Sum(x => x.Due.Remaining),
         };
     }
 

@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using Abdera.Api.Modules.Auth.Domain;
 using Abdera.Api.Modules.Billing.Domain;
+using Abdera.Api.Modules.Billing.Infrastructure;
 using Abdera.Api.Shared;
 using Microsoft.EntityFrameworkCore;
 
@@ -151,7 +152,12 @@ public static class PaymentCorrections
             JsonSerializer.Serialize(new { EffectiveAmount = currentAmount, ReceivableStatus = oldStatus.ToString() }),
             JsonSerializer.Serialize(new { EffectiveAmount = request.CorrectedAmount, NewTotal = newTotal, ReceivableStatus = receivable.Status.ToString(), CorrectionId = correction.Id })));
 
+        // Düzeltme ve kartın eşitlenmesi tek transaction: geri alınan ödeme dönem eşlemesini değiştirir
+        // (ödenmemiş D00n'nin yerini açık aylık aidat alır, başlamamış dönemin borcu kalkar - AW2).
+        await using var transaction = await db.Database.BeginTransactionAsync();
         await db.SaveChangesAsync();
+        await CycleReceivableAccruer.SyncForEnrollmentAsync(db, clock, receivable.EnrollmentId, actorId);
+        await transaction.CommitAsync();
         return Results.Created(
             $"/api/payments/{paymentId}/corrections/{correction.Id}",
             new Response(correction.Id, correction.PaymentId, correction.PreviousAmount, correction.CorrectedAmount, correction.Reason, correction.CreatedAt));

@@ -18,8 +18,12 @@ export const schoolDate = (value: Date | string) => ymd.format(typeof value === 
 export const formatDateOnly = (isoDate: string) =>
   new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${isoDate}T12:00:00Z`));
 
+// Telafi hakkının son kullanılabilir günü. expiresAt hariç sınırdır (çoğunlukla ertesi günün gece yarısı).
+export const formatLastDay = (expiresAt: string) => formatDateOnly(schoolDate(new Date(new Date(expiresAt).getTime() - 1)));
+
+// Kuruş varsa yazılır: veli yuvarlanmış tutarı havale ederse ödeme aidatla birebir eşleşmez.
 export function formatMoney(value: number, currency = 'TRY') {
-  return new Intl.NumberFormat('tr-TR', { style: 'currency', currency, maximumFractionDigits: 0 }).format(value);
+  return new Intl.NumberFormat('tr-TR', { style: 'currency', currency, minimumFractionDigits: Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 2 }).format(value);
 }
 
 export const isCyclePeriod = (period: string | null | undefined) => !!period && /^D\d{3}$/.test(period) && period !== 'D000';

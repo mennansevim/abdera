@@ -3,6 +3,7 @@ using Abdera.Api.Modules.Messaging.Features;
 using Abdera.Api.Modules.Ops.Domain;
 using Abdera.Api.Modules.Ops.Infrastructure;
 using Abdera.Api.Modules.People.Domain;
+using Abdera.Api.Modules.Scheduling.Domain;
 using Abdera.Api.Shared;
 using Microsoft.EntityFrameworkCore;
 
@@ -111,6 +112,12 @@ public class NotificationDispatcher(IServiceScopeFactory scopeFactory, ILogger<N
         int maxAttempts, ILogger logger, CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;
+        if (await IsForLessonNoLongerAheadAsync(job, db, now, cancellationToken))
+        {
+            job.Cancel(now);
+            return;
+        }
+
         BuiltMessage? message;
         try
         {
@@ -201,6 +208,23 @@ public class NotificationDispatcher(IServiceScopeFactory scopeFactory, ILogger<N
             logger.LogWarning("Bildirim gönderilemedi (job {JobId}, deneme {Attempt}): {Error}", job.Id, job.AttemptCount, result.Error);
             job.MarkFailed(result.Error ?? "Bilinmeyen hata", maxAttempts, now);
         }
+    }
+
+    // Veliye giden ders mesajları yalnızca önümüzdeki ders için anlamlıdır (AW10): yönetici geçmiş bir
+    // dersin saatini düzeltince ya da worker bir süre durup geç kalınca veliye olmuş bitmiş ders için
+    // "saati değişti" / "dersiniz var" gidiyordu. Ders satırı yoksa karar mesaj kurucunundur.
+    private static async Task<bool> IsForLessonNoLongerAheadAsync(
+        NotificationJob job, AbderaDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (job.Type is not (NotificationJobType.LessonReminder or NotificationJobType.LessonRescheduled or NotificationJobType.MakeupApproved))
+            return false;
+
+        var lesson = await db.Lessons.AsNoTracking()
+            .Where(item => item.Id == job.ReferenceId)
+            .Select(item => new { item.StartAt, item.Status })
+            .SingleOrDefaultAsync(cancellationToken);
+        return lesson is not null &&
+               (lesson.StartAt <= now || lesson.Status is not (LessonStatus.Normal or LessonStatus.Makeup));
     }
 
     // Tercih job kuyruktayken kapatıldıysa mesaj gitmez (AN). Veli yanıtı (TeacherRsvpAlert)

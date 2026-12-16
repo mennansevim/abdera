@@ -20,7 +20,7 @@ public static class ReminderDues
     public static async Task<Summary> ForAsync(Receivable reminded, AbderaDbContext db, IClock clock)
     {
         var card = await AttendanceCards.LoadCardAsync(db, clock, reminded.EnrollmentId);
-        var lines = card is not null
+        var lines = card?.CountingFrom is not null
             ? card.Cycles
                 .Select(cycle => cycle.Receivable)
                 .Where(r => r is { AccruedOn: not null } && r.Status is not (ReceivableStatus.Paid or ReceivableStatus.Cancelled))

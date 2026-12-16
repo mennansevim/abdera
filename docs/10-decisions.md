@@ -650,6 +650,22 @@ Kullanıcı isteği: "veli girişlerini görebilelim, aktif kullanıcı statüs�
 - **AV5** Geçmiş girişler kaydedilmemişti. Migration elde kanıtı olanları doldurur: kullanılmış WhatsApp kodu (`guardian_login_codes.consumed_at`) ve velinin kendi şifre değişikliği (`audit_log`). Yalnızca şifreyle girip iz bırakmamış veli "Hiç girmedi" görünür; ilk girişinde düzelir.
 - **AV6** Ekran: özet şeridi (Toplam · Aktif · Hiç girmedi · 30+ gündür girmedi, tıklanınca filtre), şifre filtresi, "Son görülme / Ada göre" sıralama. Hiç girmemiş velide ana eylem "Bilgileri gönder" (aynı tek şifre gösterme yolu, AA); "Yeni şifre ver" satır menüsünde.
 
+## AW - Satış öncesi denetim: aidat, telafi ve veli ekranı düzeltmeleri (2026-12-16)
+
+Kullanıcı isteği: "tüm sistemi incele, veli ekranları, telafi ekranları, aidat hesaplamaları. detaylı testten geçir, sorunsuz hale getirmemiz gerek. satışa çıkacağız ürünü". Şüpheler önce testle doğrulandı, sonra düzeltildi: `BillingAndMakeupEdgeCaseFlowTests`.
+
+- **AW1** Yoklama düzeltmesiyle iptal edilmiş dönem (`D00n`) kartta hiç açılmamış gibi görünüyor ama tahsil edilemiyordu ("İptal edilmiş"). Peşin tahsilatta aynı satır bugünün tarifesiyle yeniden açılır (`Receivable.ReopenCycle`, `accruedOn` boş). İptal edilmiş **aylık** aidat yöneticinin kararıdır, tahsil edilmez.
+- **AW2** Ödeme geri alınınca kart yeniden eşitlenir (`CycleReceivableAccruer.SyncForEnrollmentAsync`, aynı transaction). Öncesinde başlamamış dönemin peşin ödemesi geri alınınca ödenmemiş `D00n` kalıyor, gece "Gecikti" oluyordu; aylık aidatla karşılanan dönemde aynı derslere iki borç doğuyordu.
+- **AW3** Net tutarı 0 olan aidat (tam burs) kapanmış (`Paid`) doğar; gecikmez, hatırlatılmaz. Burs verilince açık aidatlar kapanır, kalkınca yalnızca içinde bulunulan dönem yeniden fiyatlanır - geçmişin ücretsiz dönemleri borca dönüşmez. Eski satırları gece işi kapatır (migration yok).
+- **AW4** Aylık üretim, o ay bittiğinde hâlâ başlamamış kursa aidat açmaz (`BillingPeriod.StartsAfter`); kayıt açılışındaki kuralla aynı.
+- **AW5** Üzerinde para olan aidat iptal edilemez (önce ödeme geri alınır); aidat iptali `audit_log`'a `receivable.cancelled` yazar. "Açık borç ne kadar" sorusunun tek yanıtı `OpenDues`'tur (kartın okuduğu borç): WhatsApp'a "aidat" yazan veli, öğrenci analizi, ilgi bekleyenler listesi ve asistan onu okur. Ham `receivables` okuyan ekran kartta borcu olmayan veliye borç gösteriyordu.
+- **AW6** Biten birebir kurs veli panelinde de kartıyla hesaplanır; kurs bitince kartta borç sayılmayan aidat "Gecikti" görünmez. Yöneticinin kart listesi yalnızca aktif kayıtları gösterir.
+- **AW7** Telafi, hakkı doğuran dersle aynı kursta planlanır (öğretmen değişebilir). Öğrenci o kursu bıraktıysa hak yanmaz, aktif başka kursunda kullanılır.
+- **AW8** Dersin durumunu değiştiren yollar (iptal, grup günü iptali, yoklama, ders notu, değişiklik onayı) ders satırını kilitler (`LessonRowLock`). Aynı anda gelen altı iptalin beşi geçiyor, her biri telafi hakkı açıyordu. Taşınmış dersin eski satırında (`Rescheduled`) iptal ve yoklama reddedilir.
+- **AW9** Telafi dersi kaldırılınca hak öğrenciye döner; ama hakkı doğuran Mazeretli yoklama bu arada düzeltildiyse dönmez, `Revoked` olur (`ExcusedMakeupCredit.ReleaseAsync`).
+- **AW10** Veliye giden ders hatırlatması / "saati değişti" / "telafi onaylandı" mesajı, ders başladıysa ya da artık geçerli değilse gönderilmez (job `Cancelled`). Veli başlamış derse katılım yanıtı veremez.
+- **AW11** Veli ekranları (web + mobil): telafi hakkının **son kullanılabilir günü** yazılır (`expiresAt` hariç sınırdır, web bir gün fazla gösteriyordu), kuruş yuvarlanmaz, kısmi ödemede kalan tutar görünür, saatler okulun saat dilimindedir (`NEXT_PUBLIC_SCHOOL_TIME_ZONE`, varsayılan `Europe/Istanbul`), yüklenmemiş bilgi "borç yok" gibi görünmez.
+
 ## Master prompt'un "Required First Response" listesiyle eşleme
 
 | Master prompt maddesi | Karşılığı |

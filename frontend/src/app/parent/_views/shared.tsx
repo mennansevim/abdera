@@ -8,18 +8,27 @@ import type { GuardianLesson, GuardianMessage, GuardianReceivable } from "@/lib/
 // okunuyor: metin en az 14px, giriş alanları 16px (iOS 16px altındaki alanda sayfayı yakınlaştırır),
 // dokunma hedefleri en az 44px.
 
+// Ders saati okulun saatidir: yurt dışındaki ya da telefonunun saati farklı veli de okulun saatini
+// görür (mobil uygulamadaki lib/format.ts ile aynı kural).
+const SCHOOL_TIME_ZONE = process.env.NEXT_PUBLIC_SCHOOL_TIME_ZONE ?? "Europe/Istanbul";
+const schoolDayFormat = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: SCHOOL_TIME_ZONE });
+
 export function addDays(date: Date, days: number) {
-  const result = new Date(date);
-  result.setDate(result.getDate() + days);
-  return result;
+  return new Date(date.getTime() + days * 86_400_000);
 }
 
-export function sameDay(a: Date, b: Date) {
-  return a.toDateString() === b.toDateString();
+// Okulun takvim günü: "2026-12-16". Gün gruplama ve "bugün" karşılaştırması bununla yapılır.
+export function schoolDay(value: string | Date) {
+  return schoolDayFormat.format(typeof value === "string" ? new Date(value) : value);
 }
 
 export function formatTime(value: string) {
-  return new Date(value).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+  return new Date(value).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit", timeZone: SCHOOL_TIME_ZONE });
+}
+
+// "Perşembe, 30 Ekim"
+export function formatLongDay(value: string | Date) {
+  return new Date(value).toLocaleDateString("tr-TR", { weekday: "long", day: "numeric", month: "long", timeZone: SCHOOL_TIME_ZONE });
 }
 
 export function formatTimeRange(startAt: string, endAt: string) {
@@ -28,14 +37,14 @@ export function formatTimeRange(startAt: string, endAt: string) {
 
 // "Bugün" / "Yarın" / "Perşembe, 30 Ekim" - velinin ilk baktığı şey günün kendisi.
 export function formatDayLabel(value: string | Date, today: Date) {
-  const date = typeof value === "string" ? new Date(value) : value;
-  if (sameDay(date, today)) return "Bugün";
-  if (sameDay(date, addDays(today, 1))) return "Yarın";
-  return date.toLocaleDateString("tr-TR", { weekday: "long", day: "numeric", month: "long" });
+  if (schoolDay(value) === schoolDay(today)) return "Bugün";
+  if (schoolDay(value) === schoolDay(addDays(today, 1))) return "Yarın";
+  return formatLongDay(value);
 }
 
+// Kuruş varsa yazılır: veli yuvarlanmış tutarı havale ederse ödeme aidatla birebir eşleşmez.
 export function formatMoney(value: number, currency: string) {
-  return new Intl.NumberFormat("tr-TR", { style: "currency", currency, maximumFractionDigits: 0 }).format(value);
+  return new Intl.NumberFormat("tr-TR", { style: "currency", currency, minimumFractionDigits: Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 2 }).format(value);
 }
 
 // Vade gibi takvim günleri "yyyy-MM-dd" gelir; saat eklenmezse UTC gece yarısı sayılıp bir gün kayabilir.
@@ -43,8 +52,14 @@ export function formatDate(value: string) {
   return new Date(`${value}T00:00:00`).toLocaleDateString("tr-TR", { day: "numeric", month: "long" });
 }
 
-export function formatInstantDate(value: string) {
-  return new Date(value).toLocaleDateString("tr-TR", { day: "numeric", month: "long" });
+export function formatInstantDate(value: string | Date) {
+  return new Date(value).toLocaleDateString("tr-TR", { day: "numeric", month: "long", timeZone: SCHOOL_TIME_ZONE });
+}
+
+// Telafi hakkının son kullanılabilir günü. expiresAt hariç sınırdır (çoğunlukla ertesi günün gece
+// yarısı); olduğu gibi yazılırsa veli hakkını bir gün fazla sanar.
+export function formatLastDay(expiresAt: string) {
+  return formatInstantDate(new Date(new Date(expiresAt).getTime() - 1));
 }
 
 // Aylık aidatın dönemi "2026-10", birebir dersin 4 derslik dönem aidatı "D003" (CLAUDE.md, AD3).
@@ -179,7 +194,7 @@ export function MessageCard({ message, compact }: { message: GuardianMessage; co
         <p className="mt-1 text-[.8125rem] text-[var(--muted)]">
           {compact
             ? formatRelativeTime(message.createdAt)
-            : new Date(message.createdAt).toLocaleString("tr-TR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}
+            : new Date(message.createdAt).toLocaleString("tr-TR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: SCHOOL_TIME_ZONE })}
         </p>
       </div>
     </article>

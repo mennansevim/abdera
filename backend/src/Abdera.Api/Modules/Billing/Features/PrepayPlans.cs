@@ -229,6 +229,8 @@ public static class PrepayPlans
             .Where(receivable => receivable.EnrollmentId == enrollmentId && periods.Contains(receivable.Period))
             .ToDictionaryAsync(receivable => receivable.Period);
 
+        var paid = await Receivables.ComputeTotalsPaidAsync(existing.Values.Select(receivable => receivable.Id), db);
+
         var studentDiscount = TuitionCalculator.StudentDiscount(pricer.ContextFor(enrollment));
         var rows = new List<MonthRow>();
         var blockers = new List<string>();
@@ -236,6 +238,13 @@ public static class PrepayPlans
 
         foreach (var period in periods)
         {
+            if (pricer.BillsByCycle(enrollment, period))
+            {
+                blockers.Add($"{period}: {TuitionPricer.CycleBilledMessage}");
+                rows.Add(new MonthRow(period, pricer.DueDateFor(period), 0m, 0m, existing.ContainsKey(period), "Dönemle faturalanıyor"));
+                continue;
+            }
+
             var priced = pricer.Price(enrollment, period, prepayPercent);
             if (priced is null)
             {
@@ -255,6 +264,8 @@ public static class PrepayPlans
                     ReceivableStatus.Paid => "Zaten ödenmiş",
                     ReceivableStatus.Partial => "Kısmi ödeme var",
                     ReceivableStatus.Cancelled => "İptal edilmiş",
+                    // Kısmi ödenip vadesi geçen ay Overdue görünür ama üzerinde para vardır.
+                    _ when paid.GetValueOrDefault(receivable.Id) > 0m => "Kısmi ödeme var",
                     _ => null,
                 };
                 if (blocked is not null) blockers.Add($"{period}: {blocked.ToLowerInvariant()}.");

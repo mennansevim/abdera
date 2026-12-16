@@ -112,7 +112,7 @@ public static class ProfitabilitySnapshotBuilder
             .Select(enrollment => new
             {
                 enrollment.Id, enrollment.TeacherId, enrollment.InstrumentId, enrollment.CourseKind,
-                enrollment.Status, enrollment.StartedAt, enrollment.EndedAt,
+                enrollment.Status, enrollment.StartedAt, enrollment.EndedAt, enrollment.CycleStartsOn,
             })
             .ToListAsync(cancellationToken);
         var active = enrollments.Where(enrollment => enrollment.Status == EnrollmentStatus.Active).ToList();
@@ -225,7 +225,11 @@ public static class ProfitabilitySnapshotBuilder
                 $"Son {UnmarkedLessonLookbackDays} günde {unmarked} dersin yoklaması alınmamış; bu dersler öğretmen ödemesinde ve kâr hesabında görünmüyor."));
 
         var billedThisMonth = currentReceivables.Select(row => row.EnrollmentId).ToHashSet();
-        var withoutReceivable = active.Count(enrollment => enrollment.StartedAt <= today && !billedThisMonth.Contains(enrollment.Id));
+        // Dönemle (4 ders) faturalanan birebir kaydın her ay aidatı açılmaz; dönem ay ortasında sürüyorsa
+        // bu bir eksik değildir.
+        var billingSettings = await BillingSettings.GetCurrentAsync(db);
+        var withoutReceivable = active.Count(enrollment => enrollment.StartedAt <= today && !billedThisMonth.Contains(enrollment.Id)
+            && BillingCycle.StartFor(enrollment.CourseKind, enrollment.CycleStartsOn, enrollment.StartedAt, billingSettings.CycleBillingStartsOn) is null);
         if (withoutReceivable > 0)
             gaps.Add(new OperationGap("enrollments_without_receivable", GapSeverity.Warning, withoutReceivable,
                 $"{withoutReceivable} öğrencinin bu ayki aidatı açılmamış; gelir eksik görünüyor."));

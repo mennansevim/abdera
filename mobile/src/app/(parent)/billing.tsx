@@ -4,7 +4,7 @@ import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
 
 import { Button, Card, Empty, Pill, type PillTone, QueryState, Row, Screen, SectionTitle, T } from '@/components/ui';
-import { formatDateOnly, formatMoney, formatPeriod } from '@/lib/format';
+import { formatDateOnly, formatLastDay, formatMoney, formatPeriod } from '@/lib/format';
 import { type ReceivableStatus, useGuardianBilling } from '@/lib/queries';
 
 const STATUS: Record<ReceivableStatus, { label: string; tone: PillTone }> = {
@@ -15,14 +15,28 @@ const STATUS: Record<ReceivableStatus, { label: string; tone: PillTone }> = {
   Cancelled: { label: 'İptal', tone: 'neutral' },
 };
 
+const remainingOf = (r: { amount: number; totalPaid: number }) => Math.max(0, r.amount - r.totalPaid);
+
 export default function ParentBilling() {
   const billing = useGuardianBilling();
   const [copied, setCopied] = useState(false);
   const data = billing.data;
+  // Web panelindeki "Ödenecek tutar" ile aynı: açık aidatların KALAN kısmı.
+  const open = (data?.enrollments ?? []).flatMap((e) => e.receivables).filter((r) => r.status !== 'Paid' && r.status !== 'Cancelled');
+  const openTotal = open.reduce((sum, r) => sum + remainingOf(r), 0);
+  const studentNames = new Map((data?.enrollments ?? []).map((e) => [e.studentId, e.studentName]));
 
   return (
     <Screen title="Aidat" refreshing={billing.isRefetching} onRefresh={() => billing.refetch()}>
       <QueryState isLoading={billing.isLoading} error={billing.error} onRetry={() => billing.refetch()} />
+      {open.length ? (
+        <Card>
+          <T tone="muted">Ödenecek tutar</T>
+          <T tone="title" style={{ fontVariant: ['tabular-nums'] }}>
+            {formatMoney(openTotal, open[0].currency)}
+          </T>
+        </Card>
+      ) : null}
       {data?.virtualIban ? (
         <Card>
           <T tone="muted">Havale için IBAN</T>
@@ -56,7 +70,7 @@ export default function ParentBilling() {
                   <T tone="muted">vade {formatDateOnly(r.dueDate)}</T>
                 </Row>
                 <Row>
-                  <T style={{ fontWeight: '700', fontVariant: ['tabular-nums'] }}>{formatMoney(r.amount, r.currency)}</T>
+                  <T style={{ fontWeight: '700', fontVariant: ['tabular-nums'] }}>{formatMoney(r.status === 'Paid' ? r.totalPaid : remainingOf(r), r.currency)}</T>
                   <Pill label={STATUS[r.status].label} tone={STATUS[r.status].tone} />
                 </Row>
               </Row>
@@ -69,7 +83,8 @@ export default function ParentBilling() {
           <SectionTitle>Telafi hakları</SectionTitle>
           {data.makeupCredits.map((credit) => (
             <Card key={credit.id}>
-              <T>Son kullanma: {formatDateOnly(credit.expiresAt.slice(0, 10))}</T>
+              {studentNames.size > 1 && studentNames.has(credit.studentId) ? <T tone="title">{studentNames.get(credit.studentId)}</T> : null}
+              <T>Son gün: {formatLastDay(credit.expiresAt)}</T>
             </Card>
           ))}
         </>

@@ -14,7 +14,8 @@ import {
   TextButton,
   formatDate,
   formatDayLabel,
-  formatInstantDate,
+  formatLastDay,
+  formatLongDay,
   formatMoney,
   formatTimeRange,
   isOpenReceivable,
@@ -32,14 +33,16 @@ function upcoming(lessons: GuardianLesson[] | undefined, today: Date) {
     .sort((a, b) => a.startAt.localeCompare(b.startAt));
 }
 
-export function HomeView({ lessons, lessonsLoading, lessonsError, refetchLessons, messages, messagesError, billing, studentId, today, onNavigate }: {
+export function HomeView({ lessons, lessonsLoading, lessonsError, refetchLessons, messages, messagesLoading, messagesError, billing, billingError, studentId, today, onNavigate }: {
   lessons: GuardianLesson[] | undefined;
   lessonsLoading: boolean;
   lessonsError: boolean;
   refetchLessons: () => unknown;
   messages: GuardianMessage[] | undefined;
+  messagesLoading: boolean;
   messagesError: boolean;
   billing: GuardianBilling | undefined;
+  billingError: boolean;
   studentId: string | undefined;
   today: Date;
   onNavigate: (target: ParentTarget) => void;
@@ -71,22 +74,32 @@ export function HomeView({ lessons, lessonsLoading, lessonsError, refetchLessons
       )}
 
       <div className="mt-3 grid grid-cols-2 gap-3">
-        <StatusTile
-          icon="wallet"
-          label="Aidat"
-          ariaLabel="Ödeme ayrıntılarını aç"
-          onClick={() => onNavigate("billing")}
-          value={open.length ? formatMoney(openTotal, open[0]!.currency) : receivables.length ? "Borç yok" : "—"}
-          tone={open.length ? (overdue ? "red" : "amber") : receivables.length ? "green" : "neutral"}
-          detail={open.length ? (overdue ? "Ödeme gecikti" : `Son gün ${formatDate(open[0]!.dueDate)}`) : receivables.length ? "Ödemeler güncel" : "Henüz aidat yok"}
-        />
-        <StatusTile
-          icon="swap"
-          label="Telafi hakkı"
-          value={makeups.length ? `${makeups.length} ders` : "Yok"}
-          tone={makeups.length ? "brand" : "neutral"}
-          detail={makeups[0] ? `${formatInstantDate(makeups[0].expiresAt)} tarihine kadar` : "Kullanılabilir hak yok"}
-        />
+        {/* Yüklenmemiş bilgi "borç yok / hak yok" gibi görünmez. */}
+        {!billing ? (
+          <>
+            <StatusTile icon="wallet" label="Aidat" ariaLabel="Ödeme ayrıntılarını aç" onClick={() => onNavigate("billing")} value="—" tone="neutral" detail={billingError ? "Yüklenemedi" : "Yükleniyor…"} />
+            <StatusTile icon="swap" label="Telafi hakkı" value="—" tone="neutral" detail={billingError ? "Yüklenemedi" : "Yükleniyor…"} />
+          </>
+        ) : (
+          <>
+            <StatusTile
+              icon="wallet"
+              label="Aidat"
+              ariaLabel="Ödeme ayrıntılarını aç"
+              onClick={() => onNavigate("billing")}
+              value={open.length ? formatMoney(openTotal, open[0]!.currency) : receivables.length ? "Borç yok" : "—"}
+              tone={open.length ? (overdue ? "red" : "amber") : receivables.length ? "green" : "neutral"}
+              detail={open.length ? (overdue ? "Ödeme gecikti" : `Son gün ${formatDate(open[0]!.dueDate)}`) : receivables.length ? "Ödemeler güncel" : "Henüz aidat yok"}
+            />
+            <StatusTile
+              icon="swap"
+              label="Telafi hakkı"
+              value={makeups.length ? `${makeups.length} ders` : "Yok"}
+              tone={makeups.length ? "brand" : "neutral"}
+              detail={makeups[0] ? `Son gün ${formatLastDay(makeups[0].expiresAt)}` : "Kullanılabilir hak yok"}
+            />
+          </>
+        )}
       </div>
 
       {laterLessons.length > 0 && (
@@ -110,9 +123,11 @@ export function HomeView({ lessons, lessonsLoading, lessonsError, refetchLessons
       <div className="space-y-2">
         {messagesError
           ? <p role="alert" className="app-card px-4 py-3 text-sm text-[var(--danger-strong)]">Bildirimler yüklenemedi.</p>
-          : messages?.length
-            ? messages.slice(0, 2).map((message) => <MessageCard key={message.id} message={message} compact />)
-            : <EmptyCard icon="bell">Henüz bir bildirim yok.</EmptyCard>}
+          : messagesLoading
+            ? <SkeletonStack heights={["h-20"]} />
+            : messages?.length
+              ? messages.slice(0, 2).map((message) => <MessageCard key={message.id} message={message} compact />)
+              : <EmptyCard icon="bell">Henüz bir bildirim yok.</EmptyCard>}
       </div>
     </div>
   );
@@ -135,7 +150,9 @@ function NextLessonCard({ lesson, today }: { lesson: GuardianLesson; today: Date
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const answer = lesson.rsvpResponse === "Unknown" ? null : lesson.rsvpResponse;
-  const canAnswer = lesson.status === "Normal";
+  const started = new Date(lesson.startAt) <= today;
+  // Başlamış derse yanıt verilmez (sunucu da reddeder); o andan sonra geçerli olan yoklamadır.
+  const canAnswer = lesson.status === "Normal" && !started;
 
   async function respond(response: Exclude<GuardianRsvpResponse, "Unknown">) {
     setError(null);
@@ -148,12 +165,12 @@ function NextLessonCard({ lesson, today }: { lesson: GuardianLesson; today: Date
   }
 
   const dayLabel = formatDayLabel(lesson.startAt, today);
-  const exactDate = new Date(lesson.startAt).toLocaleDateString("tr-TR", { weekday: "long", day: "numeric", month: "long" });
+  const exactDate = formatLongDay(lesson.startAt);
 
   return (
     <section aria-labelledby="next-lesson-title" className="overflow-hidden rounded-[1.4rem] bg-white shadow-[var(--shadow-card)] ring-1 ring-[var(--line)]">
       <div className="bg-[linear-gradient(140deg,#ea8a4c,#a84e1f)] px-5 pb-5 pt-4 text-white">
-        <p className="text-[.8125rem] font-bold uppercase tracking-[.08em] opacity-85">Sıradaki ders</p>
+        <p className="text-[.8125rem] font-bold uppercase tracking-[.08em] opacity-85">{started ? "Şu anki ders" : "Sıradaki ders"}</p>
         <h2 id="next-lesson-title" className="mt-1 text-[1.75rem] font-bold leading-tight first-letter:uppercase">{dayLabel}</h2>
         {dayLabel !== exactDate && <p className="text-sm opacity-90">{exactDate}</p>}
         <p className="mt-3 text-[1.35rem] font-bold tabular-nums">{formatTimeRange(lesson.startAt, lesson.endAt)}</p>
@@ -163,8 +180,8 @@ function NextLessonCard({ lesson, today }: { lesson: GuardianLesson; today: Date
       <div className="px-4 py-4">
         {!canAnswer ? (
           <p className="flex min-h-12 items-center gap-2 rounded-xl bg-[var(--surface-muted)] px-3 text-sm font-semibold">
-            <Icon name="swap" className="h-4 w-4 text-[var(--brand-strong)]" />
-            Bu bir telafi dersi.
+            <Icon name={started ? "clock" : "swap"} className="h-4 w-4 text-[var(--brand-strong)]" />
+            {started ? "Ders başladı." : "Bu bir telafi dersi."}
           </p>
         ) : answer && !editing ? (
           <div className="flex items-center gap-2">

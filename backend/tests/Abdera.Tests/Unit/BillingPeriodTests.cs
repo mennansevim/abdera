@@ -38,4 +38,12 @@ public class BillingPeriodTests
         Assert.Equal(new DateOnly(2027, 2, 15), BillingPeriod.DueDate("2027-02", 15));
         Assert.Equal(new DateOnly(2027, 2, 28), BillingPeriod.DueDate("2027-02", 31));
     }
+
+    [Theory]
+    [InlineData("2026-12-31", "2026-12", false)]
+    [InlineData("2026-12-01", "2026-12", false)]
+    [InlineData("2027-01-01", "2026-12", true)]
+    [InlineData("2026-11-30", "2026-12", false)]
+    public void StartsAfter_is_true_only_when_the_course_begins_after_the_month_ends(string startedAt, string period, bool expected) =>
+        Assert.Equal(expected, BillingPeriod.StartsAfter(DateOnly.Parse(startedAt, System.Globalization.CultureInfo.InvariantCulture), period));
 }

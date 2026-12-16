@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Abdera.Api.Modules.Attendance.Domain;
 using Abdera.Api.Modules.Billing.Domain;
+using Abdera.Api.Modules.Billing.Features;
 using Abdera.Api.Modules.People.Domain;
 using Abdera.Api.Shared;
 using Microsoft.EntityFrameworkCore;
@@ -82,13 +83,17 @@ public static class AttentionNeededStudents
         Dictionary<Guid, int>? overdue = null;
         if (isAdmin)
         {
-            overdue = await db.Receivables
+            var overdueEnrollments = await db.Receivables
                 .Where(r => r.Status == ReceivableStatus.Overdue)
-                .Join(db.Enrollments, r => r.EnrollmentId, e => e.Id, (r, e) => e.StudentId)
-                .Where(studentId => studentIds.Contains(studentId))
-                .GroupBy(studentId => studentId)
-                .Select(g => new { StudentId = g.Key, Count = g.Count() })
-                .ToDictionaryAsync(x => x.StudentId, x => x.Count);
+                .Join(db.Enrollments, r => r.EnrollmentId, e => e.Id, (r, e) => new { e.Id, e.StudentId })
+                .Where(e => studentIds.Contains(e.StudentId))
+                .Distinct()
+                .ToDictionaryAsync(e => e.Id, e => e.StudentId);
+            // Kartın okuduğu gecikme sayılır (OpenDues): dönemi başlamamış aidat gecikmiş değildir.
+            overdue = (await OpenDues.ForEnrollmentsAsync(db, clock, overdueEnrollments.Keys))
+                .Where(due => due.Status == ReceivableStatus.Overdue)
+                .GroupBy(due => overdueEnrollments[due.EnrollmentId])
+                .ToDictionary(g => g.Key, g => g.Count());
         }
 
         // Her (öğrenci, yetenek) için son iki puan: son puan pencere içindeyse ve bir öncekinden

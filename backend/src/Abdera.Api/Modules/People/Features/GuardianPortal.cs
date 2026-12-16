@@ -136,6 +136,13 @@ public static class GuardianPortal
             throw new ConflictException($"'{lesson.Status}' durumundaki bir ders için RSVP verilemez.");
         }
 
+        // Başlamış derse verilen yanıt öğretmene "gelemiyor" bildirimi düşürüyordu; o andan sonra
+        // geçerli olan yoklamadır.
+        if (lesson.StartAt <= clock.UtcNow)
+        {
+            throw new ConflictException("Ders başladığı için yanıt verilemez. Okula mesaj yazabilirsiniz.");
+        }
+
         var rsvp = await db.LessonRsvps.SingleOrDefaultAsync(r => r.LessonId == lessonId && r.GuardianId == guardianId);
         if (rsvp is null)
         {

@@ -72,3 +72,26 @@ test("a makeup lesson can be placed at a free time the user picks", async ({ pag
   expected.setHours(15, 0, 0, 0);
   expect(posted.startAt).toBe(expected.toISOString());
 });
+
+// docs/10-decisions.md AW7: iki kurs alan öğrencide piyano hakkıyla gitar dersi açılabiliyordu
+// (pencere ilk kaydı seçili getiriyordu).
+test("a makeup credit offers only the course it was earned on", async ({ page }) => {
+  const lessonStart = new Date();
+  lessonStart.setHours(15, 0, 0, 0);
+  await mockMakeupApi(page, { lessonStart, busyStart: lessonStart });
+  const expiresAt = new Date(lessonStart);
+  expiresAt.setDate(expiresAt.getDate() + 22);
+  const enrollment = (id: string, instrumentId: string) => ({ id, studentId: "student-1", teacherId: "teacher-1", instrumentId, status: "Active", startedAt: "2026-01-01", endedAt: null });
+  await page.route("**/api/instruments", (route) => route.fulfill({ json: [{ id: "instrument-2", code: "GUITAR", name: "Gitar" }, { id: "instrument-1", code: "PIANO", name: "Piyano" }] }));
+  await page.route("**/api/students/student-1/enrollments", (route) => route.fulfill({ json: [enrollment("enrollment-2", "instrument-2"), enrollment("enrollment-1", "instrument-1")] }));
+  await page.route("**/api/students/student-1/makeup-credits", (route) => route.fulfill({
+    json: [{ id: "credit-1", studentId: "student-1", sourceLessonId: "lesson-1", earnedReason: "Excused", earnedAt: lessonStart.toISOString(), expiresAt: expiresAt.toISOString(), status: "Available", usedLessonId: null, sourceLessonStartAt: lessonStart.toISOString(), sourceInstrumentId: "instrument-1" }],
+  }));
+
+  await page.goto("/dashboard/calendar");
+  await page.getByRole("button", { name: "Telafi planla", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Telafi planla" });
+  await dialog.getByLabel("Öğrenci").selectOption("student-1");
+  await expect(dialog.getByLabel(/^Ders/).locator("option")).toHaveText(["Aktif kayıt seç", "Piyano · Ayşe Öğretmen"]);
+  await expect(dialog.getByLabel(/^Telafi hakkı(?! olan)/).locator("option").nth(1)).toHaveText(/^Piyano · son gün /);
+});

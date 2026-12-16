@@ -6,6 +6,7 @@ using Abdera.Api.Modules.Messaging.Domain;
 using Abdera.Api.Modules.Billing.Features;
 using Abdera.Api.Modules.Messaging.Features;
 using Abdera.Api.Modules.Scheduling.Domain;
+using Abdera.Api.Modules.Scheduling.Infrastructure;
 using Abdera.Api.Shared;
 using Microsoft.EntityFrameworkCore;
 
@@ -23,6 +24,19 @@ internal static class AttendanceRecorder
     public record Outcome(LessonAttendance Attendance, bool Created);
 
     public static async Task<Outcome> RecordAsync(
+        AbderaDbContext db, IClock clock, IConfiguration config, IStaffNotifier notifier, Lesson lesson,
+        AttendanceStatus status, string? note, Guid? actorUserId, string? createdAuditAction)
+    {
+        // Aynı derse aynı anda gelen iki yoklama (çift dokunuş, zil + takvim, WhatsApp butonu) sırayla
+        // işlenir: ikincisi birincinin kaydını görüp düzeltme olur.
+        await using var transaction = await LessonRowLock.AcquireAsync(db, lesson);
+
+        var outcome = await RecordLockedAsync(db, clock, config, notifier, lesson, status, note, actorUserId, createdAuditAction);
+        if (transaction is not null) await transaction.CommitAsync();
+        return outcome;
+    }
+
+    private static async Task<Outcome> RecordLockedAsync(
         AbderaDbContext db, IClock clock, IConfiguration config, IStaffNotifier notifier, Lesson lesson,
         AttendanceStatus status, string? note, Guid? actorUserId, string? createdAuditAction)
     {

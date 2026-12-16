@@ -21,7 +21,7 @@ import { CalendarView } from "./_views/calendar";
 import { HomeView } from "./_views/home";
 import { MessagesView } from "./_views/messages";
 import { ProgressView } from "./_views/progress";
-import { addDays, isOpenReceivable } from "./_views/shared";
+import { addDays, isOpenReceivable, schoolDay } from "./_views/shared";
 
 type ParentTab = "home" | "calendar" | "progress" | "billing" | "messages";
 
@@ -45,7 +45,7 @@ export default function ParentPage() {
   const messagesQuery = useGuardianMessages();
   const [tab, setTab] = useState<ParentTab>("home");
   const [studentIndex, setStudentIndex] = useState(0);
-  const [today] = useState(() => new Date());
+  const today = useNow();
   const [showPasswordForm, setShowPasswordForm] = useState(false);
   const [passwordChanged, setPasswordChanged] = useState(false);
   // AU5: WhatsApp koduyla giren veliye şifre belirleme penceresi kendiliğinden açılır ("Şifremi unuttum").
@@ -53,8 +53,13 @@ export default function ParentPage() {
 
   const selectedStudent = students?.[studentIndex % Math.max(students.length, 1)];
   const studentId = selectedStudent?.studentId;
-  const from = useMemo(() => today.toISOString(), [today]);
-  const to = useMemo(() => addDays(today, 60).toISOString(), [today]);
+  // Aralık günün başından geniş tutulur: "şu an"dan başlatılınca süren ders listeden düşüyordu. Biten
+  // dersi görünümler eler. Yalnızca gün değişince yeni istek atılsın diye güne bağlı.
+  const day = schoolDay(today);
+  const { from, to } = useMemo(() => {
+    const midnight = new Date(`${day}T00:00:00Z`);
+    return { from: addDays(midnight, -1).toISOString(), to: addDays(midnight, 61).toISOString() };
+  }, [day]);
   const calendarQuery = useGuardianCalendar(studentId, from, to);
   const progressQuery = useGuardianProgress(studentId);
   const journalQuery = useGuardianPracticeJournal(studentId);
@@ -122,15 +127,17 @@ export default function ParentPage() {
             lessonsError={calendarQuery.isError}
             refetchLessons={calendarQuery.refetch}
             messages={messagesQuery.data}
+            messagesLoading={messagesQuery.isLoading}
             messagesError={messagesQuery.isError}
             billing={billingQuery.data}
+            billingError={billingQuery.isError}
             studentId={studentId}
             today={today}
             onNavigate={setTab}
           />
         )}
         {tab === "calendar" && <CalendarView lessons={calendarQuery.data} loading={calendarQuery.isLoading} error={calendarQuery.isError} refetch={calendarQuery.refetch} today={today} />}
-        {tab === "progress" && <ProgressView studentId={studentId} progress={progressQuery.data} practiceJournal={journalQuery.data} loading={progressQuery.isLoading || journalQuery.isLoading} />}
+        {tab === "progress" && <ProgressView studentId={studentId} progress={progressQuery.data} practiceJournal={journalQuery.data} loading={progressQuery.isLoading || journalQuery.isLoading} error={progressQuery.isError} refetch={progressQuery.refetch} />}
         {tab === "billing" && <BillingView billing={billingQuery.data} loading={billingQuery.isLoading} error={billingQuery.isError} refetch={billingQuery.refetch} fetching={billingQuery.isFetching} studentId={studentId} />}
         {tab === "messages" && <MessagesView messages={messagesQuery.data} loading={messagesQuery.isLoading} error={messagesQuery.isError} refetch={messagesQuery.refetch} />}
       </main>
@@ -150,6 +157,21 @@ export default function ParentPage() {
       </Modal>
     </div>
   );
+}
+
+// Ana ekrana eklenen portal günlerce açık kalır; saat donunca "Bugün" dünü gösteriyordu.
+function useNow() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const update = () => setNow(new Date());
+    const timer = window.setInterval(update, 60_000);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, []);
+  return now;
 }
 
 function StudentLine({ student }: { student: GuardianStudent }) {

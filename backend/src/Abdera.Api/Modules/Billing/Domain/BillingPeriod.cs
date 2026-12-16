@@ -33,6 +33,9 @@ public static partial class BillingPeriod
         return new DateOnly(year, month, 1);
     }
 
+    // Ay bittiğinde hâlâ başlamamış kurs kaydı o ayın borcunu doğurmaz.
+    public static bool StartsAfter(DateOnly startedAt, string period) => startedAt >= FirstDay(period).AddMonths(1);
+
     public static DateOnly DueDate(string period, int dueDayOfMonth)
     {
         var (year, month) = Parse(period);

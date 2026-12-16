@@ -7,20 +7,23 @@ import { ApiError } from "@/lib/api";
 import { guardianClipUrl, useGuardianAudioClips, useSetAudioConsent } from "@/lib/audio-clips";
 import { useCreateGuardianPracticeEntry, type GuardianProgress, type GuardianProgressEntry, type PracticeJournal } from "@/lib/guardian";
 import { useGuardianTermReports } from "@/lib/term-reports";
-import { EmptyCard, SectionTitle, SkeletonStack, ViewHeader, formatInstantDate, localIsoDate } from "./shared";
+import { EmptyCard, LoadError, SectionTitle, SkeletonStack, ViewHeader, formatInstantDate, localIsoDate } from "./shared";
 
 const NOTES_PREVIEW = 3;
 const DURATION_PRESETS = [15, 30, 45, 60];
 
-export function ProgressView({ studentId, progress, practiceJournal, loading }: {
+export function ProgressView({ studentId, progress, practiceJournal, loading, error, refetch }: {
   studentId: string | undefined;
   progress: GuardianProgress | undefined;
   practiceJournal: PracticeJournal | undefined;
   loading: boolean;
+  error: boolean;
+  refetch: () => unknown;
 }) {
   const [showAllNotes, setShowAllNotes] = useState(false);
 
   if (loading) return <><ViewHeader title="Gelişim" /><SkeletonStack heights={["h-24", "h-48", "h-64"]} /></>;
+  if (error) return <><ViewHeader title="Gelişim" /><LoadError message="Gelişim bilgisi yüklenemedi" onRetry={refetch} /></>;
 
   const present = progress?.presentCount ?? 0;
   const absent = progress?.absentCount ?? 0;
