@@ -682,7 +682,8 @@ Satış öncesi denetimde (AW) öneri olarak sunuldu, kullanıcı onayladı ("Ev
 Kullanıcının açık talebi ("kütüphane modülünü tamamen kaldır").
 
 - **AY1** Panel sekmesi, herkese açık `/kutuphane` sayfası, Gelişim ekranındaki eser önerileri, asistanın "Kütüphane" yönlendirmesi, `/api/library/*` ve `library-suggestions` uçları, eser katalogları ve yükleme betikleri kaldırıldı. Eski adresler 404 döner.
-- **AY2** Üç tablo (`library_score_files`, `library_pieces`, `library_suggestions`) verileriyle bir sürüm daha durur, sonraki sürümde ayrı bir migration'la düşürülür (kullanıcı seçimi; `docs/08-migrations.md` expand/contract kuralı). O zamana kadar `PersonEraser` bu tabloları temizlemeyi sürdürür, silinen öğrencinin önerisi geride kalmaz.
+- **AY2** Üç tablo (`library_score_files`, `library_pieces`, `library_suggestions`) 2026.12.16.3 sürümünde bilerek yerinde bırakıldı (kullanıcı seçimi; `docs/08-migrations.md` expand/contract kuralı).
+- **AY3** Canlıda üçünün de boş olduğu görüldü, kullanıcı onayıyla `DropLibraryTables` migration'ı düşürür. `PersonEraser`'ın bu tablolara dokunan ifadeleri de kaldırıldı.
 
 ## Master prompt'un "Required First Response" listesiyle eşleme
 

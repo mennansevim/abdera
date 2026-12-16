@@ -196,11 +196,6 @@ public class PersonDeletionFlowTests : IClassFixture<AbderaWebApplicationFactory
             correctedPayment.Id, correctedPayment.PaymentDate, correctedPayment.PaymentDate.AddDays(-1), "Geç işlendi",
             DateOnly.MaxValue, await db.Users.Select(u => u.Id).FirstAsync(), DateTimeOffset.UtcNow));
         await db.SaveChangesAsync();
-        // Kütüphane modülü kaldırıldı ama tablosu düşürülene kadar eski öneriler durur (AY2).
-        await db.Database.ExecuteSqlAsync($"""
-            INSERT INTO library_suggestions (id, student_id, entry_id, title, composer, suggested_by_name, created_at, updated_at)
-            VALUES ({Guid.NewGuid()}, {seeded.StudentId}, 'book-test-1', 'Melodi', 'F. Beyer', 'Test', now(), now())
-            """);
 
         var deleted = await admin.DeleteAsync($"/api/students/{seeded.StudentId}?force=true");
         Assert.Equal(HttpStatusCode.OK, deleted.StatusCode);
@@ -230,9 +225,6 @@ public class PersonDeletionFlowTests : IClassFixture<AbderaWebApplicationFactory
         Assert.False(await db.StudentGuardians.AnyAsync(sg => sg.StudentId == seeded.StudentId));
         Assert.False(await db.StudentPhotos.AnyAsync(p => p.StudentId == seeded.StudentId));
         Assert.False(await db.ShowItems.AnyAsync(i => i.StudentId == seeded.StudentId));
-        Assert.Equal(0, await db.Database
-            .SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM library_suggestions WHERE student_id = {seeded.StudentId}")
-            .SingleAsync());
         Assert.False(await db.NotificationJobs.AnyAsync(j => lessonIds.Contains(j.ReferenceId) || receivableIds.Contains(j.ReferenceId) || seriesIds.Contains(j.ReferenceId)));
         Assert.False(await db.StaffNotifications.AnyAsync(n => n.Id == staffQuestion.Id));
         Assert.False(await db.NotificationJobs.AnyAsync(j => j.ReferenceId == staffQuestion.Id));

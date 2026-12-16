@@ -135,7 +135,7 @@ sonrası eski davranışı isteyen bir revert `TuitionPricer.LoadAsync`'i de ger
 
 ## library_score_files (nota kitabı eser PDF'leri)
 
-> Modül kaldırıldı (`docs/10-decisions.md` AY); tablo bir sonraki sürümde düşürülecek.
+> Modül ve tablo kaldırıldı (`docs/10-decisions.md` AY, aşağıda **DropLibraryTables**); bölüm geçmiş kaydıdır.
 
 **AddLibraryScoreFiles** (`Persistence/Migrations`): okulun
 yayıncı izniyle okul içinde kullandığı basılı nota kitaplarından eser başına PDF. Dosyalar
@@ -198,7 +198,7 @@ iki tabloyu düşürür (yerelde ileri-geri-ileri denendi).
 
 ## library_pieces, library_suggestions (okulun eklediği eserler, öğrenciye öneri)
 
-> Modül kaldırıldı (`docs/10-decisions.md` AY); tablo bir sonraki sürümde düşürülecek.
+> Modül ve tablo kaldırıldı (`docs/10-decisions.md` AY, aşağıda **DropLibraryTables**); bölüm geçmiş kaydıdır.
 
 **AddLibraryPiecesAndSuggestions** (`Persistence/Migrations`): öğretmen/yöneticinin kütüphaneye kendisinin
 eklediği eserler (katalogda olmayan repertuvar, örn. bateri) ve kütüphaneden öğrenciye öneri.
@@ -457,9 +457,9 @@ yenilenir, böylece tahmin edilebilir şifreyle açılmış oturumlar düşer. �
 
 **RemoveLibraryModel** (`Persistence/Migrations`): `Up()` ve `Down()` bilerek boştur, yalnızca EF model
 snapshot'ını günceller. `library_score_files`, `library_pieces` ve `library_suggestions` verileriyle
-birlikte bir sürüm daha durur (expand/contract).
+birlikte bir sürüm daha durdu (expand/contract; 2026.12.16.3).
 
-**Kalan adım (sonraki sürüm):** tablolar artık modelde olmadığı için EF düşürme kodunu kendisi üretmez.
-Boş bir migration açılıp `Up()`'a üç `DropTable` elle yazılır; aynı değişiklikte `PersonEraser`'daki dört
-`library_*` ifadesi ve `PersonDeletionFlowTests`'teki öneri satırı kaldırılır. Nota PDF'leri repoda
-yoktur, düşürmeden sonra yalnızca veritabanı yedeğinden döner.
+**DropLibraryTables** (`Persistence/Migrations`): üç tabloyu düşürür. Tablolar modelde olmadığı için elle
+yazıldı. Canlıda üçü de boştu (2026-12-16'da deploy öncesi dökümden doğrulandı). `Down()` tabloları son
+şemalarıyla boş kurar. Aynı değişiklikte `PersonEraser`'daki `library_*` ifadeleri kaldırıldı; bu yüzden
+önceki sürüme kod geri dönüşünde kişi silme ancak `Down()` da uygulanırsa çalışır.

@@ -104,8 +104,8 @@ public class AudioClip
         new(new Dictionary<string, string[]> { [field] = [message] });
 }
 
-// İstemcinin gönderdiği Content-Type'a değil dosyanın ilk baytlarına bakılır (ScoreFile'daki
-// "%PDF-" denetimiyle aynı gerekçe). Desteklenen kaplar MediaRecorder'ın ürettikleridir.
+// İstemcinin gönderdiği Content-Type'a değil dosyanın ilk baytlarına bakılır: başlık
+// kolayca yanlış ya da sahte olabilir. Desteklenen kaplar MediaRecorder'ın ürettikleridir.
 public sealed record AudioFormat(string ContentType, string Extension)
 {
     public static readonly AudioFormat WebM = new("audio/webm", ".webm");

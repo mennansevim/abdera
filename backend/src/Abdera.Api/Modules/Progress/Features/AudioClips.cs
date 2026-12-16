@@ -83,7 +83,7 @@ public static class AudioClips
 
         if (file is null || file.Length == 0)
             throw Invalid("file", "Ses kaydı gönderilmedi.");
-        // Sınır belleğe almadan ÖNCE kontrol edilir (ScoreFiles ile aynı gerekçe).
+        // Sınır belleğe almadan ÖNCE kontrol edilir (StudentPhotos ile aynı gerekçe).
         if (file.Length > AudioClip.MaxBytes)
             throw Invalid("file", "Kayıt en fazla 400 KB olabilir. Kaydı 60 saniyenin altında tutun.");
 
