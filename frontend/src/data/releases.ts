@@ -22,6 +22,14 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "2026.12.16.2",
+    date: "2026-12-16",
+    items: [
+      { audience: "admin", text: "Velinin adından ve soyadından oluşan kolay tahmin edilen şifre artık geçmiyor. Veli, okulun verdiği şifreyle, kendi belirlediği şifreyle ya da WhatsApp'tan aldığı kodla giriyor." },
+      { audience: "admin", text: "Veli girişleri ekranında şifresi olmayan velileri \"Şifresi yok\" ile süzebilir, satırdaki \"Şifre ver\" ile 6 haneli şifre verip WhatsApp'tan iletebilirsiniz. Dar pencerede sağdaki düğmeler de artık kesilmiyor." },
+    ],
+  },
+  {
     version: "2026.12.16",
     date: "2026-12-16",
     items: [
