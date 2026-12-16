@@ -22,6 +22,18 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "2026.12.16",
+    date: "2026-12-16",
+    items: [
+      { audience: "all", text: "Telafi planlarken artık yalnızca hakkın doğduğu kurs çıkıyor: piyano dersinden doğan hak piyano dersine kullanılıyor. Öğrenci o kursu bıraktıysa devam ettiği başka kurs seçilebiliyor." },
+      { audience: "all", text: "\"İptal et\"e art arda dokunmak artık öğrenciye birden fazla telafi hakkı açmıyor. Başka saate taşınmış bir dersin eski kaydında da iptal ya da yoklama yapılamıyor." },
+      { audience: "admin", text: "Bir ödemeyi geri aldığınızda öğrencinin kartı hemen düzeliyor: henüz başlamamış dönem borç gibi kalmıyor, aynı derslere iki borç yazılmıyor. Yoklama düzeltilince geri alınan dönem de yeniden tahsil edilebiliyor." },
+      { audience: "admin", text: "%100 indirimli öğrenci artık \"Gecikti\" görünmüyor. İndirimi kaldırdığınızda yalnızca son dönem ücretli oluyor, geçmiş ücretsiz dönemler borca dönmüyor." },
+      { audience: "admin", text: "Gelecek ay başlayacak grup öğrencisine bu ayın aidatı açılmıyor. Üzerinde ödeme olan aidat, ödeme geri alınmadan iptal edilemiyor." },
+      { audience: "admin", text: "Veli ekranında kısmi ödemeden kalan tutar kuruşuna kadar, telafi hakkının son günü de doğru görünüyor. WhatsApp'tan aidatını soran veliye giden borç, sizin Aidatlar ekranınızdakiyle aynı." },
+    ],
+  },
+  {
     version: "2026.12.15",
     date: "2026-12-15",
     items: [
