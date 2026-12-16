@@ -177,7 +177,11 @@ function LoginPageContent() {
       return;
     }
     prefillFor(role);
-    requestAnimationFrame(() => emailRef.current?.focus());
+    // Kullanıcı bu arada bir alana geçtiyse odak geri çekilmez: hemen yazılan şifre, açık metin
+    // gösteren e-posta alanına düşüyordu.
+    requestAnimationFrame(() => {
+      if (!(document.activeElement instanceof HTMLInputElement)) emailRef.current?.focus();
+    });
   }
 
   // WAI-ARIA radyo grubu: oklar seçimi değiştirir ve odağı yeni seçili seçeneğe taşır.

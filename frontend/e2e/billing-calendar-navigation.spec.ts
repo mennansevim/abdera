@@ -69,8 +69,9 @@ test.describe.serial("Ödeme takvimi ve hafta navigasyonu", () => {
   test("geçmiş ve gelecek haftaları tarih aralığıyla yükler, Bugün geri döner", async ({ page }) => {
     await page.goto("/dashboard/calendar");
     const range = page.locator('[aria-live="polite"]');
-    const currentRange = await range.textContent();
+    // Açılış ekranı da aria-live taşır; aralık takvim gelmeden okunursa "Uygulama hazırlanıyor…" alınır.
     await expect(page.getByRole("button", { name: "Bugün", exact: true })).toBeDisabled();
+    const currentRange = await range.textContent();
 
     const previousRequest = page.waitForRequest((request) => request.url().includes("/api/calendar?") && request.url().includes("from=") && request.url().includes("to="));
     await page.getByRole("button", { name: "Önceki hafta" }).click();
