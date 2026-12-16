@@ -22,6 +22,13 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "2026.12.16.3",
+    date: "2026-12-16",
+    items: [
+      { audience: "all", text: "Kütüphane bölümü kaldırıldı: menüde artık Kütüphane sekmesi, Gelişim ekranında da eser önerileri listesi yok." },
+    ],
+  },
+  {
     version: "2026.12.16.2",
     date: "2026-12-16",
     items: [
