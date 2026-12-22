@@ -22,6 +22,14 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "2026.12.22",
+    date: "2026-12-22",
+    items: [
+      { audience: "all", text: "İptal edilen dersi artık geri koyabilirsin: takvimin başlığındaki \"iptal\" sayısına dokun, dersin yanındaki \"Geri koy\"u seç. Ders kendi gününe döner, istersen aynı gün başka bir saate alırsın; iptalden doğan telafi hakkı da geri alınır." },
+      { audience: "all", text: "Asistana iptal edilen dersi geri koymasını da söyleyebilirsin; dersi önce sana gösterir, onaylamadan bir şey değiştirmez." },
+    ],
+  },
+  {
     version: "2026.12.17",
     date: "2026-12-17",
     items: [],
