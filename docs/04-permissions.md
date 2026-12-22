@@ -87,7 +87,8 @@ Ders serisi takvimi değiştirdiği için oluşturma ve sonlandırma artık `aud
 
 Öğretmen ayrıca kendi dersini tek seferlik taşıyabilir (`PATCH /api/lessons/{id}`), kendi
 serisini seçilen tarihten itibaren yeniden planlayabilir ve kendi dersini okul kaynaklı iptal
-ederek öğrenciye telafi hakkı tanımlayabilir (`POST /api/lessons/{id}/cancel`). Başka bir
+ederek öğrenciye telafi hakkı tanımlayabilir (`POST /api/lessons/{id}/cancel`). İptal edilen
+kendi dersini bugün ve sonrası için geri koyabilir (`POST /api/lessons/{id}/restore`, AZ3). Başka bir
 öğretmenin dersinde bu uçlar `403` döner. Telafi hakkını yeni bir derse yerleştirmek hâlâ
 yalnızca Admin'dedir.
 

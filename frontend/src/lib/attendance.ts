@@ -316,6 +316,21 @@ export function useCancelLesson() {
   });
 }
 
+// İptalin tersi (docs/10-decisions.md AZ): ders kendi gününe geri konur, iptalden doğan telafi
+// hakkı geri alınır. startAt yalnızca aynı gün başka saat istendiğinde gönderilir.
+export function useRestoreLesson() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ lessonId, startAt }: { lessonId: string; startAt?: string }) =>
+      api.post<{ lessonId: string; startAt: string; makeupCreditRevoked: boolean }>(`/api/lessons/${lessonId}/restore`, { startAt }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["calendar"] });
+      queryClient.invalidateQueries({ queryKey: ["makeup-credits"] });
+      queryClient.invalidateQueries({ queryKey: ["benchmark"] });
+    },
+  });
+}
+
 // Grup dersinin (Resim) o günkü oturumunu tek seferde iptal eder: gruptaki her öğrencinin o
 // saatteki dersi okul kaynaklı iptal olur. Backend: LessonGroups.CancelDayAsync.
 export function useCancelGroupDay() {

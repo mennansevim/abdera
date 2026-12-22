@@ -21,6 +21,7 @@ public static class StaffAlertTopics
     public static StaffAlertTopic? For(StaffNotificationType type) => type switch
     {
         StaffNotificationType.LessonMoved or StaffNotificationType.LessonCancelled or StaffNotificationType.MakeupScheduled
+            or StaffNotificationType.LessonRestored
             => StaffAlertTopic.LessonChanges,
         StaffNotificationType.AttendanceMissing => StaffAlertTopic.AttendanceMissing,
         StaffNotificationType.GuardianRsvp => StaffAlertTopic.GuardianRsvp,

@@ -12,7 +12,7 @@ public static class LessonConflictChecker
     public static Task<bool> HasOverlapAsync(
         AbderaDbContext db, Guid teacherId, Guid studentId,
         DateTimeOffset start, DateTimeOffset end, Guid? excludeLessonId = null,
-        Guid? swapPartnerLessonId = null)
+        Guid? swapPartnerLessonId = null, Guid? lessonGroupId = null)
     {
         var query = db.Lessons
             .Where(l => l.Status != LessonStatus.Cancelled && l.Status != LessonStatus.Rescheduled)
@@ -28,6 +28,15 @@ public static class LessonConflictChecker
         if (swapPartnerLessonId is { } partnerId)
         {
             query = query.Where(l => l.Id != partnerId);
+        }
+
+        // Grup dersine dönen üye (RestoreLesson): aynı grubun diğer öğrencileri öğretmenin aynı
+        // saatini paylaşır. Öğrencinin kendi dersleri yine denetlenir.
+        if (lessonGroupId is { } groupId)
+        {
+            var groupSeriesIds = db.LessonSeries.Where(s => s.LessonGroupId == groupId).Select(s => s.Id);
+            query = query.Where(l => l.StudentId == studentId ||
+                l.LessonSeriesId == null || !groupSeriesIds.Contains(l.LessonSeriesId.Value));
         }
 
         return query.AnyAsync();

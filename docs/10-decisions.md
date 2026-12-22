@@ -685,6 +685,17 @@ Kullanıcının açık talebi ("kütüphane modülünü tamamen kaldır").
 - **AY2** Üç tablo (`library_score_files`, `library_pieces`, `library_suggestions`) 2026.12.16.3 sürümünde bilerek yerinde bırakıldı (kullanıcı seçimi; `docs/08-migrations.md` expand/contract kuralı).
 - **AY3** Canlıda üçünün de boş olduğu görüldü, kullanıcı onayıyla `DropLibraryTables` migration'ı düşürür. `PersonEraser`'ın bu tablolara dokunan ifadeleri de kaldırıldı.
 
+## AZ - İptal edilen ders programa geri konur (2026-12-22)
+
+Saha bildirimi: veli sabah iptal etti, öğretmen "İptal et + telafi" dedi, sonra aile "yetişiyoruz" diye aradı. İptali geri almanın yolu yoktu; takvim iptal edilen dersi göstermiyor, telafi de en erken ertesi güne yazılabiliyordu.
+
+- **AZ1** `POST /api/lessons/{id}/restore` iptalin tersidir: ders `Cancelled → Normal` olur, iptalin doğurduğu kullanılmamış telafi hakkı `Revoked` olur, veli hatırlatması yeniden kurulur, öğretmene ve yöneticilere "Ders programa geri kondu" bildirimi gider, `audit_log`'a `lesson.restored` yazılır. Haftalık program sonlandırılarak iptal edildiyse yalnız o ders döner, seri yeniden açılmaz.
+- **AZ2** Ders yalnızca **kendi gününe** döner; `startAt` ile aynı gün başka bir saat verilebilir (saat dolduysa ya da öğrenci geç gelecekse). Bu durumda eski satır `Rescheduled` donar, yeni satır açılır. Başka gün telafinin işidir.
+- **AZ3** Öğretmen kendi dersini bugün ve sonrası için geri koyar (bugünün dersi başlamış olsa da); daha eski gün yöneticinindir.
+- **AZ4** Reddedilen durumlar (409): saat dolu, hak bir telafi dersine harcanmış (önce "Telafiyi geri al"), iptal edilen bir telafi dersi (hakkı zaten geri döndü), öğrenci ya da kurs kaydı pasif.
+- **AZ5** Girişler: takvim başlığındaki "n iptal" listesi, telafi penceresindeki "Öğrenci yine de geliyor mu?", iptal edilmiş dersin ayrıntısı (bildirimden) ve asistanın `restore` kartı. Hepsi aynı ucu kullanır.
+- **AZ6** `staff_notifications` anahtarı (kullanıcı, tür, ders) başına tek satır olduğu için ikinci iptal bildirimi yutulurdu. İptal ve geri koyma bildirimleri `resurface` ile var olan satırı yeni metinle okunmamışa çevirir, e-posta ve WhatsApp'ı yeniden gönderir.
+
 ## Master prompt'un "Required First Response" listesiyle eşleme
 
 | Master prompt maddesi | Karşılığı |

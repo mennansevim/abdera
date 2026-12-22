@@ -31,6 +31,7 @@ import {
 
 const TYPE_META: Record<StaffNotificationType, { icon: IconName; tone: string; href: string }> = {
   LessonMoved: { icon: "swap", tone: "bg-[var(--warning-soft)] text-[var(--warning-strong)]", href: "/dashboard/calendar" },
+  LessonRestored: { icon: "check", tone: "bg-[var(--success-soft)] text-[var(--success-strong)]", href: "/dashboard/calendar" },
   LessonCancelled: { icon: "x", tone: "bg-[var(--danger-soft)] text-[var(--danger-strong)]", href: "/dashboard/calendar" },
   MakeupScheduled: { icon: "calendar", tone: "bg-[var(--success-soft)] text-[var(--success-strong)]", href: "/dashboard/calendar" },
   StudentDeletionRequested: { icon: "students", tone: "bg-[var(--brand-soft)] text-[var(--brand-strong)]", href: "/dashboard/change-requests" },

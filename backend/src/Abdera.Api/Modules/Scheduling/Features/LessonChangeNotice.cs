@@ -73,7 +73,32 @@ internal static class LessonChangeNotice
         if (!string.IsNullOrWhiteSpace(reason)) body += $" · {reason.Trim()}";
 
         await notifier.NotifyLessonStaffAsync(
-            teacherId, actorUserId, StaffNotificationType.LessonCancelled, "Ders iptal edildi", body, "lesson", lessonId);
+            teacherId, actorUserId, StaffNotificationType.LessonCancelled, "Ders iptal edildi", body, "lesson", lessonId,
+            resurface: true);
+    }
+
+    // İptal edilen ders programa geri kondu (RestoreLesson, AZ). "Ders iptal edildi" bildirimini
+    // almış öğretmen/yönetici dersin yapılacağını da aynı kanallardan öğrenmeli.
+    public static async Task NotifyRestoredAsync(
+        IStaffNotifier notifier,
+        AbderaDbContext db,
+        IClock clock,
+        Guid? actorUserId,
+        Guid teacherId,
+        Guid studentId,
+        DateTimeOffset cancelledStartAt,
+        DateTimeOffset startAt,
+        Guid lessonId,
+        bool makeupCreditRevoked)
+    {
+        var body = $"{await StudentNameAsync(db, studentId)} · " +
+                   (startAt == cancelledStartAt ? Format(clock, startAt) : $"{Format(clock, cancelledStartAt)} → {Format(clock, startAt)}") +
+                   " · ders yapılacak";
+        if (makeupCreditRevoked) body += " · telafi hakkı geri alındı";
+
+        await notifier.NotifyLessonStaffAsync(
+            teacherId, actorUserId, StaffNotificationType.LessonRestored, "Ders programa geri kondu", body, "lesson", lessonId,
+            resurface: true);
     }
 
     // Grup dersinin o günkü oturumu toptan iptal edildi: öğrenci başına değil grup başına tek
@@ -95,7 +120,8 @@ internal static class LessonChangeNotice
         if (!string.IsNullOrWhiteSpace(reason)) body += $" · {reason.Trim()}";
 
         await notifier.NotifyLessonStaffAsync(
-            teacherId, actorUserId, StaffNotificationType.LessonCancelled, "Grup dersi iptal edildi", body, "lesson", firstLessonId);
+            teacherId, actorUserId, StaffNotificationType.LessonCancelled, "Grup dersi iptal edildi", body, "lesson", firstLessonId,
+            resurface: true);
     }
 
     public static async Task NotifyMakeupScheduledAsync(

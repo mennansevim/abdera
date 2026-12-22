@@ -44,7 +44,7 @@ export interface AssistantMove {
   targetNextWeek: boolean;
 }
 
-export type AssistantCardKind = "progress" | "lessons" | "makeup" | "reschedule" | "dues" | "navigate";
+export type AssistantCardKind = "progress" | "lessons" | "makeup" | "reschedule" | "restore" | "dues" | "navigate";
 
 // Modelin açtığı kart: veri kartlar tarafından mevcut uçlardan çekilir, yazma işlemleri kartta onayla.
 export interface AssistantCardData {
@@ -160,6 +160,7 @@ export const NAVIGATION_TIPS: Record<string, string[]> = {
   calendar: [
     "Dersi sürükleyerek başka saate taşıyabilirsin.",
     "Taşırken yalnız bu hafta mı yoksa her hafta mı olduğunu sorar.",
+    "İptal edilen dersi geri koymak için üstteki iptal sayısına dokun.",
   ],
   progress: [
     "Öğrenciyi seç, Not ekle ile dersin notunu yaz.",

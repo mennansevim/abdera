@@ -20,6 +20,7 @@ public static class SchedulingModule
         app.MapCalendar();
         app.MapChangeRequests();
         app.MapCancelLesson();
+        app.MapRestoreLesson();
         app.MapUpdateLesson();
         app.MapSwapLessons();
         app.MapOpenSlots();

@@ -286,6 +286,29 @@ test("a makeup lesson uses the earliest expiring credit after approval", async (
   expect(use?.body).toMatchObject({ teacherId: "teacher-1", instrumentId: "instrument-1", durationMinutes: 45 });
 });
 
+// docs/10-decisions.md AZ: "iptal et + telafi demiştim, geri çek, normal saatinde kalsın".
+test("a cancelled lesson is put back only after approval", async ({ page }) => {
+  const start = daysFromNow(0, 15);
+  const writes = await mockApi(page, ADMIN, {
+    "POST /api/assistant/chat": () => chat("restore"),
+    "/api/calendar": () => [
+      { ...lesson("cancelled-1", start), status: "Cancelled" },
+      lesson("planned-1", daysFromNow(7, 15)),
+      { ...lesson("other-1", start, "student-2", "Başka Öğrenci"), status: "Cancelled" },
+    ],
+    "POST /api/lessons/cancelled-1/restore": () => ({ lessonId: "cancelled-1", startAt: start.toISOString(), makeupCreditRevoked: true }),
+  });
+
+  await page.goto("/dashboard/releases");
+  const dialog = await ask(page, "Deniz'in iptalini geri al, normal saatinde kalsın");
+
+  await expect(dialog.getByText("İptal geri alınacak, ders yapılacak")).toBeVisible();
+  expect(writes.map((write) => write.path)).toEqual(["/api/assistant/chat"]);
+  await dialog.getByRole("button", { name: "Onayla, dersi geri koy" }).click();
+  await expect(dialog.getByText(/Deniz Arslan programa geri kondu: .* 15:00, Ayşe Kaya\. Telafi hakkı geri alındı\./)).toBeVisible();
+  expect(writes.map((write) => write.path)).toEqual(["/api/assistant/chat", "/api/lessons/cancelled-1/restore"]);
+});
+
 test("navigation questions point to the screen and unrelated questions get a short answer", async ({ page }) => {
   let call = 0;
   await mockApi(page, ADMIN, {

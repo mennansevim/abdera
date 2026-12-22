@@ -16,6 +16,7 @@ import { computeHourWindow, layoutDayLessons, type HourWindow, type LessonLayout
 import { Modal, Notice } from "@/components/ui";
 import { CreateSeriesForm } from "./create-series-form";
 import { MakeupScheduler, type MakeupSchedulerContext } from "./makeup-scheduler";
+import { CancelledLessonsList, canRestoreLesson, RestoreLessonPanel } from "./restore-lesson-panel";
 import { canSwapLesson, SwapLessonPanel } from "./swap-lesson-panel";
 
 // Saat penceresi ve çakışma yerleşimi dashboard önizlemesiyle (dashboard/page.tsx) aynı
@@ -239,6 +240,12 @@ function isShownOnCalendar(lesson: CalendarLesson) {
   return lesson.status !== "Rescheduled" && lesson.status !== "Cancelled";
 }
 
+function matchesFilters(lesson: CalendarLesson, instrument: InstrumentFilter, teacherId: string, studentId: string) {
+  return (instrument === "Hepsi" || lesson.instrumentName.toLocaleLowerCase("tr-TR") === instrument.toLocaleLowerCase("tr-TR"))
+    && (teacherId === "all" || lesson.teacherId === teacherId)
+    && (studentId === "all" || lesson.studentId === studentId);
+}
+
 // useSearchParams App Router'da bir Suspense sınırı ister (bkz. progress/page.tsx).
 export default function CalendarPage() {
   return (
@@ -272,6 +279,7 @@ function CalendarPageContent() {
   const [showSeriesForm, setShowSeriesForm] = useState(false);
   const [quickAddSlot, setQuickAddSlot] = useState<QuickAddSlot | null>(null);
   const [showMakeupScheduler, setShowMakeupScheduler] = useState(false);
+  const [showCancelledLessons, setShowCancelledLessons] = useState(false);
   const [makeupContext, setMakeupContext] = useState<MakeupSchedulerContext | null>(null);
   // Ders serisi ve telafi yerleştirme sonuçları pencere kapandığı anda kaybolmasın diye
   // sayfa seviyesinde tutulur; ızgaranın kendi toast'ı (WeeklyGrid) yalnızca sürükle-bırak
@@ -334,21 +342,15 @@ function CalendarPageContent() {
   // iki yerde birden görünmesine yol açıyordu - değişiklik geçmişi `/dashboard/change-requests`'te
   // zaten var, canlı takvimde tekrar göstermeye gerek yok.
   // İptal edilen ders de ızgarada gösterilmez: üstü çizili kart boş saati dolu gösteriyordu.
-  // Kayıt silinmez (denetim izi); telafisi araç çubuğundaki "Telafi planla" ile kurulur.
+  // Kayıt silinmez (denetim izi); telafisi araç çubuğundaki "Telafi planla" ile kurulur, ders
+  // yine de yapılacaksa başlıktaki "n iptal" listesinden geri konur (cancelledLessons).
   const lessons = useMemo(() => (rawLessons ?? []).filter(isShownOnCalendar), [rawLessons]);
   const timelineLessons = useMemo(() => (rawTimelineLessons ?? []).filter(isShownOnCalendar), [rawTimelineLessons]);
-  const visibleLessons = useMemo(() => lessons.filter((lesson) => {
-    const matchesInstrument = instrumentFilter === "Hepsi" || lesson.instrumentName.toLocaleLowerCase("tr-TR") === instrumentFilter.toLocaleLowerCase("tr-TR");
-    const matchesTeacher = teacherFilter === "all" || lesson.teacherId === teacherFilter;
-    const matchesStudent = studentFilter === "all" || lesson.studentId === studentFilter;
-    return matchesInstrument && matchesTeacher && matchesStudent;
-  }), [instrumentFilter, lessons, studentFilter, teacherFilter]);
-  const visibleTimelineLessons = useMemo(() => timelineLessons.filter((lesson) => {
-    const matchesInstrument = instrumentFilter === "Hepsi" || lesson.instrumentName.toLocaleLowerCase("tr-TR") === instrumentFilter.toLocaleLowerCase("tr-TR");
-    const matchesTeacher = teacherFilter === "all" || lesson.teacherId === teacherFilter;
-    const matchesStudent = studentFilter === "all" || lesson.studentId === studentFilter;
-    return matchesInstrument && matchesTeacher && matchesStudent;
-  }), [instrumentFilter, studentFilter, teacherFilter, timelineLessons]);
+  const visibleLessons = useMemo(() => lessons.filter((lesson) => matchesFilters(lesson, instrumentFilter, teacherFilter, studentFilter)), [instrumentFilter, lessons, studentFilter, teacherFilter]);
+  const visibleTimelineLessons = useMemo(() => timelineLessons.filter((lesson) => matchesFilters(lesson, instrumentFilter, teacherFilter, studentFilter)), [instrumentFilter, studentFilter, teacherFilter, timelineLessons]);
+  const cancelledLessons = useMemo(() => (rawLessons ?? [])
+    .filter((lesson) => lesson.status === "Cancelled" && matchesFilters(lesson, instrumentFilter, teacherFilter, studentFilter))
+    .sort((a, b) => a.startAt.localeCompare(b.startAt)), [instrumentFilter, rawLessons, studentFilter, teacherFilter]);
   const displayLessons = useMemo(() => collapseGroupLessons(visibleLessons), [visibleLessons]);
   const displayTimelineLessons = useMemo(() => collapseGroupLessons(visibleTimelineLessons), [visibleTimelineLessons]);
   const weekDays = useMemo(() => Array.from({ length: 7 }, (_, index) => addDays(weekStart, index)), [weekStart]);
@@ -382,6 +384,9 @@ function CalendarPageContent() {
         <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
           <h1 className="font-serif text-[1.45rem] font-bold tracking-[-0.01em] sm:text-[1.7rem]">Ders Programı</h1>
           <p className="text-xs font-semibold text-[var(--muted)]">{displayLessons.length} ders · {formatLessonTotal(totalMinutes)}</p>
+          {canSchedule && cancelledLessons.length > 0 && (
+            <button type="button" onClick={() => setShowCancelledLessons(true)} className="pressable -my-2 inline-flex min-h-11 items-center text-xs font-bold text-[var(--danger-strong)] underline underline-offset-4" aria-label={`Bu haftanın iptal edilen dersleri (${cancelledLessons.length})`}>{cancelledLessons.length} iptal</button>
+          )}
           {/* Renk açıklaması: dar kartlarda enstrüman adı yazılamadığı için hangi rengin hangi
               ders olduğu burada okunur. Yalnızca bu haftanın görünen enstrümanları listelenir. */}
           {legendInstruments.length > 0 && (
@@ -445,8 +450,21 @@ function CalendarPageContent() {
         >
           <MakeupScheduler
             context={makeupContext ?? undefined}
+            isAdmin={isAdmin}
             onPlaced={(summary) => { setShowMakeupScheduler(false); setMakeupContext(null); announce(summary); }}
             onCancel={() => { setShowMakeupScheduler(false); setMakeupContext(null); }}
+          />
+        </Modal>
+      )}
+
+      {canSchedule && (
+        <Modal open={showCancelledLessons} title="İptal edilen dersler" description={`${formatWeekRange(weekStart, addDays(weekEnd, -1))} · Öğrenci yine de gelecekse dersi programa geri koy.`} onClose={() => setShowCancelledLessons(false)}>
+          <CancelledLessonsList
+            lessons={cancelledLessons}
+            canManage={!!canSchedule}
+            isAdmin={isAdmin}
+            now={now}
+            onRestored={(message) => { setShowCancelledLessons(false); announce(message); }}
           />
         </Modal>
       )}
@@ -1633,6 +1651,8 @@ function LessonDetailsDialog({ lesson, isAdmin, canManage, now, onUpdated, onPla
   // Yanlış öğrenciye/saate açılmış telafi dersi geri alınır: ders kalkar, harcadığı hak öğrenciye
   // döner, yeni hak doğmaz (CancelLesson.UndoMakeupAsync). Normal iptal butonları burada yanlış olurdu.
   const canUndoMakeup = canManage && isMakeupLesson;
+  const canRestore = canRestoreLesson(lesson, canManage, isAdmin, now);
+  const [restoring, setRestoring] = useState(false);
   const canSwap = canSwapLesson(lesson, canManage, isAdmin, now);
   // Yalnızca onay metni için: kararı sunucu verir (CancelLesson.cs, Policy:MakeupNoticeHours = 24).
   const guardianNoticeEnough = start.getTime() - now.getTime() >= 24 * 60 * 60 * 1000;
@@ -1800,6 +1820,13 @@ function LessonDetailsDialog({ lesson, isAdmin, canManage, now, onUpdated, onPla
                 onCancel={() => setSwapping(false)}
               />
             )}
+            {restoring && canRestore && (
+              <RestoreLessonPanel
+                lesson={lesson}
+                onRestored={(message) => { onUpdated(message); onClose(); }}
+                onCancel={() => setRestoring(false)}
+              />
+            )}
             {confirmAction && (
               <div className={`border-t border-[var(--line)] p-4 ${confirmAction === "absent" ? "bg-[var(--warning-soft)]" : "bg-[var(--danger-soft)]"}`}>
                 <p className="text-sm font-bold">{confirmAction === "absent" ? "Öğrenci gelmedi olarak işaretlensin mi?" : confirmAction === "cancel-with-makeup" ? "Ders iptal edilip telafi hakkı tanımlansın mı?" : confirmAction === "cancel-by-guardian" ? "Ders veli iptali olarak kaydedilsin mi?" : confirmAction === "undo-makeup" ? "Telafi dersi geri alınsın mı?" : "Ders telafi hakkı verilmeden iptal edilsin mi?"}</p>
@@ -1821,6 +1848,7 @@ function LessonDetailsDialog({ lesson, isAdmin, canManage, now, onUpdated, onPla
               {canCancelWithMakeup && <button type="button" onClick={() => setConfirmAction("cancel-by-guardian")} className="pressable min-h-11 w-full rounded-xl border border-[var(--line)] bg-white px-3 text-sm font-bold text-[var(--danger-strong)] sm:w-auto sm:px-4">Veli iptal etti</button>}
               {canCancelWithMakeup && <button type="button" onClick={() => setConfirmAction("cancel-without-makeup")} className="pressable min-h-11 w-full rounded-xl border border-[var(--line)] bg-white px-3 text-sm font-bold text-[var(--danger-strong)] sm:w-auto sm:px-4">Telafisiz iptal</button>}
               {canUndoMakeup && <button type="button" onClick={() => setConfirmAction("undo-makeup")} className="pressable min-h-11 w-full rounded-xl border border-[var(--danger)] bg-white px-3 text-sm font-bold text-[var(--danger-strong)] sm:w-auto sm:px-4">Telafiyi geri al</button>}
+              {canRestore && !restoring && <button type="button" onClick={() => setRestoring(true)} className="pressable min-h-11 w-full rounded-xl border border-[var(--line)] bg-white px-3 text-sm font-bold text-[var(--brand-strong)] sm:w-auto sm:px-4">Dersi geri koy</button>}
               {canPlanMakeup && <button type="button" onClick={() => onPlanMakeup(lesson)} className="pressable inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand)] px-3 text-sm font-bold text-white sm:w-auto sm:px-4"><Icon name="plus" className="h-4 w-4" />Telafi dersi ekle</button>}
               {canSwap && !swapping && <button type="button" onClick={() => { setSwapping(true); setConfirmAction(null); setError(null); }} className="pressable min-h-11 w-full rounded-xl border border-[var(--line)] bg-white px-3 text-sm font-bold text-[var(--brand-strong)] sm:w-auto sm:px-4">Yer değiştir</button>}
               {canEdit && <button type="button" onClick={() => setEditing(true)} className="pressable min-h-11 w-full rounded-xl border border-[var(--line)] bg-white px-3 text-sm font-bold text-[var(--brand-strong)] sm:w-auto sm:px-5">Düzenle</button>}

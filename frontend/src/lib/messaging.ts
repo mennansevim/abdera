@@ -61,7 +61,7 @@ export interface PagedResponse<T> {
 // AttendanceMissing: "öğrenci derse geldi mi?" sorusu - referenceId dersin id'si. Okundu
 // işaretlemekle kapanmaz, zildeki Geldi/Gelmedi ile yoklama girilince kapanır.
 // GuardianRsvp: veli derse gelemeyeceğini ya da gecikeceğini bildirdi - dersin öğretmenine düşer.
-export type StaffNotificationType = "LessonMoved" | "LessonCancelled" | "MakeupScheduled" | "StudentDeletionRequested" | "LessonNoteMissing" | "AttendanceMissing" | "GuardianRsvp";
+export type StaffNotificationType = "LessonMoved" | "LessonCancelled" | "LessonRestored" | "MakeupScheduled" | "StudentDeletionRequested" | "LessonNoteMissing" | "AttendanceMissing" | "GuardianRsvp";
 
 export type StaffNotification = {
   id: string;

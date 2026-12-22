@@ -52,6 +52,7 @@ GET    /api/change-requests                     ✅ eklendi - Admin onay kuyruğ
 POST   /api/change-requests/{requestId}/approve ✅ reschedule: eski ders RESCHEDULED, yeni NORMAL
 POST   /api/change-requests/{requestId}/reject  ✅
 POST   /api/lessons/{lessonId}/cancel           ✅ eklendi - doğrudan iptal, A2 kredi mantığı burada; grantMakeupCredit? ile telafi kararı açıkça verilir
+POST   /api/lessons/{lessonId}/restore          ✅ eklendi - iptali geri alır: ders kendi gününe döner (startAt? ile aynı gün başka saat), kullanılmamış telafi hakkı geri alınır - AZ
 PATCH  /api/lessons/{lessonId}                  ✅ Admin; öğrenci/öğretmen/tarih/süre/durum, sürümleme + audit
 
 GET    /api/school-calendar-days                ✅ A3: tatiller ve okul etkinlikleri

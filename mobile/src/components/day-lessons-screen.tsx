@@ -20,7 +20,7 @@ import { addDays, dayStartUtc, formatDayLong, formatTime, schoolDate, todaySchoo
 import { type CalendarLesson, useCalendar, useStaffNotifications } from '@/lib/queries';
 import { displayName, useSession } from '@/lib/session';
 
-const PREVIEW_TYPES = new Set(['LessonCancelled', 'LessonMoved', 'MakeupScheduled', 'GuardianRsvp', 'StudentDeletionRequested']);
+const PREVIEW_TYPES = new Set(['LessonCancelled', 'LessonRestored', 'LessonMoved', 'MakeupScheduled', 'GuardianRsvp', 'StudentDeletionRequested']);
 
 // showTeacher = yönetici görünümü (derslerde öğretmen adı yazar).
 export function TodayScreen({ showTeacher }: { showTeacher?: boolean }) {

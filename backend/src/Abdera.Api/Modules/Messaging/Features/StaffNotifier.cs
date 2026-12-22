@@ -31,6 +31,9 @@ public interface IStaffNotifier
     // kendisine düşmez (kendi yaptığı değişikliği ona bildirmek gürültü olur).
     // Ekran içi satırı ekler, e-postayı KUYRUĞA alır - gönderim FlushEmailsAsync ile,
     // SaveChanges başarılı olduktan SONRA yapılır ki kaydedilmemiş bir değişiklik için e-posta gitmesin.
+    // resurface: aynı ders yeniden iptal edilip geri konabilir (AZ). (kullanıcı, tür, ders) başına tek
+    // satır olduğu için ikinci olay yeni satır açamaz; var olan satır yeni metinle okunmamışa döner ve
+    // dış kanallardan yeniden gider. Verilmezse ikinci olay sessizce atlanır.
     Task<int> NotifyLessonStaffAsync(
         Guid teacherId,
         Guid? actorUserId,
@@ -38,7 +41,8 @@ public interface IStaffNotifier
         string title,
         string body,
         string referenceType,
-        Guid referenceId);
+        Guid referenceId,
+        bool resurface = false);
 
     // Tekrarlayan hatırlatma (olay değil, süren bir eksik): aynı referans için satır yoksa
     // açar, varsa metnini günceller - böylece zil "3 dersin notu eksik" yerine her ders için
@@ -145,12 +149,23 @@ public class StaffNotifier(
         // sonrası yeniden denemede (AttendanceReminderJob) eski denemenin izini taşır ve job'ı yutardı.
         var siblingIds = db.StaffNotifications.Local
             .Where(item => item.Type == notification.Type && item.ReferenceType == notification.ReferenceType &&
-                           item.ReferenceId == notification.ReferenceId)
+                           item.ReferenceId == notification.ReferenceId && item.Id != notification.Id)
             .Select(item => item.Id)
             .ToHashSet();
         if (db.NotificationJobs.Local.Any(job =>
                 job.Type == jobType && job.RecipientPhoneNumber == phoneNumber && siblingIds.Contains(job.ReferenceId)))
             return;
+
+        // Yeniden öne çıkan satırın (resurface) job'ı zaten var; A5 anahtarı ikincisine izin vermez.
+        // Bekleyen job'a dokunulmaz, mesaj gönderim anındaki satır metnini yazar.
+        var existingJob = await db.NotificationJobs.SingleOrDefaultAsync(job =>
+            job.Type == jobType && job.ReferenceType == StaffNotificationJobs.ReferenceType && job.ReferenceId == notification.Id);
+        if (existingJob is not null)
+        {
+            if (existingJob.Status is not (NotificationJobStatus.Pending or NotificationJobStatus.Processing))
+                existingJob.Requeue(phoneNumber, sendAt, clock.UtcNow);
+            return;
+        }
 
         db.NotificationJobs.Add(NotificationJob.Create(
             jobType.Value, phoneNumber, StaffNotificationJobs.ReferenceType, notification.Id, sendAt, clock.UtcNow));
@@ -163,7 +178,8 @@ public class StaffNotifier(
         string title,
         string body,
         string referenceType,
-        Guid referenceId)
+        Guid referenceId,
+        bool resurface = false)
     {
         var teacherUserId = await db.Teachers
             .Where(teacher => teacher.Id == teacherId)
@@ -184,16 +200,23 @@ public class StaffNotifier(
         var added = 0;
         foreach (var recipient in recipients)
         {
-            var alreadyExists = await db.StaffNotifications.AnyAsync(notification =>
-                notification.UserId == recipient.Id &&
-                notification.Type == type &&
-                notification.ReferenceType == referenceType &&
-                notification.ReferenceId == referenceId);
-            if (alreadyExists) continue;
+            var notification = await db.StaffNotifications.SingleOrDefaultAsync(item =>
+                item.UserId == recipient.Id &&
+                item.Type == type &&
+                item.ReferenceType == referenceType &&
+                item.ReferenceId == referenceId);
+            if (notification is not null)
+            {
+                if (!resurface) continue;
+                notification.RefreshReminder(title, body, clock.UtcNow, resurface: true);
+            }
+            else
+            {
+                notification = StaffNotification.Create(
+                    recipient.Id, type, title, body, referenceType, referenceId, clock.UtcNow);
+                db.StaffNotifications.Add(notification);
+            }
 
-            var notification = StaffNotification.Create(
-                recipient.Id, type, title, body, referenceType, referenceId, clock.UtcNow);
-            db.StaffNotifications.Add(notification);
             // E-posta ve WhatsApp kişinin tercihine bağlı (AN); ekran içi satır her zaman açılır.
             var wantsEmail = topic is not { } emailTopic || await StaffContacts.WantsEmailAsync(db, recipient.Id, emailTopic);
             if (wantsEmail && !string.IsNullOrWhiteSpace(recipient.Email))

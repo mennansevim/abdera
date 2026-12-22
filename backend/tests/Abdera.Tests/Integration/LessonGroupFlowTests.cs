@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Abdera.Api.Modules.Auth.Features;
 using Abdera.Api.Modules.People.Domain;
 using Abdera.Api.Modules.People.Features;
+using Abdera.Api.Modules.Scheduling.Domain;
 using Abdera.Api.Modules.Scheduling.Features;
 
 namespace Abdera.Tests.Integration;
@@ -214,5 +215,13 @@ public class LessonGroupFlowTests : IClassFixture<AbderaWebApplicationFactory>
         var again = await teacher.PostAsJsonAsync($"/api/lesson-groups/{group.Id}/cancel-day",
             new LessonGroups.CancelDayRequest(startAt, GrantMakeupCredit: false));
         Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+
+        // Üyeler tek tek geri konur (AZ): aynı saatteki sınıf arkadaşı öğretmen çakışması sayılmaz.
+        foreach (var lesson in (await CalendarAsync(1)).Take(2))
+        {
+            await ReadAsync<RestoreLesson.Response>(await teacher.PostAsJsonAsync(
+                $"/api/lessons/{lesson.Id}/restore", new RestoreLesson.Request()));
+        }
+        Assert.Equal(2, (await CalendarAsync(1)).Count(l => l.Status == LessonStatus.Normal));
     }
 }

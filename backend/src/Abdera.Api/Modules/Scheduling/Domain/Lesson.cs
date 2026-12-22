@@ -163,6 +163,17 @@ public class Lesson
         UpdatedAt = now;
     }
 
+    // docs/10-decisions.md AZ: iptalin geri alınması - öğrenci derse yetişiyor. Telafi hakkı ve
+    // bildirimler çağıran use-case'in (RestoreLesson) işi; burada yalnızca durum geçişi var.
+    public void Restore(DateTimeOffset now)
+    {
+        if (Status is not LessonStatus.Cancelled)
+            throw new ConflictException("Yalnızca iptal edilmiş bir ders programa geri konabilir. Takvimi yenileyin.");
+
+        Status = LessonStatus.Normal;
+        UpdatedAt = now;
+    }
+
     // docs/05-state-models.md: "COMPLETED'a yalnızca LessonAttendance kaydı girildiğinde
     // geçilir" - bu yüzden Complete() yalnızca Attendance/MarkAttendance handler'ından çağrılır.
     // Öğrenci birkaç dakika erken geldiğinde yoklama derse girmeden alınabilsin diye küçük bir pay.

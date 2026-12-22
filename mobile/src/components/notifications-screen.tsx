@@ -15,6 +15,7 @@ type IconName = SymbolViewProps['name'];
 
 const ICONS: Record<string, IconName> = {
   LessonMoved: { ios: 'calendar.badge.clock', android: 'event_repeat' },
+  LessonRestored: { ios: 'checkmark.circle', android: 'event_available' },
   LessonCancelled: { ios: 'calendar.badge.minus', android: 'event_busy' },
   MakeupScheduled: { ios: 'arrow.uturn.backward.circle', android: 'replay' },
   GuardianRsvp: { ios: 'bubble.left', android: 'chat_bubble' },

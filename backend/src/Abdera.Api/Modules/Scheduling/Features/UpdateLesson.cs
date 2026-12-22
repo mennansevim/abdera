@@ -114,7 +114,8 @@ public static class UpdateLesson
             lesson.Cancel(clock.UtcNow);
             await scheduler.CancelPendingAsync("lesson", lesson.Id);
 
-            if (!await db.MakeupCredits.AnyAsync(credit => credit.SourceLessonId == lesson.Id))
+            // Revoked: ders bir kez iptal edilip programa geri konmuş (AZ); yeni iptal yeni hak doğurur.
+            if (!await db.MakeupCredits.AnyAsync(credit => credit.SourceLessonId == lesson.Id && credit.Status != MakeupCreditStatus.Revoked))
             {
                 var validDays = config.GetValue("Policy:MakeupCreditValidDays", 60);
                 db.MakeupCredits.Add(MakeupCredit.Earn(

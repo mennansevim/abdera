@@ -13,6 +13,7 @@ stateDiagram-v2
     [*] --> MAKEUP: telafi kredisi kullanılarak yeni ders açıldı
     MAKEUP --> COMPLETED
     MAKEUP --> CANCELLED
+    CANCELLED --> NORMAL: iptal geri alındı (RestoreLesson, AZ)
     CANCELLED --> [*]
     COMPLETED --> [*]
 ```

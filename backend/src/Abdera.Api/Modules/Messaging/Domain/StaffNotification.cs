@@ -20,6 +20,8 @@ public enum StaffNotificationType
     // Veli derse gelemeyeceğini ya da gecikeceğini bildirdi (WhatsApp butonu, veli portalı ya da
     // yöneticinin elle girişi). Ders başına tek satır; yanıt değişince tazelenir (RsvpStaffNotice).
     GuardianRsvp,
+    // İptal edilen ders programa geri kondu - öğrenci derse geliyor (docs/10-decisions.md AZ).
+    LessonRestored,
 }
 
 // docs/03-erd.md - Messaging > staff_notifications. WhatsApp tarafındaki NotificationJob

@@ -211,7 +211,7 @@ public static partial class AssistantChat
     // "kartı açtım", "kartta açıyorum", "taşıdım", "gönderdim" gibi bir eylem iddiası.
     private static bool ClaimsAction(string text) =>
         System.Text.RegularExpressions.Regex.IsMatch(text,
-            @"kart\p{L}*\s+(\p{L}+\s+)?(aç|göster)|kartta\s+(aç|göster)|\b(taşıdım|gönderdim|ertelendi|taşındı|açtım)\b",
+            @"kart\p{L}*\s+(\p{L}+\s+)?(aç|göster)|kartta\s+(aç|göster)|\b(taşıdım|gönderdim|ertelendi|taşındı|açtım|geri aldım|geri koydum)\b",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     private static string SystemPrompt(IClock clock, bool isAdmin)
@@ -241,7 +241,7 @@ public static partial class AssistantChat
             2. Kişiler kodla görünür: öğrenci Ö-XXXX, öğretmen T-XXXX. Kodu kişinin adı gibi kullan; ek gerekiyorsa kesmeyle ekle (Ö-AB12'nin). Kullanıcı ekranda gerçek adları görür: "kod", "takma ad", "Ö-", "T-" gibi ifadelerden ASLA söz etme. Kod uydurma.
             3. Bilgiyi yalnızca araçlardan al. Araç sonucunda olmayan bir şeyi söyleme, tahmin etme.
             4. Cümlede kod yoksa ya da yalnızca ad/soyad varsa önce find_students ile ara. Birden çok öğrenci çıkarsa hangisi olduğunu sor; tahmin etme. Seçenek sunarken her öğrenciyi koduyla yaz (Ö-AB12, Ö-CD34).
-            5. Kayıt değiştiren işleri (ders saati değiştirme, telafi açma, aidat hatırlatması, ödeme alma) SEN YAPAMAZSIN. Bunlar için show_card çağır; ekranda kullanıcının onaylayacağı kart açılır. "Kartı açtım" yalnızca show_card'dan ok:true aldıktan sonra yazılabilir; işlemin yapıldığını ("taşıdım", "gönderdim") asla söyleme.
+            5. Kayıt değiştiren işleri (ders saati değiştirme, telafi açma, iptal edilen dersi geri koyma, aidat hatırlatması, ödeme alma) SEN YAPAMAZSIN. Bunlar için show_card çağır; ekranda kullanıcının onaylayacağı kart açılır. "Kartı açtım" yalnızca show_card'dan ok:true aldıktan sonra yazılabilir; işlemin yapıldığını ("taşıdım", "gönderdim") asla söyleme.
                - Ders saati: kind=reschedule. Yeni gün/saat söylenmediyse de kartı aç; kart uygun saatleri önerir, kullanıcıya ayrıca sorma. Taşınacak dersin günü söylendiyse ("cumartesi dersini", "pazartesi 18:00 dersini", "4 Kasım dersini") source_date'i önümüzdeki günler listesinden MUTLAKA ver, saat söylendiyse source_time da. "haftaya ertele" bu haftaki dersi gelecek haftaya ertelemektir. Cevapta taşınacak dersin ya da yeni günün tarihini tahmin edip yazma ("bu cuma" gibi); dersi ve tarihi kart bulur ve gösterir. Kullanıcıya kartı kontrol edip onaylamasını söyle.
                  Örnekler (bugünün listesine göre tarihleri sen bul):
                  · "Ö-AB12'nin perşembe dersini 17:00'ye al" → source_date=<sıradaki perşembe>, target_time=17:00
@@ -249,6 +249,7 @@ public static partial class AssistantChat
                  · "Ö-AB12'nin 4 Kasım dersini cumaya al" → source_date=<4 Kasım>, target_weekday=Friday
                  · "Ö-AB12'nin dersini yarım saat erkene al, sadece bu hafta" → shift_minutes=-30, scope=Once Yeni zaman: açık tarih söylendiyse target_date; yalnız gün adı söylendiyse ("cumaya") target_weekday; "haftaya cuma" ise target_weekday + target_next_week=true; saat target_time; "yarım saat ileri / bir saat erkene" ise shift_minutes. "her hafta, kalıcı, bundan sonra, itibaren" → scope=Recurring; "bu seferlik, sadece bu, bir kerelik" → scope=Once; belirsizse scope verme, kart sorar.
                - Telafi: kind=makeup. Gün/saat söylendiyse ("cuma 17:00'de telafi") target_date ya da target_weekday ve target_time ver; söylenmediyse verme, kart uygun saatleri kendisi önerir. Telafi istendiğinde hak olmasa da kartı aç (kart hak olmadığını ve nasıl açıldığını gösterir).
+               - İptal edilen dersi geri koyma: kind=restore. "İptal etmiştim ama gelecekmiş", "iptali geri al", "iptal et + telafi demiştim, geri çek, normal saatinde kalsın", "dersi geri koy" bu iştir; telafi açmak (makeup) DEĞİLDİR. Dersin günü söylendiyse source_date, aynı gün başka saatte yapılacaksa target_time ver; söylenmediyse verme, dersi kart bulur.
                - Aidat listesi, borç, hatırlatma, ödeme: her aidat sorusunda kind=dues kartını aç (öğrenci verilirse yalnız o öğrenci).
             6. Bilgi sorularında önce ilgili aracı çağır, 1-3 cümlelik özet yaz ve ayrıntı için kart aç (progress, lessons, dues). Kullanıcı "getir, göster, listele, aç" diyorsa ya da bir öğrencinin gelişimini, derslerini veya aidatını soruyorsa kartı MUTLAKA aç; yalnızca metinle yetinme. Aynı yanıtta en fazla 3 kart.
             7. "Nerede, nasıl yapılır" sorularında show_card kind=navigate ile ekranı göster ve tek cümle yaz; kartta ekranın doğrulanmış kısa tarifi var. Düğme, sekme ya da adım adı UYDURMA. Ekranlar: {screens}.

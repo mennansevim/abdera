@@ -32,7 +32,7 @@ public sealed class AssistantToolbox(
     // Türkçe harfler \u kaçışına çevrilmesin: model için okunaklı, daha az token.
     public static readonly JsonSerializerOptions Json = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     private static readonly CultureInfo Turkish = new("tr-TR");
-    private static readonly string[] CardKinds = ["progress", "lessons", "makeup", "reschedule", "dues", "navigate"];
+    private static readonly string[] CardKinds = ["progress", "lessons", "makeup", "reschedule", "restore", "dues", "navigate"];
 
     private bool IsAdmin => teacherScope is null;
     public List<Card> Cards { get; } = [];
@@ -50,18 +50,18 @@ public sealed class AssistantToolbox(
             Properties(("student", "string", "Öğrenci kodu (Ö-XXXX)")), "student"),
         Tool("list_dues", "Ödenmemiş aidatlar: vadesi geçmiş ve 7 gün içinde gelenler. Öğrenci verilirse o öğrencinin tüm açık aidatları. Yalnız yönetici.",
             Properties(("student", "string", "İsteğe bağlı öğrenci kodu (Ö-XXXX)"))),
-        Tool("show_card", "Ekranda kart açar. Bilgi kartları (progress, lessons, dues) ayrıntı gösterir; reschedule ve makeup kullanıcının onaylayacağı işlem kartlarıdır - işlemi kart yapar, sen yapmazsın; navigate ilgili ekrana bağlantıdır.",
+        Tool("show_card", "Ekranda kart açar. Bilgi kartları (progress, lessons, dues) ayrıntı gösterir; reschedule, makeup ve restore (iptal edilen dersi programa geri koyar) kullanıcının onaylayacağı işlem kartlarıdır - işlemi kart yapar, sen yapmazsın; navigate ilgili ekrana bağlantıdır.",
             new JsonObject
             {
                 ["kind"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(CardKinds.Select(kind => (JsonNode)kind).ToArray()) },
                 ["student"] = Prop("string", "Öğrenci kodu (Ö-XXXX). dues için isteğe bağlı, navigate için yok."),
                 ["screen"] = Prop("string", "navigate için ekran anahtarı"),
-                ["source_date"] = Prop("string", "reschedule: taşınacak dersin günü, YYYY-MM-DD. Kullanıcı dersin gününü ya da tarihini söylediyse (\"perşembe dersini\", \"4 Kasım dersinden\") ZORUNLU."),
+                ["source_date"] = Prop("string", "reschedule: taşınacak dersin, restore: iptal edilmiş dersin günü, YYYY-MM-DD. Kullanıcı dersin gününü ya da tarihini söylediyse (\"perşembe dersini\", \"4 Kasım dersinden\") ZORUNLU."),
                 ["source_time"] = Prop("string", "reschedule: taşınacak dersin saati, HH:mm"),
                 ["target_date"] = Prop("string", "reschedule ve makeup: yeni gün / telafi günü, YYYY-MM-DD (açık tarih söylendiyse)"),
                 ["target_weekday"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(Enum.GetNames<DayOfWeek>().Select(day => (JsonNode)day).ToArray()), ["description"] = "reschedule ve makeup: yalnız gün adı söylendiyse (\"cumaya al\", \"cuma telafi\")" },
                 ["target_next_week"] = Prop("boolean", "reschedule ve makeup: \"haftaya cuma\" gibi"),
-                ["target_time"] = Prop("string", "reschedule ve makeup: yeni saat / telafi saati, HH:mm"),
+                ["target_time"] = Prop("string", "reschedule ve makeup: yeni saat / telafi saati, HH:mm. restore: ders aynı gün başka saatte yapılacaksa o saat"),
                 ["shift_minutes"] = Prop("integer", "reschedule: dersin kendi saatine göre kaydırma; \"yarım saat ileri\" 30, \"bir saat erkene\" -60"),
                 ["scope"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("Once", "Recurring"), ["description"] = "reschedule: yalnız bu ders mi (Once), bundan sonraki her hafta mı (Recurring); belirsizse verme" },
             }, "kind"),
@@ -324,12 +324,13 @@ public sealed class AssistantToolbox(
 
         var studentId = ResolveStudent(Text(args, "student") ?? throw new ToolException("Bu kart için öğrenci kodu gerekli."));
         // Telafi kartı da istenen gün/saati alır; kart o saati denetler, uygun değilse nedenini söyler.
-        var move = kind is "reschedule" or "makeup" ? ReadMove(args) : null;
+        var move = kind is "reschedule" or "makeup" or "restore" ? ReadMove(args) : null;
         Cards.Add(new Card(kind, studentId, move, null));
         return Ok(kind switch
         {
             "reschedule" => "Ders taşıma kartı açıldı. Kart dersi bulur, müsaitliği ve çakışmayı denetler, kullanıcı onaylarsa taşır. Henüz hiçbir şey değişmedi.",
             "makeup" => "Telafi kartı açıldı. Kart istenen saati denetler ya da uygun saatleri önerir, kullanıcı onaylarsa telafi dersini açar. Henüz hiçbir şey değişmedi.",
+            "restore" => "İptal edilen dersi geri koyma kartı açıldı. Kart öğrencinin iptal edilmiş dersini bulur, kullanıcı onaylarsa programa geri koyar ve iptalden doğan telafi hakkını geri alır. Henüz hiçbir şey değişmedi.",
             _ => "Kart gösterildi.",
         });
     }

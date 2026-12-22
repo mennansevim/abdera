@@ -12,6 +12,7 @@ import type { AssistantRequest } from "./assistant-provider";
 import { DuesCard } from "./dues-card";
 import { LessonsCard } from "./lessons-card";
 import { MakeupFlow } from "./makeup-flow";
+import { RestoreFlow } from "./restore-flow";
 import { NavigateCard } from "./navigate-card";
 import { ProgressCard } from "./progress-card";
 import { RescheduleFlow } from "./reschedule-flow";
@@ -465,6 +466,7 @@ function renderCard(card: AssistantCardData) {
     case "lessons": return student && <LessonsCard student={student} />;
     case "reschedule": return student && <RescheduleFlow student={student} move={card.move} />;
     case "makeup": return student && <MakeupFlow student={student} move={card.move} />;
+    case "restore": return student && <RestoreFlow student={student} move={card.move} />;
     case "navigate": return card.navigation && <NavigateCard navigation={card.navigation} />;
     default: return null;
   }

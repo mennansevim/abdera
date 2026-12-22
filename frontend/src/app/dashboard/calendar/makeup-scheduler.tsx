@@ -6,7 +6,8 @@ import { api, ApiError } from "@/lib/api";
 import { useUseMakeupCredit, type MakeupCredit } from "@/lib/billing";
 import { useEnrollments, useInstruments, useStudents, useTeachers } from "@/lib/people";
 import { checkManualSlot, findOpenSlots, type SuggestedSlot } from "@/lib/smart-scheduling";
-import { useCalendar, useTeacherAvailability } from "@/lib/scheduling";
+import { useCalendar, useLesson, useTeacherAvailability } from "@/lib/scheduling";
+import { canRestoreLesson, RestoreLessonPanel } from "./restore-lesson-panel";
 
 export interface MakeupSchedulerContext {
   studentId: string;
@@ -54,10 +55,12 @@ function makeupSearchRange(sourceLessonStartAt?: string) {
 
 export function MakeupScheduler({
   context,
+  isAdmin,
   onPlaced,
   onCancel,
 }: {
   context?: MakeupSchedulerContext;
+  isAdmin: boolean;
   onPlaced?: (summary: string) => void;
   onCancel?: () => void;
 }) {
@@ -110,6 +113,11 @@ export function MakeupScheduler({
     ?? activeEnrollments[0];
   const sourceLessonStartAt = activeCredit?.sourceLessonStartAt ?? context?.sourceLessonStartAt;
   const { data: availability, isLoading: availabilityLoading } = useTeacherAvailability(enrollment?.teacherId ?? "");
+  // Hak bir iptalden doğduysa ve öğrenci yine de gelecekse telafi gerekmez: ders kendi saatine
+  // geri konur (AZ). Mazeretli yoklamadan doğan hakta kaynak ders tamamlanmıştır, seçenek çıkmaz.
+  const { data: sourceLesson } = useLesson(activeCredit?.sourceLessonId ?? null);
+  const [restoringId, setRestoringId] = useState<string | null>(null);
+  const restorable = sourceLesson && canRestoreLesson(sourceLesson, true, isAdmin, new Date()) ? sourceLesson : null;
   const range = makeupSearchRange(sourceLessonStartAt);
   const { data: lessons, isLoading: lessonsLoading } = useCalendar(range.from, range.to);
   const useCredit = useUseMakeupCredit(activeStudentId);
@@ -234,6 +242,25 @@ export function MakeupScheduler({
       {!creditsLoading && !context && !eligibleStudents.length && !creditsError && <p className="rounded-xl bg-[var(--warning-soft)] px-3 py-3 text-xs font-semibold text-[var(--warning-strong)]">Kullanılabilir telafi hakkı olan öğrenci yok.</p>}
       {context && activeStudentId && enrollmentsLoading && <div className="grid gap-2 sm:grid-cols-3" aria-label="Ders kaydı yükleniyor">{[1, 2, 3].map((item) => <span key={item} className="skeleton h-14 rounded-xl" />)}</div>}
       {context && activeStudentId && !enrollmentsLoading && !enrollment && <p role="alert" className="rounded-xl bg-[var(--danger-soft)] px-3 py-3 text-xs font-semibold text-[var(--danger-strong)]">Bu öğrenci, öğretmen ve enstrüman için aktif ders kaydı bulunamadı.</p>}
+
+      {restorable && (
+        <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-white">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+            <div>
+              <p className="text-xs font-bold">Öğrenci yine de geliyor mu?</p>
+              <p className="mt-1 text-[.75rem] text-[var(--muted)]">{new Date(restorable.startAt).toLocaleDateString("tr-TR", { weekday: "long", day: "numeric", month: "long" })} {new Date(restorable.startAt).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })} dersi kendi gününe geri konur, telafi gerekmez.</p>
+            </div>
+            {restoringId !== restorable.id && <button type="button" onClick={() => setRestoringId(restorable.id)} className="btn btn-quiet">İptali geri al</button>}
+          </div>
+          {restoringId === restorable.id && (
+            <RestoreLessonPanel
+              lesson={restorable}
+              onRestored={(text) => onPlaced?.(text)}
+              onCancel={() => setRestoringId(null)}
+            />
+          )}
+        </div>
+      )}
 
       {enrollment && activeCredit && (
         <div className="space-y-3">

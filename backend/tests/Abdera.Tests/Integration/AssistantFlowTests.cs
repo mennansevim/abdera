@@ -214,6 +214,26 @@ public class AssistantFlowTests : IClassFixture<AbderaWebApplicationFactory>
         Assert.Equal(new TimeOnly(17, 0), card.Move?.TargetTime);
     }
 
+    // Saha bildirimi: "iptal et + telafi kullanmıştım ama geri çekmek istiyorum, normal saatinde kalabilir".
+    [Fact]
+    public async Task A_restore_card_carries_the_cancelled_lesson_day()
+    {
+        var school = await SeedAsync("Doruk");
+        var model = new ScriptedModel((messages, call) => call switch
+        {
+            0 => ToolCall("show_card", new { kind = "restore", student = StudentCode(LastUser(messages)), source_date = "2026-12-22" }),
+            _ => Say("Dersi geri koyma kartını açtım; kontrol edip onayla."),
+        });
+        var admin = await LoginAsync(WithModel(model), "admin@test.local", "Test1234!");
+
+        var response = await ReadAsync<AssistantChat.Response>(await ChatAsync(admin, "Doruk Sevim için iptali geri al, normal saatinde kalsın"));
+
+        var card = Assert.Single(response.Cards);
+        Assert.Equal("restore", card.Kind);
+        Assert.Equal(school.Sevim, card.Student?.StudentId);
+        Assert.Equal(new DateOnly(2026, 12, 22), card.Move?.SourceDate);
+    }
+
     [Fact]
     public async Task Opened_cards_are_remembered_in_the_masked_history_but_never_shown_in_the_reply()
     {
