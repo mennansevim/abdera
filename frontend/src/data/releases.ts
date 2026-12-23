@@ -22,6 +22,15 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "2026.12.23.9",
+    date: "2026-12-23",
+    items: [
+      { audience: "all", text: "Ayarlar sayfası yenilendi: her satır şu anki durumu gösteriyor, form yalnızca \"Değiştir\" deyince açılıyor." },
+      { audience: "all", text: "WhatsApp ve e-posta bildirimlerini artık doğrudan Ayarlar'dan açıp kapatabilirsin." },
+      { audience: "admin", text: "Ayarlar'da son yedeğin zamanı ve sıradaki enstrüman bakımı görünüyor; bakım listesi kendi sayfasında." },
+    ],
+  },
+  {
     version: "2026.12.23.8",
     date: "2026-12-23",
     items: [
