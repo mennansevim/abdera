@@ -2,7 +2,7 @@
 
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AdminGate, Notice, PageHeader, Segmented } from "@/components/ui";
+import { AdminGate, Notice, PageHeader, PageTabs } from "@/components/ui";
 import { QuickCollect } from "./collect-sheet";
 import { DuesBoard } from "./dues-board";
 import { TuitionPolicySection } from "./tuition-policy-section";
@@ -44,17 +44,15 @@ function BillingPageContent() {
     <div className="space-y-3">
       <PageHeader
         title="Aidatlar"
-        actions={
-          <Segmented
-            label="Aidat görünümü"
-            options={[
-              { value: "dues", label: "Aidatlar", icon: "wallet" },
-              { value: "pricing", label: "Fiyat politikası", icon: "settings" },
-            ]}
-            value={view}
-            onChange={setView}
-          />
-        }
+      />
+      <PageTabs
+        label="Aidat görünümü"
+        options={[
+          { value: "dues", label: "Aidatlar", icon: "wallet" },
+          { value: "pricing", label: "Fiyat politikası", icon: "settings" },
+        ]}
+        value={view}
+        onChange={setView}
       />
       {collected && <Notice onDismiss={() => setCollected(null)}>{collected}</Notice>}
       {view === "dues" && <DuesBoard />}

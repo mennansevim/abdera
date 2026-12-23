@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/icons";
-import { AddButton, EmptyState, FormActions, FormMessage, Modal, Notice, PageHeader, SearchInput, Segmented } from "@/components/ui";
+import { AddButton, EmptyState, FormActions, InactiveBadge, FormMessage, Modal, Notice, PageHeader, SearchInput, Segmented } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { useMe } from "@/lib/use-auth";
 import { useSessionState } from "@/lib/use-session-state";
@@ -107,7 +107,7 @@ export default function StudentsPage() {
           />
           {isAdmin && <button type="button" onClick={() => setShowCreate(true)} className="btn btn-quiet text-xs">Hızlı ekle</button>}
         </div>
-        {!isLoading && !isError && visibleRows.length > 0 && <div className="hidden grid-cols-[minmax(0,1.2fr)_9rem_minmax(10rem,.9fr)_7.5rem_6rem_2.75rem] items-center gap-3 border-b border-[var(--line)] px-3 py-2 text-micro text-[var(--muted)] md:grid"><span>Öğrenci</span><span>Doğum tarihi</span><span>Kurslar</span><span title="Haftalık yoklama, eskiden yeniye: yeşil geldi · kırmızı gelmedi · M mazeretli · boş halka yoklama girilmedi · kesikli ders yok">Son 4 hafta</span><span className="text-center">Durum</span><span /></div>}
+        {!isLoading && !isError && visibleRows.length > 0 && <div className="hidden grid-cols-[minmax(0,1.2fr)_9rem_minmax(10rem,.9fr)_7.5rem_2.75rem] items-center gap-3 border-b border-[var(--line)] px-3 py-2 text-micro text-[var(--muted)] md:grid"><span>Öğrenci</span><span>Doğum tarihi</span><span>Kurslar</span><span title="Haftalık yoklama, eskiden yeniye: yeşil geldi · kırmızı gelmedi · M mazeretli · boş halka yoklama girilmedi · kesikli ders yok">Son 4 hafta</span><span /></div>}
         {isLoading && <div className="space-y-2 p-3">{Array.from({ length: 5 }, (_, index) => <div key={index} className="skeleton h-10 rounded-lg" />)}</div>}
         {!isLoading && isError && <div className="grid min-h-48 place-items-center p-6 text-center"><div><p className="text-sm font-bold">Öğrenciler yüklenemedi</p><p className="text-meta mt-1">Bağlantıyı kontrol edip yeniden deneyebilirsin.</p><button type="button" onClick={() => void refetch()} disabled={isFetching} className="btn btn-quiet mt-3 disabled:opacity-50">{isFetching ? "Yükleniyor…" : "Tekrar dene"}</button></div></div>}
         {!isLoading && !isError && visibleRows.length === 0 && (
@@ -118,29 +118,30 @@ export default function StudentsPage() {
           />
         )}
         {!isLoading && !isError && <ul className="divide-y divide-[var(--line)]">
-          {visibleRows.map(({ student, instruments, recentAttendance }) => (
-            <li id={`student-${student.id}`} key={student.id} className="scroll-mt-24 target:bg-[var(--brand-soft)]">
+          {visibleRows.map(({ student, instruments, recentAttendance }) => {
+            // Kursu olmayan öğrencide dört boş kutu bir şey anlatmıyor; "Kurs yok" yazısı yeterli.
+            const weeks = instruments.length || recentAttendance?.some((week) => weekState(week) !== "none") ? recentAttendance : undefined;
+            return <li id={`student-${student.id}`} key={student.id} className="scroll-mt-24 target:bg-[var(--brand-soft)]">
               <div className="grid grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-1 px-2 py-0.5">
               <button
                 onClick={() => setExpandedId(expandedId === student.id ? null : student.id)}
-                className="pressable grid min-h-11 w-full min-w-0 grid-cols-[minmax(0,1fr)] items-center gap-3 rounded-lg px-1.5 text-left hover:bg-[var(--surface-muted)] md:grid-cols-[minmax(0,1.2fr)_9rem_minmax(10rem,.9fr)_7.5rem_6rem]"
+                className="pressable grid min-h-11 w-full min-w-0 grid-cols-[minmax(0,1fr)] items-center gap-3 rounded-lg px-1.5 text-left hover:bg-[var(--surface-muted)] md:grid-cols-[minmax(0,1.2fr)_9rem_minmax(10rem,.9fr)_7.5rem]"
                 aria-expanded={expandedId === student.id}
               >
                 <span className="min-w-0">
-                  <span className="flex min-w-0 items-center gap-1.5"><span className="truncate text-sm font-bold">{student.firstName} {student.lastName}</span><Icon name="chevron" className={`h-3.5 w-3.5 shrink-0 text-[var(--muted)] transition-transform ${expandedId === student.id ? "rotate-90" : ""}`} /></span>
-                  <span className="text-meta mt-0.5 block truncate md:hidden">{student.birthDate} · {instruments.map((item) => item.instrumentName).join(", ") || "Kurs yok"}{student.status === "Inactive" ? " · Pasif" : ""}</span>
-                  <AttendanceWeekBadges weeks={recentAttendance} className="mt-1 flex md:hidden" />
+                  <span className="flex min-w-0 items-center gap-1.5"><span className="truncate text-sm font-bold">{student.firstName} {student.lastName}</span>{student.status === "Inactive" && <InactiveBadge />}<Icon name="chevron" className={`h-3.5 w-3.5 shrink-0 text-[var(--muted)] transition-transform ${expandedId === student.id ? "rotate-90" : ""}`} /></span>
+                  <span className="text-meta mt-0.5 block truncate md:hidden">{formatBirthDate(student.birthDate)} · {instruments.length ? instruments.map((item) => item.instrumentName).join(", ") : <NoCourse active={student.status === "Active"} />}</span>
+                  <AttendanceWeekBadges weeks={weeks} className="mt-1 flex md:hidden" />
                 </span>
-                <span className="text-meta hidden tabular-nums md:block">{student.birthDate}</span>
-                <span className="text-meta hidden truncate md:block">{instruments.map((item) => item.instrumentName).join(", ") || "Kurs yok"}</span>
-                <AttendanceWeekBadges weeks={recentAttendance} className="hidden md:flex" />
-                <span className={`hidden justify-self-center rounded-full px-2 py-0.5 text-[.72rem] font-bold md:block ${student.status === "Active" ? "bg-[var(--success-soft)] text-[var(--success-strong)]" : "bg-[var(--surface-muted)] text-[var(--muted)]"}`}>{student.status === "Active" ? "Aktif" : "Pasif"}</span>
+                <span className="text-meta hidden tabular-nums md:block">{formatBirthDate(student.birthDate)}</span>
+                <span className="text-meta hidden truncate md:block">{instruments.length ? instruments.map((item) => item.instrumentName).join(", ") : <NoCourse active={student.status === "Active"} />}</span>
+                <AttendanceWeekBadges weeks={weeks} className="hidden md:flex" />
               </button>
               <Link href={`/dashboard/students/analysis?studentId=${student.id}`} className="icon-btn icon-btn-quiet" aria-label={`${student.firstName} ${student.lastName} analizi`} title="Analiz"><Icon name="target" className="h-4 w-4" /></Link>
               </div>
               {expandedId === student.id && <StudentDetail student={student} isAdmin={isAdmin} canManage={canManage} onDelete={() => setDeleting(student)} />}
-            </li>
-          ))}
+            </li>;
+          })}
         </ul>}
       </div>
 
@@ -195,6 +196,15 @@ export default function StudentsPage() {
       )}
     </div>
   );
+}
+
+function formatBirthDate(value: string) {
+  return new Date(`${value}T00:00:00`).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" });
+}
+
+// Liste yalnızca istisnayı işaretler: aktif öğrencinin kurssuz kalması dikkat ister, pasifte olağandır.
+function NoCourse({ active }: { active: boolean }) {
+  return <span className={active ? "font-bold text-[var(--warning-strong)]" : undefined}>Kurs yok</span>;
 }
 
 // Son 4 haftanın devamı, hafta başına bir rozet (eskiden yeniye). Haftada birden fazla ders

@@ -14,28 +14,28 @@ import { CURRENT_VERSION } from "@/lib/releases";
 import { meDisplayName, meInitials, useLogout } from "@/lib/use-auth";
 import { useSessionState } from "@/lib/use-session-state";
 
-type NavItem = { href: string; label: string; icon: IconName; alert?: boolean; section: "Genel" | "Eğitim" | "Planlama" | "Finans" | "İletişim" | "Sistem" };
+type NavItem = { href: string; label: string; icon: IconName; alert?: boolean; section: "Günlük" | "Eğitim" | "Planlama" | "Finans" | "İletişim" | "Sistem" };
 
 const CORE_LINKS: NavItem[] = [
-  { href: "/dashboard", label: "Bugün", icon: "home", section: "Genel" },
-  { href: "/dashboard/students", label: "Öğrenciler", icon: "students", section: "Eğitim" },
+  { href: "/dashboard", label: "Bugün", icon: "home", section: "Günlük" },
+  { href: "/dashboard/calendar", label: "Takvim", icon: "calendar", section: "Günlük" },
+  { href: "/dashboard/students", label: "Öğrenciler", icon: "students", section: "Günlük" },
   { href: "/dashboard/progress", label: "Gelişim", icon: "activity", section: "Eğitim" },
   { href: "/dashboard/attendance", label: "Yoklama", icon: "check", section: "Eğitim" },
   { href: "/dashboard/teachers", label: "Öğretmenler", icon: "teachers", section: "Eğitim" },
-  { href: "/dashboard/calendar", label: "Takvim", icon: "calendar", section: "Planlama" },
-  { href: "/dashboard/groups", label: "Grup dersleri", icon: "students", section: "Planlama" },
+  { href: "/dashboard/groups", label: "Grup dersleri", icon: "group", section: "Planlama" },
   { href: "/dashboard/shows", label: "Yıl Sonu Gösterisi", icon: "music", section: "Planlama" },
 ];
 
 const ADMIN_LINKS: NavItem[] = [
   { href: "/dashboard/availability", label: "Müsaitlik", icon: "clock", section: "Planlama" },
-  { href: "/dashboard/billing", label: "Aidatlar", icon: "wallet", section: "Finans" },
-  { href: "/dashboard/costs", label: "Gelir ve gider", icon: "bank", section: "Finans" },
+  { href: "/dashboard/billing", label: "Aidatlar", icon: "wallet", section: "Günlük" },
+  { href: "/dashboard/costs", label: "Gelir ve gider", icon: "cash-flow", section: "Finans" },
   { href: "/dashboard/banking", label: "Banka", icon: "bank", section: "Finans" },
   { href: "/dashboard/notifications", label: "Mesaj Merkezi", icon: "whatsapp", section: "İletişim" },
-  { href: "/dashboard/guardians", label: "Veli girişleri", icon: "shield", section: "İletişim" },
-  { href: "/dashboard/backups", label: "Yedekleme", icon: "shield", section: "Sistem" },
-  { href: "/dashboard/benchmark", label: "Performans", icon: "activity", section: "Eğitim" },
+  { href: "/dashboard/guardians", label: "Veli girişleri", icon: "key", section: "İletişim" },
+  { href: "/dashboard/backups", label: "Yedekleme", icon: "database", section: "Sistem" },
+  { href: "/dashboard/benchmark", label: "Performans", icon: "chart", section: "Eğitim" },
 ];
 
 // "Dikkat gereken kayıt" noktası önceden üç linkte de `alert: true` olarak sabit kodlanmıştı -
@@ -68,7 +68,9 @@ export function navPagesFor(isAdmin: boolean): { href: string; label: string }[]
   return (isAdmin ? [...CORE_LINKS, ...ADMIN_LINKS, MY_NOTIFICATIONS_LINK, SETTINGS_LINK] : [...CORE_LINKS.filter((link) => link.href !== "/dashboard/teachers"), TEACHER_ANALYSIS_LINK, MY_NOTIFICATIONS_LINK, SETTINGS_LINK])
     .map(({ href, label }) => ({ href, label }));
 }
-const SECTION_ORDER: NavItem["section"][] = ["Genel", "Eğitim", "Planlama", "Finans", "İletişim", "Sistem"];
+// Yönetici menüsü ekrana sığmıyor: her gün açılanlar ile uyarı noktası taşıyan Banka ve Mesaj
+// Merkezi kaydırmadan görünsün diye üstte (docs/10-decisions.md BB).
+const SECTION_ORDER: NavItem["section"][] = ["Günlük", "Finans", "İletişim", "Eğitim", "Planlama", "Sistem"];
 const sidebarStorageOptions = { decode: (value: string) => value === "true" };
 
 function isActive(pathname: string, href: string) {

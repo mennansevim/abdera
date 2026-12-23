@@ -138,6 +138,37 @@ export function Segmented<T extends string>({ label, options, value, onChange, c
   );
 }
 
+// Sayfa sekmesi: ekranın içeriğini değiştirir, başlığın hemen altında tam genişlikte durur.
+// Segmented ise aynı içeriği daraltan filtre. İkisi bir aradayken karışmasın diye görünümleri ayrı.
+export function PageTabs<T extends string>({ label, options, value, onChange }: {
+  label: string; options: { value: T; label: ReactNode; icon?: IconName }[]; value: T; onChange: (value: T) => void;
+}) {
+  return (
+    <div role="group" aria-label={label} className="flex gap-4 overflow-x-auto border-b border-[var(--line)] [scrollbar-width:none] sm:gap-6">
+      {options.map((option) => {
+        const active = option.value === value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onChange(option.value)}
+            className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 border-b-2 text-[.8125rem] font-bold whitespace-nowrap transition-colors focus-visible:outline-offset-[-2px] sm:text-sm ${active ? "border-[var(--brand)] text-[var(--brand-strong)]" : "border-transparent text-[var(--muted)] hover:text-[var(--foreground)]"}`}
+          >
+            {option.icon && <Icon name={option.icon} className="hidden h-4 w-4 shrink-0 sm:block" />}
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// Liste satırında durum rozeti yalnızca pasif kayıtta görünür; "Aktif" olağan hâldir, yazılmaz.
+export function InactiveBadge() {
+  return <span className="shrink-0 rounded-full bg-[var(--surface-muted)] px-2 py-0.5 text-[.72rem] font-bold text-[var(--muted)]">Pasif</span>;
+}
+
 // Özet sayılar tek şeritte. `onClick` verilen öğe buton olur (sayaç = filtre).
 export interface StatItem {
   key: string;

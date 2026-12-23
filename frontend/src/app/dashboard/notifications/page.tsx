@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AdminGate, EmptyState, PageHeader, Pager, Panel, Segmented } from "@/components/ui";
+import { AdminGate, EmptyState, PageHeader, PageTabs, Pager, Panel, Segmented } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { ActivityPanel } from "./activity-panel";
 import { TemplatesPanel } from "./templates-panel";
@@ -27,14 +27,12 @@ function NotificationsPageContent() {
       <PageHeader
         title="Mesaj Merkezi"
         description="WhatsApp gönderimlerini, gelen mesajları, şablonların alıcıda nasıl göründüğünü ve otomatik gönderim ayarlarını takip et."
-        actions={
-          <Segmented
-            label="Mesaj Merkezi görünümü"
-            options={[{ value: "activity", label: "Gönderim kayıtları" }, { value: "inbound", label: "Gelen mesajlar" }, { value: "templates", label: "Şablonlar" }, { value: "automation", label: "Otomasyon" }]}
-            value={activeTab}
-            onChange={setActiveTab}
-          />
-        }
+      />
+      <PageTabs
+        label="Mesaj Merkezi görünümü"
+        options={[{ value: "activity", label: "Gönderim kayıtları" }, { value: "inbound", label: "Gelen mesajlar" }, { value: "templates", label: "Şablonlar" }, { value: "automation", label: "Otomasyon" }]}
+        value={activeTab}
+        onChange={setActiveTab}
       />
 
       {activeTab === "activity" ? <ActivityPanel /> : activeTab === "inbound" ? <InboundPanel /> : activeTab === "templates" ? <TemplatesPanel /> : <AutomationSettings />}

@@ -47,7 +47,12 @@ export type IconName =
   | "pause"
   | "star"
   | "trash"
-  | "bug";
+  | "bug"
+  | "group"
+  | "chart"
+  | "cash-flow"
+  | "key"
+  | "database";
 
 const paths: Record<IconName, React.ReactNode> = {
   home: <><path d="m3 10 9-7 9 7"/><path d="M5 9v11h14V9M9 20v-6h6v6"/></>,
@@ -90,6 +95,12 @@ const paths: Record<IconName, React.ReactNode> = {
   star: <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9Z"/>,
   trash: <><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></>,
   bug: <><rect x="7" y="7" width="10" height="13" rx="5"/><path d="M9.5 7V5.5a2.5 2.5 0 0 1 5 0V7M12 11v9M3 13h4M17 13h4M4 7.5l3 2M20 7.5l-3 2M4 19l3-2M20 19l-3-2"/></>,
+  // Menüde her madde kendi ikonunu taşır; daraltılmış kenar çubuğunda tek ayırt edici ikondur.
+  group: <><circle cx="12" cy="6" r="3"/><circle cx="5.5" cy="15" r="2.5"/><circle cx="18.5" cy="15" r="2.5"/><path d="M8.5 13a5 5 0 0 1 7 0M1.5 21a4 4 0 0 1 8 0M14.5 21a4 4 0 0 1 8 0"/></>,
+  chart: <path d="M4 3v17h17M8.5 16v-4M13 16V7M17.5 16v-6"/>,
+  "cash-flow": <path d="M7.5 20V5M3.5 9l4-4 4 4M16.5 4v15M12.5 15l4 4 4-4"/>,
+  key: <><circle cx="8" cy="15.5" r="4.5"/><path d="M11.3 12.3 20 3.5M16 7.5l3 3M13.5 10l2 2"/></>,
+  database: <><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></>,
   pencil: <><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3Z"/><path d="m14.5 6.5 3 3"/></>,
   phone: <path d="M6.5 3h3l1.5 4-2 1.5a12 12 0 0 0 5.5 5.5L16 12l4 1.5v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 3.5 5.2 2 2 0 0 1 5.5 3h1Z"/>,
   // Veliye WhatsApp'tan yazma bağlantısı için - konuşma balonu içinde telefon ahizesi.

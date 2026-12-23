@@ -6,7 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Icon } from "@/components/icons";
 import { MonthInput } from "@/components/month-input";
 import { TeacherGroupPayoutForm, TeacherPayoutForm } from "@/components/teacher-payout-form";
-import { AdminGate, FormActions, FormMessage, Modal, PageHeader, Panel, RowMenu, RowMenuItem, SearchInput, SectionHeader, Segmented, StatStrip } from "@/components/ui";
+import { AdminGate, FormActions, FormMessage, Modal, PageHeader, PageTabs, Panel, RowMenu, RowMenuItem, SearchInput, SectionHeader, Segmented, StatStrip } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import {
   COURSE_KIND_LABEL, recurringAmountFor, useBillingDues, useChangeRecurringExpenseAmount, useCreateExpense, useCreateRecurringExpense, useEndRecurringExpense,
@@ -220,23 +220,24 @@ function CostDashboard() {
         description="Tahsil edilen aidat ve okulun giderleri tek yerde. Sabit giderler bir kez girilir, her aya kendiliğinden sayılır."
         actions={
           <>
-            <Segmented
-              label="Gelir-gider görünümü"
-              options={[
-                { value: "summary", label: "Özet", icon: "activity" },
-                { value: "income", label: "Gelirler", icon: "wallet" },
-                { value: "activity", label: "Hareketler", icon: "clock" },
-                { value: "expenses", label: "Giderler", icon: "bank" },
-                { value: "profit", label: "Kârlılık", icon: "target" },
-              ]}
-              value={view}
-              onChange={(value) => { setView(value); setPeriod((current) => ({ ...current, day: null })); }}
-            />
             {view === "income" || view === "activity"
               ? <Link href="/dashboard/billing" className="btn btn-quiet">Aidatlar ekranına git<Icon name="arrow-right" className="h-4 w-4" /></Link>
               : view !== "profit" && <button type="button" onClick={() => setShowCreate(true)} className="btn btn-primary"><Icon name="plus" className="h-4 w-4" />Gider ekle</button>}
           </>
         }
+      />
+
+      <PageTabs
+        label="Gelir-gider görünümü"
+        options={[
+          { value: "summary", label: "Özet", icon: "activity" },
+          { value: "income", label: "Gelirler", icon: "wallet" },
+          { value: "activity", label: "Hareketler", icon: "clock" },
+          { value: "expenses", label: "Giderler", icon: "bank" },
+          { value: "profit", label: "Kârlılık", icon: "target" },
+        ]}
+        value={view}
+        onChange={(value) => { setView(value); setPeriod((current) => ({ ...current, day: null })); }}
       />
 
       {/* Kârlılık sekmesi döneme bağlı değil: her zaman bu ay ve son 6 ay. */}

@@ -3,7 +3,7 @@
 import { Suspense, useMemo, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { Icon } from "@/components/icons";
-import { Badge, EmptyState, FormMessage, Notice, PageHeader, Pager, Panel, Segmented, type Tone } from "@/components/ui";
+import { Badge, EmptyState, FormMessage, Notice, PageHeader, PageTabs, Pager, Panel, Segmented, type Tone } from "@/components/ui";
 import { ApiError, type Me } from "@/lib/api";
 import {
   BUG_REPORT_ISSUE_URL, useAwaitingMe, useBugReports, useConfirmBugReport, useCreateBugReport, useProvideBugReportDetails, useTriageBugReport,
@@ -45,7 +45,7 @@ function BugReportScreen() {
         description="Bir şey çalışmıyorsa ya da aklına bir öneri geldiyse yaz; gerisini biz takip ederiz."
       />
       {isAdmin && (
-        <Segmented<Tab>
+        <PageTabs<Tab>
           label="Hata bildir sekmeleri"
           value={tab}
           onChange={setTab}

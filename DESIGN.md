@@ -261,7 +261,14 @@ Yumuşak ve dokunsal. Basınca %97.5'e çöker (120ms ease-out); renk geçişler
 ### Segmented control
 Birkaç seçenekten biri (Aktif / Pasif / Tümü, 7 gün / 30 gün). Un kreması ray, 1px kâğıt kenarı, 0.125rem iç boşluk. Seçili düğme beyaz zemin, pişmiş toprak yazı ve hafif gölge alır.
 
+### Page tabs
+Ekranın içeriğini değiştiren sekmeler (Özet / Gelirler / Giderler). Başlığın altında tam genişlikte, 1px kâğıt alt çizgi üzerinde düz metin; seçili olan pişmiş toprak yazı ve 2px terrakota alt çizgi. Telefonda ikonsuz. Kutulu Segmented yalnızca filtre ve kart içi seçim içindir; sayfa sekmesi olarak kullanılmaz.
+
+### Liste satırı
+Satır yalnızca istisnayı işaretler: "Pasif" rozeti ve "Kurs yok" görünür, "Aktif" yazılmaz.
+
 ### Navigation
+- **Sıra:** Günlük (Bugün, Takvim, Öğrenciler, Aidatlar) · Finans · İletişim · Eğitim · Planlama · Sistem. İki madde aynı ikonu paylaşmaz.
 - **Masaüstü kenar çubuğu:** 160° terrakota → erik gradyanı. Bölüm başlıkları %55 beyaz, 0.75rem kalın büyük harf, 0.12em aralık. Öğeler beyaz %85 yazı; hover beyaz %10 zemin. Aktif öğe beyaz hap, pişmiş toprak yazı ve gölge. Altta kullanıcı, bildirim zili ve çıkış.
 - **Telefon:** Üstte logo + bildirim + menü; altta beş öğeli sekme çubuğu, aktif öğe terrakota.
 

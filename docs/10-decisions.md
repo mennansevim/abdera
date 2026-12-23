@@ -658,7 +658,7 @@ Kullanıcı isteği: "tüm sistemi incele, veli ekranları, telafi ekranları, a
 - **AW2** Ödeme geri alınınca kart yeniden eşitlenir (`CycleReceivableAccruer.SyncForEnrollmentAsync`, aynı transaction). Öncesinde başlamamış dönemin peşin ödemesi geri alınınca ödenmemiş `D00n` kalıyor, gece "Gecikti" oluyordu; aylık aidatla karşılanan dönemde aynı derslere iki borç doğuyordu.
 - **AW3** Net tutarı 0 olan aidat (tam burs) kapanmış (`Paid`) doğar; gecikmez, hatırlatılmaz. Burs verilince açık aidatlar kapanır, kalkınca yalnızca içinde bulunulan dönem yeniden fiyatlanır - geçmişin ücretsiz dönemleri borca dönüşmez. Eski satırları gece işi kapatır (migration yok).
 - **AW4** Aylık üretim, o ay bittiğinde hâlâ başlamamış kursa aidat açmaz (`BillingPeriod.StartsAfter`); kayıt açılışındaki kuralla aynı.
-- **AW5** Üzerinde para olan aidat iptal edilemez (önce ödeme geri alınır); aidat iptali `audit_log`'a `receivable.cancelled` yazar. "Açık borç ne kadar" sorusunun tek yanıtı `OpenDues`'tur (kartın okuduğu borç): WhatsApp'a "aidat" yazan veli, öğrenci analizi, ilgi bekleyenler listesi ve asistan onu okur. Ham `receivables` okuyan ekran kartta borcu olmayan veliye borç gösteriyordu.
+- **AW5** Üzerinde para olan aidat iptal edilemez (önce ödeme geri alınır); aidat iptali `audit_log`'a `receivable.cancelled` yazar. "Açık borç ne kadar" sorusunun tek yanıtı `OpenDues`'tur (kartın okuduğu borç): WhatsApp'a "aidat" yazan veli, öğrenci analizi, ilgi bekleyenler listesi ve asistan onu okur. Ham `receivables` okuyan ekran kartta borcu olmayan veliye borç gösteriyordu. (2026-12-23) `GET /api/billing/dues` de aynı borcu `openAmount` alanında verir; Gelir ve gider'deki "Bekleyen aidat" ile asistanın aidat kartı bunu okur - ham `amount - totalPaid` sayaç öncesinden kalmış aidatı borç sayıyor, asistan o borç için veliye hatırlatma önerebiliyordu. Satırlar listeden düşmez, ödemeleri gelir toplamına girer.
 - **AW6** Biten birebir kurs veli panelinde de kartıyla hesaplanır; kurs bitince kartta borç sayılmayan aidat "Gecikti" görünmez. Yöneticinin kart listesi yalnızca aktif kayıtları gösterir.
 - **AW7** Telafi, hakkı doğuran dersle aynı kursta planlanır (öğretmen değişebilir). Öğrenci o kursu bıraktıysa hak yanmaz, aktif başka kursunda kullanılır.
 - **AW8** Dersin durumunu değiştiren yollar (iptal, grup günü iptali, yoklama, ders notu, değişiklik onayı) ders satırını kilitler (`LessonRowLock`). Aynı anda gelen altı iptalin beşi geçiyor, her biri telafi hakkı açıyordu. Taşınmış dersin eski satırında (`Rescheduled`) iptal ve yoklama reddedilir.
@@ -708,6 +708,14 @@ Saha isteği: "60 dk önceden giden bildirim öğlen gitsin". Kullanıcı: "yar�
 - **BA6** Telafi dersi planlanınca da hatırlatma kurulur; önceden yalnızca "telafi onaylandı" gidiyordu.
 - **BA7** (2026-12-23, kullanıcı: "bunu kaldır gereksiz, otomatik göndere de gerek yok") "Otomatik gönder" ve "Çoktan seçmeli cevaplar" ekrandan kalktı. İki zaman kutusu da boşsa otomasyon kapalı kaydedilir (`isEnabled = false`), hatırlatma gitmez. Üç yanıt düğmesi her zaman gider; API alanları (`isEnabled`, `allowAttendingLateResponse`) durur.
 - **BA8** (2026-12-23, kullanıcı: "hafta içi haftasonu olarak ayıralım") Ders günü saati ikiye ayrıldı, çünkü ilk ders hafta içi 14:00, hafta sonu 10:00: hafta içi 09:00/10:00/11:00/12:00 (`same_day_reminder_time`), hafta sonu 08:00/09:00 (`weekend_reminder_time`, varsayılan 09:00). Dersten önce 1/2/3/4 saat. Mesaj 08:00'den önce gitmez (10:00 dersinde "4 saat önce" 08:00 olur); seçilen an geçmişse (bugün eklenen/taşınan ders) dersten 1 saat önceye alınır. Aradaki en az süre 1 saate indi ki hafta sonu 08:00 + 1 saat önce, 10:00 dersinde iki mesaj verebilsin. Canlıda ders günü hatırlatması açık olduğu için mevcut dersler açılışta bir kez yeni saate eşitlenir (`LessonReminderResync`).
+
+## BB - Sekme, liste ve menü görünümü (2026-12-23)
+
+Kullanıcı ekran analizinden sonra tasarım notlarını onayladı ("Başla").
+
+- **BB1** Sayfa sekmesi (`PageTabs`, altı çizgili) ile filtre (`Segmented`, kutulu) ayrı görünür. Mesaj Merkezi'nde ikisi üst üste aynı görünüyordu.
+- **BB2** Öğrenci ve öğretmen satırında "Aktif" yazılmaz, yalnızca "Pasif" rozeti çıkar. Kursu olmayan öğrencide boş devam kutuları gösterilmez.
+- **BB3** Yönetici menüsünde her gün açılanlar, Finans ve İletişim üstte: 19 maddelik menü ekrana sığmıyor, uyarı noktası taşıyan Banka ve Mesaj Merkezi görünmüyordu. Her maddenin ikonu ayrıdır.
 
 ## Master prompt'un "Required First Response" listesiyle eşleme
 

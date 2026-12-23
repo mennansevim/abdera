@@ -4,7 +4,7 @@
 // olarak performansı: öğrenci sayısı, çalışma günü (ders), not/onaylı yorum, katılım oranı ve
 // bunlardan türetilen kompozit skor (backend Benchmark.cs).
 import { useMemo, useState } from "react";
-import { AdminGate, PageHeader, SearchInput, Segmented } from "@/components/ui";
+import { AdminGate, PageHeader, SearchInput, PageTabs } from "@/components/ui";
 import { WeekPicker, mondayOf, toIsoDate } from "@/components/week-picker";
 import {
   useStudentBenchmark,
@@ -31,7 +31,7 @@ function BenchmarkView() {
         title="Performans / Benchmark"
         description="Öğretmen ve öğrenci performansı: öğrenci sayısı, çalışma günü, not & onaylı yorum, katılım."
       />
-      <Segmented
+      <PageTabs
         label="Performans görünümü"
         options={[{ value: "teachers", label: "Öğretmenler" }, { value: "students", label: "Öğrenciler" }]}
         value={tab}
