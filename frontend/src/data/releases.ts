@@ -22,6 +22,14 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "2026.12.23.10",
+    date: "2026-12-23",
+    items: [
+      { audience: "admin", text: "Velinin telefon numarasını değiştirince bekleyen ders hatırlatmaları artık yeni numaraya gidiyor. Eski numarada kalmış olanlar da düzeltildi." },
+      { audience: "admin", text: "Bir mesaj gönderilemezse diğer velilerin mesajları artık bundan etkilenmiyor; gönderilemeyen mesaj Mesaj Merkezi'nde nedeniyle görünüyor." },
+    ],
+  },
+  {
     version: "2026.12.23.9",
     date: "2026-12-23",
     items: [
