@@ -22,6 +22,14 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "2026.12.23.2",
+    date: "2026-12-23",
+    items: [
+      { audience: "admin", text: "Ders hatırlatması artık gün içinde seçtiğin saatte de gidebilir: Mesaj Merkezi > Otomasyon'da \"Ders günü\"nü işaretle, saati seç (örneğin 12:00). \"Dersten önce\" de açıksa ikinci mesaj yalnızca veli yanıt vermediyse gider." },
+      { audience: "admin", text: "Telafi dersi planladığında veliye o ders için de hatırlatma gider." },
+    ],
+  },
+  {
     version: "2026.12.23",
     date: "2026-12-23",
     items: [
