@@ -22,6 +22,13 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "2026.12.23.3",
+    date: "2026-12-23",
+    items: [
+      { audience: "admin", text: "Mesaj Merkezi > Otomasyon sadeleşti: yalnızca hatırlatmanın ne zaman gideceğini seçiyorsun. Hatırlatma gitmesin istersen iki kutuyu da boş bırakıp kaydet." },
+    ],
+  },
+  {
     version: "2026.12.23.2",
     date: "2026-12-23",
     items: [
