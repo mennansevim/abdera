@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Icon } from "@/components/icons";
+import { cardNote, Coin, Hole, PunchRow, shortDay, STATUS_LABEL, statusOf, StatusPill, type CardStatus } from "@/components/punch-card";
 import { EmptyState, Modal } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { ATTENDANCE_LABELS, useAddCardEntry, useAttendanceCards, useChangeCardEntry, useMarkAttendance, useRemoveCardEntry, type AttendanceCard, type AttendanceStatus, type CardCycle, type CardLesson } from "@/lib/attendance";
@@ -18,33 +19,7 @@ import { ReminderPreviewModal } from "./reminder-preview";
 // öğrencinin tüm kartları aynı biçimde, tarihleriyle açılır ve tarihler oradan düzeltilir.
 // Tahsilat sade pencereyle (QuickCollect: tarih + tutar) aynı tek tahsilat yolundan alınır.
 
-type Status = "owed" | "soon" | "ok" | "new";
-
-const STATUS_LABEL: Record<Status, string> = { owed: "Ödenmedi", soon: "Yaklaşıyor", ok: "Tamam", new: "Başlamadı" };
-const STATUS_ORDER: Record<Status, number> = { owed: 0, soon: 1, ok: 2, new: 3 };
-const PILL_CLASS: Record<Status, string> = {
-  owed: "bg-[var(--danger-soft)] text-[var(--danger-strong)]",
-  soon: "bg-[var(--warning-soft)] text-[var(--warning-strong)]",
-  ok: "bg-[var(--success-soft)] text-[var(--success-strong)]",
-  new: "bg-[var(--surface-muted)] text-[var(--muted)]",
-};
-
-function statusOf(card: AttendanceCard): Status {
-  switch (card.state) {
-    case "Unpaid": return "owed";
-    case "LastLesson":
-    case "AwaitingPayment": return "soon";
-    case "InProgress":
-    case "NextPrepaid": return "ok";
-    case "NotStarted": return "new";
-  }
-}
-
-const shortDate = new Intl.DateTimeFormat("tr-TR", { day: "2-digit", month: "2-digit" });
-const dayOf = (iso: string) => new Date(`${iso}T00:00:00`);
-const short = (iso: string) => shortDate.format(dayOf(iso));
-const daysSince = (iso: string) => Math.floor((Date.now() - dayOf(iso).getTime()) / 86_400_000);
-
+const STATUS_ORDER: Record<CardStatus, number> = { owed: 0, soon: 1, ok: 2, new: 3 };
 const unpaidCycles = (card: AttendanceCard) =>
   card.cycles.filter((cycle) => cycle.receivable?.accruedOn && !["Paid", "Cancelled"].includes(cycle.receivable.status));
 // WhatsApp hatırlatmasının konusu: en eski açık (tahakkuk etmiş, ödenmemiş) aidat - kartın
@@ -52,46 +27,11 @@ const unpaidCycles = (card: AttendanceCard) =>
 const remindTarget = (card: AttendanceCard) => unpaidCycles(card).at(0)?.receivable ?? null;
 const currentFilled = (card: AttendanceCard) => card.cycles.find((cycle) => cycle.number === card.currentCycle)?.filled.length ?? 0;
 
-// Kartın altındaki tek satır: satırın neden o durumda olduğu.
-function noteOf(card: AttendanceCard, status: Status) {
-  if (status === "owed") {
-    const receivable = unpaidCycles(card).at(0)?.receivable;
-    if (!receivable) return null;
-    // Gecikme vadeden hesaplanır: kayıttaki durum her zaman Overdue'ya çevrilmiş olmayabilir.
-    const late = daysSince(receivable.dueDate);
-    return late > 0 ? `${late} gün gecikti` : late === 0 ? "vadesi bugün" : `vade ${short(receivable.dueDate)}`;
-  }
-  if (card.state === "AwaitingPayment") return "yeni kart başlıyor";
-  if (card.state === "LastLesson") return "1 ders kaldı";
-  if (card.state === "NextPrepaid") return "sonraki kart peşin";
-  if (card.state === "InProgress") return `${4 - card.filledInCurrent} ders hakkı`;
-  return "ilk ders yazılmadı";
-}
-
-function StatusPill({ status, children }: { status: Status; children?: React.ReactNode }) {
-  return <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-bold ${PILL_CLASS[status]}`}>
-    <span aria-hidden className="size-1.5 rounded-full bg-current" />{children ?? STATUS_LABEL[status]}
-  </span>;
-}
-
-function Hole({ filled, label, size = "md" }: { filled: boolean; label: string; size?: "md" | "lg" }) {
-  const box = size === "lg" ? "size-10 text-base" : "size-8 text-sm";
-  return <span aria-hidden className={`grid shrink-0 place-items-center rounded-full font-bold ${box} ${filled ? "bg-[var(--success)] text-white" : "border-2 border-dashed border-[var(--line)] text-[.7rem] text-[var(--muted)]"}`}>{filled ? "✓" : label}</span>;
-}
-
-function Coin({ tone, size = "md" }: { tone: "paid" | "owed" | "none"; size?: "md" | "lg" }) {
-  const box = size === "lg" ? "size-11" : "size-9";
-  const look = tone === "paid" ? "border-2 border-[var(--success)] bg-[var(--success-soft)] text-[var(--success-strong)]"
-    : tone === "owed" ? "bg-[var(--danger)] text-white"
-    : "border-2 border-dashed border-[var(--muted)] text-[var(--muted)]";
-  return <span aria-hidden className={`grid shrink-0 place-items-center rounded-full font-extrabold ${box} ${look}`}>₺</span>;
-}
-
 // Ödeme penceresinde dönemin adı: "2. kart · 05.10 – …" ve karşılayan aylık aidat (AD14).
 function cycleRange(cycle: CardCycle) {
   if (!cycle.filled.length) return null;
-  const first = short(cycle.filled[0].date);
-  return cycle.filled.length === 4 ? `${first} – ${short(cycle.filled[3].date)}` : `${first} – …`;
+  const first = shortDay(cycle.filled[0].date);
+  return cycle.filled.length === 4 ? `${first} – ${shortDay(cycle.filled[3].date)}` : `${first} – …`;
 }
 function cycleTitle(cycle: CardCycle) {
   const period = cycle.receivable?.period;
@@ -117,7 +57,7 @@ type Collecting = { card: AttendanceCard; periods: string[]; labels: Record<stri
 // onFullCollect: tam ödeme penceresi (indirim, ödeme şekli, peşin kademe) - CollectSheet Aidatlar'da açılır.
 export function AttendanceCards({ query, onFullCollect }: { query: string; onFullCollect: (enrollmentId: string) => void }) {
   const { data, isLoading, isError, refetch } = useAttendanceCards();
-  const [filter, setFilter] = useState<Status | null>(null);
+  const [filter, setFilter] = useState<CardStatus | null>(null);
   const [instrument, setInstrument] = useState("");
   const [teacher, setTeacher] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
@@ -154,14 +94,14 @@ export function AttendanceCards({ query, onFullCollect }: { query: string; onFul
   const owed = matching.filter((item) => item.status === "owed");
   const owedAmount = owed.reduce((sum, { card }) => sum + card.unpaidAmount, 0);
   const currency = owed[0]?.card.currency ?? "TRY";
-  const count = (status: Status) => matching.filter((item) => item.status === status).length;
+  const count = (status: CardStatus) => matching.filter((item) => item.status === status).length;
 
   const open = cards.find(({ card }) => card.enrollmentId === openId)?.card ?? null;
 
   if (isLoading) return <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 6 }, (_, index) => <div key={index} className="skeleton h-32 rounded-2xl" />)}</div>;
   if (isError || !data) return <div className="app-card p-6 text-center"><p className="text-sm font-bold">Kartlar yüklenemedi.</p><button type="button" onClick={() => refetch()} className="btn btn-quiet mt-2">Tekrar dene</button></div>;
 
-  const tiles: { status: Status; value: string; label: string; tone: string }[] = [
+  const tiles: { status: CardStatus; value: string; label: string; tone: string }[] = [
     { status: "owed", value: formatMoney(owedAmount, currency), label: `${owed.length} öğrenciden alınacak`, tone: owed.length ? "text-[var(--danger-strong)]" : "text-[var(--muted)]" },
     { status: "soon", value: String(count("soon")), label: "ödemesi yaklaşıyor", tone: count("soon") ? "text-[var(--warning-strong)]" : "text-[var(--muted)]" },
     { status: "ok", value: String(count("ok")), label: "tamam", tone: count("ok") ? "text-[var(--success-strong)]" : "text-[var(--muted)]" },
@@ -238,10 +178,10 @@ export function AttendanceCards({ query, onFullCollect }: { query: string; onFul
 
 // ---- Delikli kart ---------------------------------------------------------------
 
-function Ticket({ card, status, reminding, onOpen, onCollect, onRemind }: { card: AttendanceCard; status: Status; reminding: boolean; onOpen: () => void; onCollect: () => void; onRemind: () => void }) {
+function Ticket({ card, status, reminding, onOpen, onCollect, onRemind }: { card: AttendanceCard; status: CardStatus; reminding: boolean; onOpen: () => void; onCollect: () => void; onRemind: () => void }) {
   const filled = currentFilled(card);
+  const note = cardNote({ state: card.state, filled }, unpaidCycles(card).at(0)?.receivable?.dueDate ?? null);
   const canRemind = remindTarget(card) !== null;
-  const coin = status === "owed" ? "owed" : status === "new" ? "none" : "paid";
   return <article className={`relative grid h-full gap-2.5 rounded-2xl border bg-[var(--surface)] px-3.5 py-3 transition hover:-translate-y-px hover:shadow-[var(--shadow-card)] ${status === "owed" ? "border-[color-mix(in_srgb,var(--danger)_45%,var(--line))]" : "border-[var(--line)]"}`}>
     {/* Kartın tamamı geçmişi açar; "Ödeme al" bu katmanın üstünde ayrı düğmedir. */}
     <button type="button" onClick={onOpen} aria-label={`${card.studentName} kartlarını aç`} className="absolute inset-0 rounded-2xl" />
@@ -252,15 +192,11 @@ function Ticket({ card, status, reminding, onOpen, onCollect, onRemind }: { card
       </span>
       {card.currentCycle > 0 && <span className="shrink-0 text-xs font-semibold tabular-nums text-[var(--muted)]">{card.currentCycle}. kart</span>}
     </div>
-    <div className="flex items-center gap-2" aria-label={`Bu kartta ${filled}/4 ders`}>
-      {[0, 1, 2, 3].map((index) => <Hole key={index} filled={index < filled} label={String(index + 1)} />)}
-      <span aria-hidden className="flex-1 border-t-2 border-dotted border-[var(--line)]" />
-      <Coin tone={coin} />
-    </div>
+    <PunchRow status={status} filled={filled} />
     <div className="flex min-h-8 items-center justify-between gap-2">
       <StatusPill status={status} />
       <span className="flex min-w-0 items-center gap-1.5">
-        {status !== "owed" && <span className="text-meta truncate text-xs">{noteOf(card, status)}</span>}
+        {status !== "owed" && <span className="text-meta truncate text-xs">{note}</span>}
         {canRemind && <button
           type="button"
           onClick={onRemind}
@@ -275,7 +211,7 @@ function Ticket({ card, status, reminding, onOpen, onCollect, onRemind }: { card
         {status === "owed" && <button type="button" onClick={onCollect} className="btn btn-primary relative z-10">Ödeme al · {formatMoney(card.unpaidAmount, card.currency)}</button>}
       </span>
     </div>
-    {status === "owed" && <span className="text-meta -mt-1 text-xs">{noteOf(card, status)}</span>}
+    {status === "owed" && <span className="text-meta -mt-1 text-xs">{note}</span>}
   </article>;
 }
 
@@ -348,7 +284,7 @@ function HistoryModal({ card, entriesFrom, onClose, onCollect, onFullCollect }: 
         <p className="text-micro text-[var(--muted)]">Karta sayılmayan önceki dersler</p>
         <ul className="mt-2 flex flex-wrap gap-1">
           {[...card.earlierLessons].reverse().map((lesson) => <li key={lesson.lessonId ?? lesson.entryId} className="rounded-md bg-[var(--surface-muted)] px-1.5 py-0.5 text-[.7rem] font-semibold tabular-nums">
-            {short(lesson.date)}{lesson.status === "Present" ? " ✓" : lesson.status === "Excused" ? " M" : " ✗"}
+            {shortDay(lesson.date)}{lesson.status === "Present" ? " ✓" : lesson.status === "Excused" ? " M" : " ✗"}
           </li>)}
         </ul>
       </section>}
@@ -356,7 +292,7 @@ function HistoryModal({ card, entriesFrom, onClose, onCollect, onFullCollect }: 
   </Modal>;
 }
 
-function cycleTag(cycle: CardCycle, awaiting: boolean): { status: Status; text: string } {
+function cycleTag(cycle: CardCycle, awaiting: boolean): { status: CardStatus; text: string } {
   const receivable = cycle.receivable;
   if (awaiting) return { status: "soon", text: "Yeni kart başlıyor" };
   if (!receivable) return { status: "new", text: cycle.filled.length ? "Aidat açılmadı" : "Başlamadı" };
@@ -397,9 +333,9 @@ function HistoryCard({ card, cycle, current, awaiting, editing, entriesFrom, onE
         const slot = String(index);
         if (lesson) {
           const target: EditTarget = lesson.entryId ? { kind: "entry", entryId: lesson.entryId, date: lesson.date } : { kind: "system", lesson };
-          return <button key={slot} type="button" onClick={() => onEdit(slot, target)} aria-expanded={editing?.slot === slot} aria-label={`${index + 1}. ders ${short(lesson.date)}, düzelt`} className={slotClass(slot)}>
+          return <button key={slot} type="button" onClick={() => onEdit(slot, target)} aria-expanded={editing?.slot === slot} aria-label={`${index + 1}. ders ${shortDay(lesson.date)}, düzelt`} className={slotClass(slot)}>
             <Hole filled label="" size="lg" />
-            <span className="font-bold tabular-nums underline decoration-[var(--muted)] decoration-dotted underline-offset-4">{short(lesson.date)}</span>
+            <span className="font-bold tabular-nums underline decoration-[var(--muted)] decoration-dotted underline-offset-4">{shortDay(lesson.date)}</span>
           </button>;
         }
         if (current && index === cycle.filled.length) return <button key={slot} type="button" onClick={() => onEdit(slot, { kind: "add" })} aria-expanded={editing?.slot === slot} aria-label="Geçmiş ders ekle" className={slotClass(slot)}>
@@ -410,21 +346,21 @@ function HistoryCard({ card, cycle, current, awaiting, editing, entriesFrom, onE
       })}
       <span aria-hidden className="mt-5 border-t-2 border-dotted border-[var(--line)]" />
       {receivable?.paidOn
-        ? <button type="button" disabled={!receivable.paymentIds?.length} onClick={() => onEdit("payment", { kind: "payment", paymentIds: receivable.paymentIds ?? [], date: receivable.paidOn! })} aria-expanded={editing?.slot === "payment"} aria-label={`Ödeme ${short(receivable.paidOn)}, tarihi düzelt`} title={covering ?? undefined} className={slotClass("payment")}>
+        ? <button type="button" disabled={!receivable.paymentIds?.length} onClick={() => onEdit("payment", { kind: "payment", paymentIds: receivable.paymentIds ?? [], date: receivable.paidOn! })} aria-expanded={editing?.slot === "payment"} aria-label={`Ödeme ${shortDay(receivable.paidOn)}, tarihi düzelt`} title={covering ?? undefined} className={slotClass("payment")}>
           <Coin tone={receivable.status === "Paid" ? "paid" : "owed"} size="lg" />
-          <span className="font-bold tabular-nums underline decoration-[var(--muted)] decoration-dotted underline-offset-4">{short(receivable.paidOn)}</span>
+          <span className="font-bold tabular-nums underline decoration-[var(--muted)] decoration-dotted underline-offset-4">{shortDay(receivable.paidOn)}</span>
           <span className="text-meta tabular-nums">{formatMoney(receivable.paid, receivable.currency)}{receivable.status !== "Paid" ? ` · ${formatMoney(receivable.amount - receivable.paid, receivable.currency)} kaldı` : ""}</span>
         </button>
         : <div className="grid justify-items-center gap-1 px-1 pb-1.5 pt-1 text-center text-xs" title={covering ?? undefined}>
           <Coin tone={owed ? "owed" : "none"} size="lg" />
-          {owed ? <><span className="font-bold tabular-nums text-[var(--danger-strong)]">vade {short(receivable!.dueDate)}</span><span className="text-meta tabular-nums">{formatMoney(receivable!.amount, receivable!.currency)}</span></> : <span className="text-[var(--muted)]">—</span>}
+          {owed ? <><span className="font-bold tabular-nums text-[var(--danger-strong)]">vade {shortDay(receivable!.dueDate)}</span><span className="text-meta tabular-nums">{formatMoney(receivable!.amount, receivable!.currency)}</span></> : <span className="text-[var(--muted)]">—</span>}
         </div>}
     </div>
 
     {cycle.misses.length > 0 && <div className="flex flex-wrap gap-1">
       {cycle.misses.map((lesson) => {
         const slot = `miss-${lesson.lessonId}`;
-        const label = `${ATTENDANCE_LABELS[lesson.status]} ${short(lesson.date)}`;
+        const label = `${ATTENDANCE_LABELS[lesson.status]} ${shortDay(lesson.date)}`;
         return <button key={slot} type="button" onClick={() => onEdit(slot, { kind: "system", lesson })} aria-expanded={editing?.slot === slot} aria-label={`${label}, düzelt`} className={`pressable min-h-7 rounded-md px-2 text-[.68rem] font-semibold underline decoration-dotted underline-offset-2 ${lesson.status === "Excused" ? "bg-[var(--warning-soft)] text-[var(--warning-strong)]" : "bg-[var(--danger-soft)] text-[var(--danger-strong)]"}`}>{label}</button>;
       })}
     </div>}
@@ -452,7 +388,7 @@ function AttendanceEditor({ lesson, onDone }: { lesson: CardLesson; onDone: () =
   }
 
   return <div className="grid gap-2 rounded-xl bg-[var(--brand-soft)] px-3 py-2.5 text-sm">
-    <p><strong>{short(lesson.date)}</strong> dersinin yoklaması</p>
+    <p><strong>{shortDay(lesson.date)}</strong> dersinin yoklaması</p>
     <div className="grid grid-cols-3 gap-1.5">
       {(["Present", "Absent", "Excused"] as const).map((status) => {
         const active = lesson.status === status;

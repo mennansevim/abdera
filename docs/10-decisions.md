@@ -717,6 +717,14 @@ Kullanıcı ekran analizinden sonra tasarım notlarını onayladı ("Başla").
 - **BB2** Öğrenci ve öğretmen satırında "Aktif" yazılmaz, yalnızca "Pasif" rozeti çıkar. Kursu olmayan öğrencide boş devam kutuları gösterilmez.
 - **BB3** Yönetici menüsünde her gün açılanlar, Finans ve İletişim üstte: 19 maddelik menü ekrana sığmıyor, uyarı noktası taşıyan Banka ve Mesaj Merkezi görünmüyordu. Her maddenin ikonu ayrıdır.
 
+## BC - Veli delikli kartı görür (2026-12-23)
+
+Kullanıcı, yöneticinin kart ekran görüntüsüyle: "veli ekranı da böyle görsün, mobilde de bu şekilde yap".
+
+- **BC1** `GET /api/guardian/me/billing` her birebir kayda `card` ekler (kaçıncı kart, dolu delik, durum, açık borç, en eski ödenmemiş vade). Hesap `AttendanceCards`'tadır, ikinci bir sayım yoktur; grup dersinde `card` boştur.
+- **BC2** Web'de çizim tek yerdedir: `components/punch-card.tsx`; yönetici ve veli aynı parçaları kullanır. Veli kartı salt okunur, "Ödeme al" yoktur.
+- **BC3** Mobilde yönetici listesi ve veli Aidat ekranı aynı `PunchCard`'ı çizer (para yuvası ve "n. kart" eklendi). Renkler mobil paletten gelir (AT11).
+
 ## Master prompt'un "Required First Response" listesiyle eşleme
 
 | Master prompt maddesi | Karşılığı |

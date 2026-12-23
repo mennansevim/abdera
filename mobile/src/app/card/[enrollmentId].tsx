@@ -4,7 +4,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { cardNote, Holes, STATUS_TONE } from '@/components/card-parts';
 import { Button, Card, Pill, type PillTone, QueryState, Row, Screen, SectionTitle, T } from '@/components/ui';
 import { formatDateOnly, formatMoney, formatPeriod, isCyclePeriod } from '@/lib/format';
-import { ATTENDANCE_LABELS, CARD_STATUS_LABEL, cardStatus, type CardCycle, type ReceivableStatus, useAttendanceCards } from '@/lib/queries';
+import { ATTENDANCE_LABELS, CARD_STATUS_LABEL, cardStatus, type CardCycle, type ReceivableStatus, unpaidCycles, useAttendanceCards } from '@/lib/queries';
 
 const RECEIVABLE: Record<ReceivableStatus, { label: string; tone: PillTone }> = {
   Unpaid: { label: 'Ödenmedi', tone: 'danger' },
@@ -36,7 +36,7 @@ export default function CardScreen() {
             <T tone="muted">
               {card.instrumentName} · {card.teacherName}
             </T>
-            <T tone="muted">{cardNote(card, status)}</T>
+            <T tone="muted">{cardNote({ state: card.state, filled: card.filledInCurrent }, unpaidCycles(card)[0]?.receivable?.dueDate ?? null)}</T>
             {card.unpaidAmount > 0 ? <T tone="danger">Açık borç: {formatMoney(card.unpaidAmount, card.currency)}</T> : null}
             <Button label="Ödeme al" onPress={() => router.push(`/collect/${card.enrollmentId}`)} />
             <Button label="Öğrenci künyesi" tone="quiet" onPress={() => router.push(`/student/${card.studentId}`)} />

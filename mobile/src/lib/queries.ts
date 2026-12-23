@@ -70,6 +70,8 @@ export interface GuardianBilling {
       status: ReceivableStatus;
       totalPaid: number;
     }[];
+    // Birebir dersin delikli kartı; grup dersinde ve eski sunucuda yok.
+    card?: { number: number; filled: number; state: CardState; unpaidAmount: number; currency: string; dueDate: string | null } | null;
   }[];
   makeupCredits: { id: string; studentId: string; earnedReason: string; earnedAt: string; expiresAt: string }[];
   virtualIban: { iban: string; provider: string } | null;
@@ -310,7 +312,7 @@ export const useAttendanceCards = () =>
 export type CardStatus = 'owed' | 'soon' | 'ok' | 'new';
 export const CARD_STATUS_LABEL: Record<CardStatus, string> = { owed: 'Ödenmedi', soon: 'Yaklaşıyor', ok: 'Tamam', new: 'Başlamadı' };
 
-export function cardStatus(card: AttendanceCard): CardStatus {
+export function cardStatus(card: Pick<AttendanceCard, 'state'>): CardStatus {
   switch (card.state) {
     case 'Unpaid':
       return 'owed';

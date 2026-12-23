@@ -652,6 +652,7 @@ public class CycleBillingFlowTests : IClassFixture<AbderaWebApplicationFactory>
         var card = await CardAsync(admin, seeded.EnrollmentId);
         Assert.Equal(coveringId, card.Cycles.Single(cycle => cycle.Number == 3).Receivable!.Id);
         Assert.Equal(0m, card.UnpaidAmount);
+        AssertSameCard(card, await GuardianCardAsync(guardian, seeded.EnrollmentId), null);
         var rows = await GuardianRowsAsync(guardian, seeded.EnrollmentId);
         Assert.DoesNotContain(rows, row => row.Id == coveringId);
         Assert.DoesNotContain(rows, row => row.Id == precounterId);
@@ -675,6 +676,7 @@ public class CycleBillingFlowTests : IClassFixture<AbderaWebApplicationFactory>
         Assert.Equal(third.DueDate, shown.DueDate);
         Assert.Equal(third.Status, shown.Status);
         Assert.Equal(card.UnpaidAmount, OpenTotal(rows));
+        AssertSameCard(card, await GuardianCardAsync(guardian, seeded.EnrollmentId), third.DueDate);
         dues = await DueRowsAsync(admin, seeded.EnrollmentId);
         var listed = Assert.Single(dues, row => row.OpenAmount > 0m);
         Assert.Equal(coveringId, listed.Id);
@@ -690,6 +692,17 @@ public class CycleBillingFlowTests : IClassFixture<AbderaWebApplicationFactory>
     private static decimal OpenTotal(IEnumerable<GuardianPortalData.GuardianReceivableResponse> rows) =>
         rows.Where(row => row.Status is not (ReceivableStatus.Paid or ReceivableStatus.Cancelled))
             .Sum(row => Math.Max(0m, row.Amount - row.TotalPaid));
+
+    // Veli kendi ekranında yöneticinin kartıyla aynı delikleri ve borcu görür (BC).
+    private static void AssertSameCard(AttendanceCards.Card expected, GuardianPortalData.GuardianCardResponse? actual, DateOnly? dueDate) =>
+        Assert.Equal(new GuardianPortalData.GuardianCardResponse(
+            expected.CurrentCycle, expected.FilledInCurrent, expected.State, expected.UnpaidAmount, expected.Currency, dueDate), actual);
+
+    private static async Task<GuardianPortalData.GuardianCardResponse?> GuardianCardAsync(HttpClient guardian, Guid enrollmentId)
+    {
+        var billing = await ReadAsync<GuardianPortalData.GuardianBillingResponse>(await guardian.GetAsync("/api/guardian/me/billing"));
+        return billing.Enrollments.Single(enrollment => enrollment.EnrollmentId == enrollmentId).Card;
+    }
 
     private static async Task<List<GuardianPortalData.GuardianReceivableResponse>> GuardianRowsAsync(HttpClient guardian, Guid enrollmentId)
     {

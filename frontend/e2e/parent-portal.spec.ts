@@ -35,6 +35,7 @@ async function mockPortal(page: Page, { billingFails = false } = {}) {
       return json({
         enrollments: [{
           enrollmentId: "enrollment-1", studentId: "student-1", studentName: "Ada Veli", instrumentName: "Piyano", teacherName: "Ayşe Öğretmen",
+          card: { number: 2, filled: 1, state: "Unpaid", unpaidAmount: 3252.5, currency: "TRY", dueDate: "2026-12-20" },
           receivables: [
             { id: "r2", period: "D002", amount: 4252.5, currency: "TRY", dueDate: "2026-12-20", status: "Partial", totalPaid: 1000, prepayPlanMonths: null },
             { id: "r1", period: "D001", amount: 4252.5, currency: "TRY", dueDate: "2026-11-20", status: "Paid", totalPaid: 4252.5, prepayPlanMonths: null },
@@ -77,6 +78,11 @@ test("the debt shows the remaining amount to the kuruş and the last usable make
   await page.getByRole("button", { name: "Ödeme ayrıntılarını aç" }).click();
   await expect(page.getByText("₺3.252,50").first()).toBeVisible();
   await expect(page.getByText("₺4.252,50")).toBeVisible();
+  const card = page.getByRole("region", { name: "Piyano ders kartı" });
+  await expect(card.getByText("2. kart")).toBeVisible();
+  await expect(card.getByRole("img", { name: "Bu kartta 1/4 ders" })).toBeVisible();
+  await expect(card.getByText("Ödenmedi")).toBeVisible();
+  await expect(card.getByText("vade 20/12")).toBeVisible();
   await expect(page.getByText("Son gün 6 Ocak")).toBeVisible();
 });
 

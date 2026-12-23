@@ -6,11 +6,11 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text } from 'react-native';
 
-import { cardNote, Holes, ORDER, STATUS_TONE } from '@/components/card-parts';
-import { Button, Card, Empty, Field, HeroTitle, Pill, QueryState, Row, Screen, StatTile, T } from '@/components/ui';
+import { cardBorder, ORDER, PunchCard } from '@/components/card-parts';
+import { Button, Card, Empty, Field, HeroTitle, QueryState, Row, Screen, StatTile } from '@/components/ui';
 import { colors, radius, space } from '@/constants/theme';
 import { formatMoney } from '@/lib/format';
-import { CARD_STATUS_LABEL, type CardStatus, cardStatus, useAttendanceCards } from '@/lib/queries';
+import { CARD_STATUS_LABEL, type CardStatus, cardStatus, unpaidCycles, useAttendanceCards } from '@/lib/queries';
 
 export default function AdminBilling() {
   const cards = useAttendanceCards();
@@ -72,22 +72,13 @@ export default function AdminBilling() {
       <QueryState isLoading={cards.isLoading} error={cards.error} onRetry={() => cards.refetch()} />
       {cards.data && visible.length === 0 ? <Empty title="Bu filtrede öğrenci yok" /> : null}
       {visible.map(({ card, status }) => (
-        <Card key={card.enrollmentId} onPress={() => router.push(`/card/${card.enrollmentId}`)}>
-          <Row style={{ justifyContent: 'space-between' }}>
-            <T tone="title" style={{ flex: 1 }} numberOfLines={1}>
-              {card.studentName}
-            </T>
-            <Pill label={CARD_STATUS_LABEL[status]} tone={STATUS_TONE[status]} />
-          </Row>
-          <T tone="muted">
-            {card.instrumentName} · {card.teacherName}
-          </T>
-          <Row style={{ justifyContent: 'space-between' }}>
-            <Holes filled={card.filledInCurrent} />
-            <T tone="muted" style={{ fontSize: 13, flexShrink: 1, textAlign: 'right' }} numberOfLines={2}>
-              {cardNote(card, status)}
-            </T>
-          </Row>
+        <Card key={card.enrollmentId} style={cardBorder(status)} onPress={() => router.push(`/card/${card.enrollmentId}`)}>
+          <PunchCard
+            studentName={card.studentName}
+            instrumentName={card.instrumentName}
+            teacherName={card.teacherName}
+            card={{ number: card.currentCycle, filled: card.filledInCurrent, state: card.state, dueDate: unpaidCycles(card)[0]?.receivable?.dueDate ?? null }}
+          />
           {status === 'owed' || status === 'soon' ? (
             <Button
               testID="billing-collect"

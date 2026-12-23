@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { Icon } from "@/components/icons";
-import type { GuardianBilling, GuardianReceivable } from "@/lib/guardian";
+import { cardNote, PunchRow, statusOf, StatusPill } from "@/components/punch-card";
+import type { GuardianBilling, GuardianBillingEnrollment, GuardianReceivable } from "@/lib/guardian";
 import {
   EmptyCard,
   LoadError,
@@ -77,6 +78,8 @@ export function BillingView({ billing, loading, error, refetch, fetching, studen
         </section>
       )}
 
+      {enrollments.map((enrollment) => <LessonCard key={enrollment.enrollmentId} enrollment={enrollment} />)}
+
       {open.length > 0 && <PaymentInfo iban={billing?.virtualIban?.iban} />}
 
       {open.length > 0 && (
@@ -121,6 +124,29 @@ export function BillingView({ billing, loading, error, refetch, fetching, studen
         <EmptyCard icon="swap">Şu an kullanılabilir telafi hakkı yok.</EmptyCard>
       )}
     </div>
+  );
+}
+
+// Okulun gördüğü delikli kartın aynısı: 4 ders bir kart, sondaki ₺ o kartın ödemesi.
+function LessonCard({ enrollment }: { enrollment: GuardianBillingEnrollment }) {
+  const { card } = enrollment;
+  if (!card) return null;
+  const status = statusOf(card);
+  return (
+    <section aria-label={`${enrollment.instrumentName} ders kartı`} className={`mt-3 grid gap-3 rounded-2xl border bg-[var(--surface)] px-4 py-4 ${status === "owed" ? "border-[color-mix(in_srgb,var(--danger)_45%,var(--line))]" : "border-[var(--line)]"}`}>
+      <div className="flex items-baseline justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="truncate text-base font-bold">{enrollment.studentName}</h2>
+          <p className="truncate text-sm text-[var(--muted)]">{enrollment.instrumentName} · {enrollment.teacherName}</p>
+        </div>
+        {card.number > 0 && <span className="shrink-0 text-sm font-semibold tabular-nums text-[var(--muted)]">{card.number}. kart</span>}
+      </div>
+      <PunchRow status={status} filled={card.filled} />
+      <div className="flex items-center justify-between gap-2">
+        <StatusPill status={status} />
+        <span className="truncate text-sm text-[var(--muted)]">{cardNote(card, card.dueDate)}</span>
+      </div>
+    </section>
   );
 }
 

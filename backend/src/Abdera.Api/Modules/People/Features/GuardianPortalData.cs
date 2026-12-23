@@ -3,6 +3,7 @@ using Abdera.Api.Modules.Banking.Domain;
 using Abdera.Api.Modules.Billing.Domain;
 using Abdera.Api.Modules.Billing.Features;
 using Abdera.Api.Modules.Messaging.Domain;
+using Abdera.Api.Modules.People.Domain;
 using Abdera.Api.Modules.Progress.Domain;
 using Abdera.Api.Shared;
 using Microsoft.EntityFrameworkCore;
@@ -20,7 +21,13 @@ public static class GuardianPortalData
 
     public record GuardianEnrollmentBillingResponse(
         Guid EnrollmentId, Guid StudentId, string StudentName, string InstrumentName,
-        string TeacherName, List<GuardianReceivableResponse> Receivables);
+        string TeacherName, List<GuardianReceivableResponse> Receivables, GuardianCardResponse? Card = null);
+
+    // Yöneticinin gördüğü delikli kartın veliye görünen özeti (docs/10-decisions.md BC). Hesap
+    // AttendanceCards'tadır; DueDate en eski ödenmemiş dönemin vadesidir. Kartı olmayan (grup dersi,
+    // sayacı başlamamış) ya da bitmiş ve borcu kalmamış kayıtta null.
+    public record GuardianCardResponse(
+        int Number, int Filled, AttendanceCards.CardState State, decimal UnpaidAmount, string Currency, DateOnly? DueDate);
 
     public record GuardianMakeupCreditResponse(
         Guid Id, Guid StudentId, MakeupCreditEarnedReason EarnedReason,
@@ -82,6 +89,7 @@ public static class GuardianPortalData
             {
                 enrollment.Id,
                 enrollment.StudentId,
+                enrollment.Status,
                 StudentName = student.FirstName + " " + student.LastName,
                 InstrumentName = instrument.Name,
                 TeacherName = teacher.FirstName + " " + teacher.LastName,
@@ -113,12 +121,12 @@ public static class GuardianPortalData
         // 24.09'da başlayıp sayacı 01.10'dan açılan öğrencinin ödenmemiş Eylül aidatı veliye borç diye
         // gidiyordu. Ödenmiş geçmiş görünmeye devam eder.
         var cardViews = new Dictionary<Guid, AttendanceCards.CycleReceivable>();
-        var carded = new HashSet<Guid>();
+        var cards = new Dictionary<Guid, AttendanceCards.Card>();
         foreach (var enrollmentId in enrollmentIds)
         {
             var card = await AttendanceCards.LoadCardAsync(db, clock, enrollmentId);
             if (card?.CountingFrom is null) continue;
-            carded.Add(enrollmentId);
+            cards[enrollmentId] = card;
             foreach (var view in card.Cycles.Select(cycle => cycle.Receivable).OfType<AttendanceCards.CycleReceivable>())
                 cardViews[view.Id] = view;
         }
@@ -134,7 +142,7 @@ public static class GuardianPortalData
                 status = view.Status;
                 dueDate = view.DueDate;
             }
-            else if (carded.Contains(receivable.EnrollmentId) && receivable.Status != ReceivableStatus.Paid)
+            else if (cards.ContainsKey(receivable.EnrollmentId) && receivable.Status != ReceivableStatus.Paid)
             {
                 return null;
             }
@@ -150,6 +158,15 @@ public static class GuardianPortalData
                 bulkPaymentMonths.GetValueOrDefault(receivable.Id));
         }
 
+        GuardianCardResponse? ToCard(Guid enrollmentId, bool active)
+        {
+            if (!cards.TryGetValue(enrollmentId, out var card) || (!active && card.UnpaidAmount == 0m)) return null;
+            var oldestUnpaid = card.Cycles.Select(cycle => cycle.Receivable).FirstOrDefault(r =>
+                r is { AccruedOn: not null } && r.Status is not (ReceivableStatus.Paid or ReceivableStatus.Cancelled));
+            return new GuardianCardResponse(
+                card.CurrentCycle, card.FilledInCurrent, card.State, card.UnpaidAmount, card.Currency, oldestUnpaid?.DueDate);
+        }
+
         var billing = enrollmentRows.Select(enrollment => new GuardianEnrollmentBillingResponse(
             enrollment.Id,
             enrollment.StudentId,
@@ -161,7 +178,8 @@ public static class GuardianPortalData
                 .Select(ToResponse)
                 .OfType<GuardianReceivableResponse>()
                 .OrderByDescending(receivable => receivable.DueDate)
-                .ToList()))
+                .ToList(),
+            ToCard(enrollment.Id, enrollment.Status == EnrollmentStatus.Active)))
             .ToList();
 
         var now = clock.UtcNow;

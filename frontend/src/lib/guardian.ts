@@ -4,6 +4,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
+import type { AttendanceCard } from "./attendance";
 import type { LessonStatus } from "./scheduling";
 
 export interface GuardianStudent {
@@ -77,6 +78,17 @@ export interface GuardianBillingEnrollment {
   instrumentName: string;
   teacherName: string;
   receivables: GuardianReceivable[];
+  // Birebir dersin delikli kartı; grup dersinde yok (docs/10-decisions.md BC).
+  card?: GuardianCard | null;
+}
+
+export interface GuardianCard {
+  number: number;
+  filled: number;
+  state: AttendanceCard["state"];
+  unpaidAmount: number;
+  currency: string;
+  dueDate: string | null;
 }
 
 export interface GuardianMakeupCredit {

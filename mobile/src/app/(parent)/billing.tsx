@@ -3,9 +3,10 @@
 import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
 
+import { cardBorder, PunchCard } from '@/components/card-parts';
 import { Button, Card, Empty, Pill, type PillTone, QueryState, Row, Screen, SectionTitle, T } from '@/components/ui';
 import { formatDateOnly, formatLastDay, formatMoney, formatPeriod } from '@/lib/format';
-import { type ReceivableStatus, useGuardianBilling } from '@/lib/queries';
+import { cardStatus, type ReceivableStatus, useGuardianBilling } from '@/lib/queries';
 
 const STATUS: Record<ReceivableStatus, { label: string; tone: PillTone }> = {
   Unpaid: { label: 'Ödenmedi', tone: 'warning' },
@@ -57,11 +58,17 @@ export default function ParentBilling() {
       {data?.enrollments.map((enrollment) => {
         const rows = enrollment.receivables.filter((r) => r.status !== 'Cancelled').sort((a, b) => b.dueDate.localeCompare(a.dueDate));
         return (
-          <Card key={enrollment.enrollmentId}>
-            <T tone="title">{enrollment.studentName}</T>
-            <T tone="muted">
-              {enrollment.instrumentName} · {enrollment.teacherName}
-            </T>
+          <Card key={enrollment.enrollmentId} style={enrollment.card ? cardBorder(cardStatus(enrollment.card)) : undefined}>
+            {enrollment.card ? (
+              <PunchCard studentName={enrollment.studentName} instrumentName={enrollment.instrumentName} teacherName={enrollment.teacherName} card={enrollment.card} />
+            ) : (
+              <>
+                <T tone="title">{enrollment.studentName}</T>
+                <T tone="muted">
+                  {enrollment.instrumentName} · {enrollment.teacherName}
+                </T>
+              </>
+            )}
             {rows.length === 0 ? <T tone="muted">Açılmış aidat yok.</T> : null}
             {rows.map((r) => (
               <Row key={r.id} style={{ justifyContent: 'space-between', paddingVertical: 6 }}>
