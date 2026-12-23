@@ -22,6 +22,15 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "2026.12.23.8",
+    date: "2026-12-23",
+    items: [
+      { audience: "admin", text: "Bugün ekranında hafta özetinin altında bugünün kalan dersleri var: saat, öğrenci, öğretmen ve velinin yanıtı. Derse dokununca takvimde açılıyor." },
+      { audience: "all", text: "Gelişim ekranı yenilendi: güncel ödev ve hedef grafiğin yanında, öğrencinin eserleri ve dönem karnesi ders kayıtlarının yanında." },
+      { audience: "all", text: "Yeni gelişim notu artık en son yapılan dersi seçili açıyor; \"yorum bekliyor\" hatırlatması seni doğrudan o derslere götürüyor." },
+    ],
+  },
+  {
     version: "2026.12.23.7",
     date: "2026-12-23",
     items: [
