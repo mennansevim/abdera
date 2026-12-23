@@ -22,6 +22,17 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "2026.12.23.5",
+    date: "2026-12-23",
+    items: [
+      { audience: "admin", text: "Gelir ve gider'deki bekleyen aidat tutarı artık Aidatlar ekranındaki açık borçla aynı." },
+      { audience: "admin", text: "Talepler listesinde her talebin hangi öğrenci, öğretmen ve ders saati için olduğu görünüyor." },
+      { audience: "admin", text: "Menüde her gün kullandığın ekranlar ile Finans ve İletişim üste alındı; her maddenin ikonu artık farklı." },
+      { audience: "admin", text: "Gelir ve gider, Mesaj Merkezi ve Aidatlar sekmeleri başlığın altında, altı çizgili duruyor; filtrelerle karışmıyor." },
+      { audience: "all", text: "Öğrenci listesi sadeleşti: yalnızca pasif öğrenciler işaretleniyor, kursu olmayanlarda \"Kurs yok\" yazıyor." },
+    ],
+  },
+  {
     version: "2026.12.23.4",
     date: "2026-12-23",
     items: [
