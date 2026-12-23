@@ -367,6 +367,17 @@ public class AttendanceAndChangesFlowTests : IClassFixture<AbderaWebApplicationF
             new ChangeRequests.CreateRequest(null, proposedStart, proposedStart.AddMinutes(45)));
         var changeRequest = (await createResponse.Content.ReadFromJsonAsync<ChangeRequests.ChangeRequestResponse>(TestJson.Options))!;
 
+        // Yönetici karar vermeden önce kimin hangi dersi olduğunu ve şu anki saatini görür.
+        var student = await db.Students.AsNoTracking().SingleAsync(s => s.Id == seeded.StudentId);
+        var teacher = await db.Teachers.AsNoTracking().SingleAsync(t => t.Id == seeded.TeacherId);
+        var pending = (await (await admin.GetAsync("/api/change-requests?status=Pending"))
+            .Content.ReadFromJsonAsync<List<ChangeRequests.ChangeRequestListItem>>(TestJson.Options))!;
+        var listed = pending.Single(item => item.Id == changeRequest.Id);
+        Assert.Equal($"{student.FirstName} {student.LastName}", listed.StudentName);
+        Assert.Equal($"{teacher.FirstName} {teacher.LastName}", listed.TeacherName);
+        Assert.Equal(originalLesson.StartAt, listed.LessonStartAt);
+        Assert.False(string.IsNullOrWhiteSpace(listed.InstrumentName));
+
         var rejectResponse = await admin.PostAsync($"/api/change-requests/{changeRequest.Id}/reject", null);
         Assert.Equal(HttpStatusCode.OK, rejectResponse.StatusCode);
 

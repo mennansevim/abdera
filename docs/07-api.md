@@ -49,7 +49,7 @@ POST   /api/lesson-series/{seriesId}/generate   ✅ eklendi - üretim penceresin
 POST   /api/lesson-series/{seriesId}/reschedule ✅ eklendi - programı yeni gün/saate taşır (eskisini kapatır, yenisini açar) - K7/K8
 GET    /api/students/{studentId}/lesson-series  ✅ eklendi - öğrenci künyesindeki haftalık program listesi - Teacher yalnızca kendi kayıtları
 POST   /api/lessons/{lessonId}/change-requests  ✅ Teacher(kendi dersi)/Admin açar
-GET    /api/change-requests                     ✅ eklendi - Admin onay kuyruğu (?status=)
+GET    /api/change-requests                     ✅ eklendi - Admin onay kuyruğu (?status=); öğrenci, öğretmen, enstrüman ve dersin şu anki saati satırda
 POST   /api/change-requests/{requestId}/approve ✅ reschedule: eski ders RESCHEDULED, yeni NORMAL
 POST   /api/change-requests/{requestId}/reject  ✅
 POST   /api/lessons/{lessonId}/cancel           ✅ eklendi - doğrudan iptal, A2 kredi mantığı burada; grantMakeupCredit? ile telafi kararı açıkça verilir

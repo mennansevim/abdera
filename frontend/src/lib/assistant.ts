@@ -119,14 +119,13 @@ export function openDueLines(dues: BillingDue[], today: Date, studentId?: string
   const todayKey = localDateKey(today);
   const lastKey = localDateKey(addDays(today, DUE_WINDOW_DAYS));
   return dues
-    .filter((due) => due.status === "Unpaid" || due.status === "Partial" || due.status === "Overdue")
+    .filter((due) => due.openAmount > 0)
     .filter((due) => (studentId ? due.studentId === studentId : due.dueDate <= lastKey))
     .map((due) => ({
       due,
       bucket: (due.dueDate < todayKey ? "overdue" : due.dueDate === todayKey ? "today" : "week") as DueBucket,
-      remaining: Math.max(0, due.amount - due.totalPaid),
+      remaining: due.openAmount,
     }))
-    .filter((line) => line.remaining > 0)
     .sort((a, b) => a.due.dueDate.localeCompare(b.due.dueDate) || a.due.studentName.localeCompare(b.due.studentName, "tr"));
 }
 

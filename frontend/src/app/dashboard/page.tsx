@@ -12,7 +12,7 @@ import { useSystemHealth } from "@/lib/ops";
 import { useAttentionNeededStudents, useStudents, useTeachers } from "@/lib/people";
 import { dailyQuote } from "@/lib/daily-quote";
 import { useCalendar, type CalendarLesson } from "@/lib/scheduling";
-import type { Me } from "@/lib/api";
+import { errorMessage, type Me } from "@/lib/api";
 import { meDisplayName, meInitials, useMe } from "@/lib/use-auth";
 import { Panel } from "@/components/ui";
 import { TeacherTodayLessons } from "./teacher-today-lessons";
@@ -63,7 +63,7 @@ function AdminDashboard({ me }: { me: Me }) {
 
       <div className={`grid items-start gap-3 ${railOpen ? "xl:grid-cols-[minmax(0,1fr)_20rem]" : "xl:grid-cols-[minmax(0,1fr)_3.5rem]"}`}>
         <WeeklySummary weekStart={weekStart} lessons={lessons ?? []} loading={lessonsLoading} error={lessonsError} retrying={lessonsFetching} onRetry={() => void refetchLessons()} onWeekChange={(offset) => setWeekStart(offset === 0 ? weekStartFor(new Date()) : addDays(weekStart, offset * 7))} />
-        <AdminAttentionRail lessons={lessons ?? []} birthdays={today?.upcomingBirthdays} open={railOpen} onToggle={() => setRailOpen((value) => !value)} />
+        <AdminAttentionRail birthdays={today?.upcomingBirthdays} open={railOpen} onToggle={() => setRailOpen((value) => !value)} />
       </div>
     </>
   );
@@ -240,12 +240,13 @@ function WeeklySummary({ weekStart, lessons: allLessons, loading, error, retryin
   );
 }
 
-function AdminAttentionRail({ lessons, birthdays, open, onToggle }: { lessons: CalendarLesson[]; birthdays?: UpcomingBirthday[]; open: boolean; onToggle: () => void }) {
+function AdminAttentionRail({ birthdays, open, onToggle }: { birthdays?: UpcomingBirthday[]; open: boolean; onToggle: () => void }) {
   const { data: requests, isLoading } = usePendingChangeRequests();
   const { data: bankItems, isLoading: bankLoading } = useBankTransactions("NeedsReview", 1, 3);
   const approve = useApproveChangeRequest();
   const reject = useRejectChangeRequest();
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [actError, setActError] = useState<string | null>(null);
   const { data: attentionStudents, isLoading: attentionLoading } = useAttentionNeededStudents();
   const hasRequests = Boolean(requests?.length);
   const hasBankItems = Boolean(bankItems?.items.length);
@@ -256,7 +257,9 @@ function AdminAttentionRail({ lessons, birthdays, open, onToggle }: { lessons: C
 
   async function act(id: string, action: "approve" | "reject") {
     setBusyId(id);
+    setActError(null);
     try { await (action === "approve" ? approve.mutateAsync(id) : reject.mutateAsync(id)); }
+    catch (err) { setActError(errorMessage(err, action === "approve" ? "Onaylanamadı." : "Reddedilemedi.")); }
     finally { setBusyId(null); }
   }
 
@@ -307,14 +310,17 @@ function AdminAttentionRail({ lessons, birthdays, open, onToggle }: { lessons: C
 
       {hasRequests && (
         <Panel flush title="Değişiklik talepleri" meta={requests?.length} actions={<Link href="/dashboard/change-requests" className="text-[.75rem] font-bold text-[var(--brand)] hover:underline">Tümü</Link>}>
+          {actError && <p role="alert" className="m-3 rounded-xl bg-[var(--danger-soft)] px-3 py-2 text-xs font-medium text-[var(--danger-strong)]">{actError}</p>}
           <ul className="divide-y divide-[var(--line)]">
             {requests?.slice(0, 3).map((request) => {
-              const lesson = lessons.find((item) => item.id === request.lessonId);
+              const shortTime = (value: string) => new Date(value).toLocaleString("tr-TR", { day: "numeric", month: "short", weekday: "short", hour: "2-digit", minute: "2-digit" });
               return (
                 <li key={request.id} className="flex items-center gap-2 px-4 py-2">
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-xs font-bold">{lesson?.studentName ?? "Ders değişikliği"}</span>
-                    <span className="block text-[.72rem] text-[var(--muted)]">{new Date(request.proposedStartAt).toLocaleString("tr-TR", { weekday: "short", hour: "2-digit", minute: "2-digit" })}</span>
+                    <span className="block truncate text-xs font-bold">{request.studentName}</span>
+                    <span className="block truncate text-[.72rem] text-[var(--muted)]">{request.instrumentName} · {request.teacherName}</span>
+                    <span className="block text-[.72rem] text-[var(--muted)]">Şu an: {shortTime(request.lessonStartAt)}</span>
+                    <span className="block text-[.72rem] font-semibold">Yeni: {shortTime(request.proposedStartAt)}</span>
                   </span>
                   <button disabled={busyId === request.id} onClick={() => act(request.id, "approve")} className="icon-btn bg-[var(--success-soft)] text-[var(--success-strong)] disabled:opacity-50" aria-label="Talebi onayla"><Icon name="check" className="h-4 w-4" /></button>
                   <button disabled={busyId === request.id} onClick={() => act(request.id, "reject")} className="icon-btn bg-[var(--danger-soft)] text-[var(--danger-strong)] disabled:opacity-50" aria-label="Talebi reddet"><Icon name="x" className="h-4 w-4" /></button>

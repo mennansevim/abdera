@@ -20,7 +20,10 @@ public static class StudentBilling
         Guid Id, Guid EnrollmentId, Guid StudentId, string StudentName, Guid TeacherId, string TeacherName, Guid InstrumentId, string InstrumentName,
         string Period, decimal Amount, string Currency, DateOnly DueDate, ReceivableStatus Status,
         decimal TotalPaid, List<Receivables.PaymentSummary> Payments,
-        CourseKind CourseKind, decimal BaseAmount, decimal DiscountPercent, string? DiscountReason, Guid? PrepayPlanId);
+        CourseKind CourseKind, decimal BaseAmount, decimal DiscountPercent, string? DiscountReason, Guid? PrepayPlanId,
+        // Şu an istenebilecek borç (OpenDues, AW5). Amount - TotalPaid DEĞİL: sayaç öncesinden kalmış
+        // ya da dönemi başlamamış aidatta 0'dır. Satır yine de listede kalır, ödemeleri gelire sayılır.
+        decimal OpenAmount);
 
     public static void MapStudentBilling(this IEndpointRouteBuilder app)
     {
@@ -52,7 +55,7 @@ public static class StudentBilling
         return Results.Ok(result);
     }
 
-    private static async Task<IResult> ListDuesAsync(AbderaDbContext db)
+    private static async Task<IResult> ListDuesAsync(AbderaDbContext db, IClock clock)
     {
         var receivables = await db.Receivables.OrderByDescending(receivable => receivable.DueDate).ToListAsync();
         var enrollmentIds = receivables.Select(receivable => receivable.EnrollmentId).Distinct().ToList();
@@ -66,8 +69,12 @@ public static class StudentBilling
         var totals = await Receivables.ComputeTotalsPaidAsync(receivables.Select(receivable => receivable.Id), db);
         var payments = await Receivables.ComputePaymentsAsync(receivables.Select(receivable => receivable.Id), db);
 
+        // Borç gösteren ekranlar (Gelir ve gider, asistan) kartla aynı tutarı, vadeyi ve durumu okur.
+        var openDues = (await OpenDues.ForEnrollmentsAsync(db, clock, enrollmentIds)).ToDictionary(line => line.ReceivableId);
+
         var result = receivables.Select(receivable =>
         {
+            var open = openDues.GetValueOrDefault(receivable.Id);
             var enrollment = enrollments[receivable.EnrollmentId];
             var student = students[enrollment.StudentId];
             var teacher = teachers[enrollment.TeacherId];
@@ -75,10 +82,10 @@ public static class StudentBilling
             return new DueListItemResponse(
                 receivable.Id, receivable.EnrollmentId, student.Id, $"{student.FirstName} {student.LastName}", teacher.Id, $"{teacher.FirstName} {teacher.LastName}",
                 instrument.Id, instrument.Name, receivable.Period, receivable.Amount, receivable.Currency,
-                receivable.DueDate, receivable.Status, totals.GetValueOrDefault(receivable.Id),
+                open?.DueDate ?? receivable.DueDate, open?.Status ?? receivable.Status, totals.GetValueOrDefault(receivable.Id),
                 payments.GetValueOrDefault(receivable.Id) ?? [],
                 enrollment.CourseKind, receivable.BaseAmount, receivable.DiscountPercent,
-                receivable.DiscountReason, receivable.PrepayPlanId);
+                receivable.DiscountReason, receivable.PrepayPlanId, open?.Remaining ?? 0m);
         });
 
         return Results.Ok(result);

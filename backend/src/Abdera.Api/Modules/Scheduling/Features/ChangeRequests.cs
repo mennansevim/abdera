@@ -23,6 +23,14 @@ public static class ChangeRequests
         DateTimeOffset ProposedStartAt, DateTimeOffset ProposedEndAt,
         LessonChangeRequestStatus Status, DateTimeOffset CreatedAt, DateTimeOffset? ResolvedAt);
 
+    // Onay kuyruğu: yönetici kimin hangi dersini nereden nereye taşıdığını görmeden karar vermesin.
+    public record ChangeRequestListItem(
+        Guid Id, Guid LessonId, Guid RequestedBy, string? Reason,
+        DateTimeOffset ProposedStartAt, DateTimeOffset ProposedEndAt,
+        LessonChangeRequestStatus Status, DateTimeOffset CreatedAt, DateTimeOffset? ResolvedAt,
+        string StudentName, string TeacherName, string InstrumentName,
+        DateTimeOffset LessonStartAt, DateTimeOffset LessonEndAt);
+
     public record ApproveResponse(ChangeRequestResponse Request, Guid NewLessonId);
 
     public static void MapChangeRequests(this IEndpointRouteBuilder app)
@@ -80,8 +88,19 @@ public static class ChangeRequests
         var query = db.LessonChangeRequests.AsQueryable();
         if (status is { } s) query = query.Where(r => r.Status == s);
 
-        var items = await query.OrderByDescending(r => r.CreatedAt).ToListAsync();
-        return Results.Ok(items.Select(ToResponse));
+        var items = await query
+            .Join(db.Lessons, r => r.LessonId, l => l.Id, (r, l) => new { Request = r, Lesson = l })
+            .Join(db.Students, x => x.Lesson.StudentId, s => s.Id, (x, s) => new { x.Request, x.Lesson, Student = s })
+            .Join(db.Teachers, x => x.Lesson.TeacherId, t => t.Id, (x, t) => new { x.Request, x.Lesson, x.Student, Teacher = t })
+            .Join(db.Instruments, x => x.Lesson.InstrumentId, i => i.Id, (x, i) => new { x.Request, x.Lesson, x.Student, x.Teacher, Instrument = i })
+            .OrderByDescending(x => x.Request.CreatedAt)
+            .Select(x => new ChangeRequestListItem(
+                x.Request.Id, x.Request.LessonId, x.Request.RequestedBy, x.Request.Reason,
+                x.Request.ProposedStartAt, x.Request.ProposedEndAt, x.Request.Status, x.Request.CreatedAt, x.Request.ResolvedAt,
+                x.Student.FirstName + " " + x.Student.LastName, x.Teacher.FirstName + " " + x.Teacher.LastName, x.Instrument.Name,
+                x.Lesson.StartAt, x.Lesson.EndAt))
+            .ToListAsync();
+        return Results.Ok(items);
     }
 
     private static async Task<IResult> ApproveAsync(

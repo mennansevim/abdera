@@ -657,6 +657,11 @@ public class CycleBillingFlowTests : IClassFixture<AbderaWebApplicationFactory>
         Assert.DoesNotContain(rows, row => row.Id == precounterId);
         Assert.Equal(0m, OpenTotal(rows));
         Assert.Equal(2, rows.Count(row => row.Status == ReceivableStatus.Paid));
+        // Yöneticinin aidat listesi (Gelir ve gider, asistan) de aynı borcu okur; satırlar ve ödemeler durur.
+        var dues = await DueRowsAsync(admin, seeded.EnrollmentId);
+        Assert.Equal(0m, dues.Sum(row => row.OpenAmount));
+        Assert.Contains(dues, row => row.Id == precounterId);
+        Assert.Equal(12000m, dues.Sum(row => row.TotalPaid));
 
         // 9. ders 3. dönemi başlatır: aidat borç olur, vadesi kartınkiyle aynıdır.
         for (var day = 5; day < 9; day++) await WrittenIdAsync(await WriteAsync(admin, seeded.EnrollmentId, start.AddDays(day)));
@@ -670,7 +675,17 @@ public class CycleBillingFlowTests : IClassFixture<AbderaWebApplicationFactory>
         Assert.Equal(third.DueDate, shown.DueDate);
         Assert.Equal(third.Status, shown.Status);
         Assert.Equal(card.UnpaidAmount, OpenTotal(rows));
+        dues = await DueRowsAsync(admin, seeded.EnrollmentId);
+        var listed = Assert.Single(dues, row => row.OpenAmount > 0m);
+        Assert.Equal(coveringId, listed.Id);
+        Assert.Equal(card.UnpaidAmount, listed.OpenAmount);
+        Assert.Equal(third.DueDate, listed.DueDate);
+        Assert.Equal(third.Status, listed.Status);
     }
+
+    private static async Task<List<StudentBilling.DueListItemResponse>> DueRowsAsync(HttpClient admin, Guid enrollmentId) =>
+        (await ReadAsync<List<StudentBilling.DueListItemResponse>>(await admin.GetAsync("/api/billing/dues")))
+            .Where(row => row.EnrollmentId == enrollmentId).ToList();
 
     private static decimal OpenTotal(IEnumerable<GuardianPortalData.GuardianReceivableResponse> rows) =>
         rows.Where(row => row.Status is not (ReceivableStatus.Paid or ReceivableStatus.Cancelled))

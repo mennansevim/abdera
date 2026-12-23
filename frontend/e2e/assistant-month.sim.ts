@@ -17,7 +17,7 @@ const API = process.env.E2E_API_URL ?? "http://localhost:8080";
 const RESULTS_DIR = join(__dirname, "..", "..", "tools", "assistant-benchmark", "results");
 
 type Lesson = { id: string; startAt: string; endAt: string; status: string; studentName: string; teacherName: string; attendanceStatus?: string | null };
-type Due = { id: string; studentId: string; studentName: string; amount: number; totalPaid: number; status: string; dueDate: string; currency: string };
+type Due = { id: string; studentId: string; studentName: string; amount: number; totalPaid: number; openAmount: number; status: string; dueDate: string; currency: string };
 type Row = { id: string; week: string; request: string; expected: string; actual: string; passed: boolean };
 
 const rows: Row[] = [];
@@ -81,7 +81,7 @@ function describe(lessons: Lesson[]) {
 async function openDues(page: Page) {
   const dues = await getJson<Due[]>(page, "/api/billing/dues");
   const lastKey = dateKey(addDays(startOfToday(), 7));
-  return dues.filter((due) => ["Unpaid", "Partial", "Overdue"].includes(due.status) && due.amount - due.totalPaid > 0 && due.dueDate <= lastKey);
+  return dues.filter((due) => due.openAmount > 0 && due.dueDate <= lastKey);
 }
 
 // Her işlem temiz bir sohbetle başlar: sayfa yeniden açılır, asistan açılır, cümle yazılır.
@@ -142,7 +142,7 @@ test("asistanla bir aylık işlem simülasyonu", async ({ page }) => {
 
   await op("O02", weekOf(startOfToday()), "Aidat günü gelenleri listele", "Ödenmemiş + kısmi ödenmiş aidatlar (ödenmişler yok), toplam kalan tutar doğru", async () => {
     const dues = await openDues(page);
-    const total = dues.reduce((sum, due) => sum + due.amount - due.totalPaid, 0);
+    const total = dues.reduce((sum, due) => sum + due.openAmount, 0);
     const dialog = await chat(page, "Aidat günü gelenleri listele");
     await expect(dialog.getByText(money(total)).first()).toBeVisible();
     for (const due of dues) await expect(dialog.getByText(due.studentName, { exact: true })).toBeVisible();
@@ -441,7 +441,7 @@ test("asistanla bir aylık işlem simülasyonu", async ({ page }) => {
 
   await op("O30", weekOf(addDays(startOfToday(), 28)), "Ay sonu: Aidat günü gelenleri listele", "Bir ayın tahsilatlarından sonra liste ve toplam API ile birebir aynı", async () => {
     const dues = await openDues(page);
-    const total = dues.reduce((sum, due) => sum + due.amount - due.totalPaid, 0);
+    const total = dues.reduce((sum, due) => sum + due.openAmount, 0);
     const dialog = await chat(page, "Aidat günü gelenleri listele");
     await expect(dialog.getByText(money(total)).first()).toBeVisible();
     for (const due of dues) await expect(dialog.getByText(due.studentName, { exact: true })).toBeVisible();

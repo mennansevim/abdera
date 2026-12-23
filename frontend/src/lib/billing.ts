@@ -130,6 +130,9 @@ export interface BillingDue extends Receivable {
   instrumentId: string;
   instrumentName: string;
   courseKind: CourseKind;
+  // Şu an istenebilecek borç (sunucudaki OpenDues). amount - totalPaid'den hesaplama: sayaç
+  // öncesinden kalmış ya da dönemi başlamamış aidat borç değildir (docs/10-decisions.md AW5).
+  openAmount: number;
 }
 
 export interface PaymentRecord {

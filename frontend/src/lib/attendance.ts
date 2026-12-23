@@ -47,6 +47,7 @@ export function useMarkAttendance(lessonId: string) {
       // Birebir derste yoklama kartın satırını doldurur; dönemin ilk dersi aidatı açar.
       queryClient.invalidateQueries({ queryKey: ["attendance-cards"] });
       queryClient.invalidateQueries({ queryKey: ["billing-board"] });
+      queryClient.invalidateQueries({ queryKey: ["billing-dues"] });
     },
   });
 }
@@ -128,6 +129,7 @@ function useCardEntryMutation<T>(fn: (body: T) => Promise<unknown>) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["attendance-cards"] });
       queryClient.invalidateQueries({ queryKey: ["billing-board"] });
+      queryClient.invalidateQueries({ queryKey: ["billing-dues"] });
     },
   });
 }
@@ -236,6 +238,15 @@ export interface ChangeRequest {
   resolvedAt: string | null;
 }
 
+// Onay kuyruğu satırı: dersin kime ait olduğu ve şu anki saati de gelir.
+export interface PendingChangeRequest extends ChangeRequest {
+  studentName: string;
+  teacherName: string;
+  instrumentName: string;
+  lessonStartAt: string;
+  lessonEndAt: string;
+}
+
 export function useCreateChangeRequest(lessonId: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -248,7 +259,7 @@ export function useCreateChangeRequest(lessonId: string) {
 export function usePendingChangeRequests(options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: ["change-requests", "Pending"],
-    queryFn: () => api.get<ChangeRequest[]>("/api/change-requests?status=Pending"),
+    queryFn: () => api.get<PendingChangeRequest[]>("/api/change-requests?status=Pending"),
     enabled: options?.enabled ?? true,
   });
 }

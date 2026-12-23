@@ -161,7 +161,7 @@ test("the reply is rendered, the masked history goes back with the next message 
 
 test("dues list groups open dues and sends a reminder only after approval", async ({ page }) => {
   const due = (id: string, studentName: string, dueDate: Date, status: string, period = "D004") => ({
-    id, enrollmentId: `enrollment-${id}`, period, amount: 2400, currency: "TRY", dueDate: dateKey(dueDate), status, totalPaid: 0, payments: [],
+    id, enrollmentId: `enrollment-${id}`, period, amount: 2400, currency: "TRY", dueDate: dateKey(dueDate), status, totalPaid: 0, openAmount: status === "Paid" ? 0 : 2400, payments: [],
     baseAmount: 2400, discountPercent: 0, discountReason: null, prepayPlanId: null,
     studentId: `student-${id}`, studentName, teacherId: "teacher-1", teacherName: "Ayşe Kaya", instrumentId: "instrument-1", instrumentName: "Piyano", courseKind: "Individual",
   });

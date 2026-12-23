@@ -62,13 +62,14 @@ function ChangeRequestsPageContent() {
           <ul className="divide-y divide-[var(--line)]">
             {requests?.map((request) => (
               <li key={request.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
-                <div className="min-w-0 flex-1 text-sm">
-                  <p className="font-bold">
-                    {new Date(request.proposedStartAt).toLocaleString("tr-TR", {
-                      weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit",
-                    })}
+                <div className="min-w-0 basis-full text-sm sm:flex-1 sm:basis-0">
+                  <p className="font-bold">{request.studentName}</p>
+                  <p className="text-meta">{request.instrumentName} · {request.teacherName}</p>
+                  <p className="mt-1 text-xs">
+                    <span className="text-[var(--muted)]">Şu an: {formatLessonTime(request.lessonStartAt)}</span>
+                    <span className="block font-bold">Yeni: {formatLessonTime(request.proposedStartAt)}</span>
                   </p>
-                  <p className="text-meta truncate">
+                  <p className="text-meta break-words">
                     {request.reason ? `${request.reason} · ` : ""}talep {new Date(request.createdAt).toLocaleString("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
                   </p>
                 </div>
@@ -91,6 +92,10 @@ function ChangeRequestsPageContent() {
       </div>
     </div>
   );
+}
+
+function formatLessonTime(value: string) {
+  return new Date(value).toLocaleString("tr-TR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 }
 
 // Öğretmenin açtığı öğrenci silme talepleri. Yönetici neyi onayladığını görmeden karar

@@ -170,9 +170,7 @@ function CostDashboard() {
     // gerçekleşmiş parayı sayıyor.
     const toDate = sumTotals(rows.filter((row) => !row.planned));
     const income = payments.filter((payment) => incomeInPeriod(payment, period)).reduce((total, payment) => total + payment.amount, 0);
-    const pending = (dues ?? [])
-      .filter((row) => row.status !== "Paid" && row.status !== "Cancelled")
-      .reduce((total, row) => total + Math.max(0, row.amount - row.totalPaid), 0);
+    const pending = (dues ?? []).reduce((total, row) => total + row.openAmount, 0);
     return { income, expenseTotal, toDate, net: income - toDate, pending };
   }, [allRecurring, allExpenses, payments, dues, period, currentMonth]);
   // Özet: seçili yılın ayları (docs/10-decisions.md AD20). Ay kartına dokununca o ayın içi açılır.
