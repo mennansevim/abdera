@@ -10,6 +10,8 @@ namespace Abdera.Api.Modules.People.Features;
 public static class LinkGuardianToStudent
 {
     public record Request(Guid GuardianId, string? Relationship, bool IsPrimary);
+    // Yakınlık veliye değil bağa aittir: aynı kişi bir öğrencinin annesi, ötekinin teyzesi olabilir.
+    public record UpdateRequest(string? Relationship);
     public record StudentGuardianResponse(Guid StudentId, Guid GuardianId, string? Relationship, bool IsPrimary);
 
     public static void MapLinkGuardianToStudent(this IEndpointRouteBuilder app)
@@ -17,6 +19,9 @@ public static class LinkGuardianToStudent
         // Öğretmen kendi öğrencisinin velisini bağlayabilir ve görebilir (J1) -
         // kapsam handler içinde PeopleAuthorization ile doğrulanır.
         app.MapPost("/api/students/{studentId:guid}/guardians", HandleAsync)
+            .RequireAuthorization(AuthorizationPolicies.TeacherOrAdmin);
+
+        app.MapPatch("/api/students/{studentId:guid}/guardians/{guardianId:guid}", UpdateAsync)
             .RequireAuthorization(AuthorizationPolicies.TeacherOrAdmin);
 
         app.MapGet("/api/students/{studentId:guid}/guardians", ListAsync)
@@ -42,6 +47,21 @@ public static class LinkGuardianToStudent
         return Results.Created(
             $"/api/students/{studentId}/guardians",
             new StudentGuardianResponse(studentId, request.GuardianId, link.Relationship, link.IsPrimary));
+    }
+
+    private static async Task<IResult> UpdateAsync(
+        Guid studentId, Guid guardianId, UpdateRequest request, ClaimsPrincipal principal, AbderaDbContext db)
+    {
+        await PeopleAuthorization.EnsureStudentAccessAsync(studentId, principal, db);
+
+        var link = await db.StudentGuardians
+            .SingleOrDefaultAsync(sg => sg.StudentId == studentId && sg.GuardianId == guardianId)
+            ?? throw new NotFoundException("Bu veli bu öğrenciye bağlı değil.");
+
+        link.ChangeRelationship(request.Relationship);
+        await db.SaveChangesAsync();
+
+        return Results.Ok(new StudentGuardianResponse(studentId, guardianId, link.Relationship, link.IsPrimary));
     }
 
     private static async Task<IResult> ListAsync(Guid studentId, ClaimsPrincipal principal, AbderaDbContext db)

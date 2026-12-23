@@ -417,6 +417,19 @@ export function useLinkGuardian(studentId: string) {
   });
 }
 
+// Yakınlık öğrenci-veli bağına aittir; kardeşin kaydındaki yakınlığı değiştirmez. Boş metin temizler.
+export function useUpdateGuardianRelationship(studentId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ guardianId, relationship }: { guardianId: string; relationship: string }) =>
+      api.patch(`/api/students/${studentId}/guardians/${guardianId}`, { relationship }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["student-guardians", studentId] });
+      queryClient.invalidateQueries({ queryKey: ["student-analysis", studentId] });
+    },
+  });
+}
+
 // Formda çoğunlukla "yeni veli ekle" akışı olduğu için oluşturma + ilişkilendirmeyi
 // tek mutation'da birleştirir - iki ayrı API çağrısını UI'da tekrar tekrar yazmamak için.
 export function useCreateAndLinkGuardian(studentId: string) {

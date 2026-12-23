@@ -12,7 +12,7 @@ public class StudentGuardianConfiguration : IEntityTypeConfiguration<StudentGuar
         builder.HasKey(sg => new { sg.StudentId, sg.GuardianId });
         builder.Property(sg => sg.StudentId).HasColumnName("student_id");
         builder.Property(sg => sg.GuardianId).HasColumnName("guardian_id");
-        builder.Property(sg => sg.Relationship).HasColumnName("relationship").HasMaxLength(50);
+        builder.Property(sg => sg.Relationship).HasColumnName("relationship").HasMaxLength(StudentGuardian.RelationshipMaxLength);
         builder.Property(sg => sg.IsPrimary).HasColumnName("is_primary").HasDefaultValue(false);
 
         builder.HasOne<Student>().WithMany().HasForeignKey(sg => sg.StudentId).OnDelete(DeleteBehavior.Cascade);

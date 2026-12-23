@@ -33,6 +33,7 @@ import {
   useStudentGuardians,
   useTeachers,
   useUpdateGuardian,
+  useUpdateGuardianRelationship,
   useUpdateStudent,
   type EnrollmentEndReason,
   type GuardianPhoneLookup,
@@ -351,9 +352,11 @@ function EditStudentForm({ student, isAdmin, onClose }: { student: Student; isAd
 
 function EditGuardianForm({ studentId, guardian, isAdmin, onClose }: { studentId: string; guardian: StudentGuardianLink; isAdmin: boolean; onClose: () => void }) {
   const updateGuardian = useUpdateGuardian(studentId);
+  const updateRelationship = useUpdateGuardianRelationship(studentId);
   const [firstName, setFirstName] = useState(guardian.firstName);
   const [lastName, setLastName] = useState(guardian.lastName);
   const [phoneNumber, setPhoneNumber] = useState(guardian.phoneNumber);
+  const [relationship, setRelationship] = useState(guardian.relationship ?? "");
   const [notificationConsent, setNotificationConsent] = useState(guardian.notificationConsent);
   const [error, setError] = useState<string | null>(null);
 
@@ -365,6 +368,9 @@ function EditGuardianForm({ studentId, guardian, isAdmin, onClose }: { studentId
         guardianId: guardian.id, firstName, lastName, phoneNumber,
         ...(isAdmin ? { notificationConsent } : {}),
       });
+      if (relationship.trim() !== (guardian.relationship ?? "")) {
+        await updateRelationship.mutateAsync({ guardianId: guardian.id, relationship });
+      }
       onClose();
     } catch (err) {
       setError(err instanceof ApiError ? (err.detail ?? err.title) : "Veli güncellenemedi.");
@@ -376,8 +382,9 @@ function EditGuardianForm({ studentId, guardian, isAdmin, onClose }: { studentId
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="form-label">Ad<input value={firstName} onChange={(event) => setFirstName(event.target.value)} required className="field text-sm" /></label>
         <label className="form-label">Soyad<input value={lastName} onChange={(event) => setLastName(event.target.value)} required className="field text-sm" /></label>
+        <label className="form-label">Telefon<input type="tel" inputMode="tel" autoComplete="tel" value={phoneNumber} onChange={(event) => setPhoneNumber(event.target.value)} required className="field text-sm" /></label>
+        <label className="form-label">Yakınlık<input placeholder="Anne / baba" maxLength={50} value={relationship} onChange={(event) => setRelationship(event.target.value)} className="field text-sm" /></label>
       </div>
-      <label className="form-label">Telefon<input type="tel" inputMode="tel" autoComplete="tel" value={phoneNumber} onChange={(event) => setPhoneNumber(event.target.value)} required className="field text-sm" /></label>
 
       {/* Varsayılan kapalı (docs/10-decisions.md R1): işaretlenmedikçe veliye hiçbir WhatsApp
           mesajı gitmez. Veli "dur" yazarsa kendiliğinden kapanır. */}
@@ -399,7 +406,7 @@ function EditGuardianForm({ studentId, guardian, isAdmin, onClose }: { studentId
         </label>
       )}
       {error && <FormMessage tone="error">{error}</FormMessage>}
-      <FormActions onCancel={onClose} submitLabel="Değişiklikleri kaydet" pending={updateGuardian.isPending} />
+      <FormActions onCancel={onClose} submitLabel="Değişiklikleri kaydet" pending={updateGuardian.isPending || updateRelationship.isPending} />
     </form>
   );
 }

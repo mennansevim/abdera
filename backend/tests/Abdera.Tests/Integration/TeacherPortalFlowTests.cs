@@ -170,6 +170,46 @@ public class TeacherPortalFlowTests : IClassFixture<AbderaWebApplicationFactory>
     }
 
     [Fact]
+    public async Task Relationship_can_be_changed_later_for_that_student_only()
+    {
+        var admin = await CreateAdminClientAsync();
+        var mine = await SeedTeacherAsync(admin, "yakinlik");
+        var other = await SeedTeacherAsync(admin, "yakinlik2");
+        var first = await ReadAsync<Teachers.TeacherStudentResponse>(await AddStudentAsync(mine, "Bir"));
+        var sibling = await ReadAsync<Teachers.TeacherStudentResponse>(await AddStudentAsync(mine, "Iki"));
+        var unlinked = await ReadAsync<Teachers.TeacherStudentResponse>(await AddStudentAsync(mine, "Uc"));
+        var guardian = await ReadAsync<Guardians.GuardianResponse>(await mine.Client.PostAsJsonAsync(
+            "/api/guardians", new Guardians.CreateRequest("Yakin", "Veli", "05339000071")));
+        foreach (var studentId in new[] { first.StudentId, sibling.StudentId })
+        {
+            (await mine.Client.PostAsJsonAsync($"/api/students/{studentId}/guardians",
+                new LinkGuardianToStudent.Request(guardian.Id, "Abi", true))).EnsureSuccessStatusCode();
+        }
+
+        Task<HttpResponseMessage> Change(HttpClient client, Guid studentId, string? value) => client.PatchAsJsonAsync(
+            $"/api/students/{studentId}/guardians/{guardian.Id}", new LinkGuardianToStudent.UpdateRequest(value));
+
+        var changed = await ReadAsync<LinkGuardianToStudent.StudentGuardianResponse>(
+            await Change(mine.Client, first.StudentId, " Anne "));
+        Assert.Equal("Anne", changed.Relationship);
+        Assert.True(changed.IsPrimary);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await Change(other.Client, first.StudentId, "Baba")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Change(mine.Client, unlinked.StudentId, "Baba")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Change(mine.Client, first.StudentId, new string('a', 51))).StatusCode);
+
+        await using (var db = await _factory.CreateDbContextAsync())
+        {
+            Assert.Equal("Anne", (await db.StudentGuardians.SingleAsync(l => l.StudentId == first.StudentId)).Relationship);
+            Assert.Equal("Abi", (await db.StudentGuardians.SingleAsync(l => l.StudentId == sibling.StudentId)).Relationship);
+        }
+
+        var cleared = await ReadAsync<LinkGuardianToStudent.StudentGuardianResponse>(
+            await Change(admin, first.StudentId, ""));
+        Assert.Null(cleared.Relationship);
+    }
+
+    [Fact]
     public async Task Teacher_cannot_delete_directly_and_must_open_a_request()
     {
         var admin = await CreateAdminClientAsync();

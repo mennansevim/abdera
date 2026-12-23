@@ -18,6 +18,7 @@ GET    /api/students/{studentId}/deactivation-impact ✅ AI - pasife alma onayı
 GET    /api/students/{studentId}/timeline       -- Progress modülü (Phase 6)
 GET    /api/students/{studentId}/guardians       ✅ eklendi - docs'ta yoktu, People'ın temel ilişkisi
 POST   /api/students/{studentId}/guardians       ✅ eklendi
+PATCH  /api/students/{studentId}/guardians/{guardianId}  ✅ yalnızca yakınlık; boş metin temizler, kardeşin bağına dokunmaz
 GET    /api/students/{studentId}/enrollments     ✅ eklendi - Enrollment her zaman bir öğrenciye bağlı
 POST   /api/students/{studentId}/enrollments     ✅ eklendi - H16: aktif kayıt açılınca o ayın aidatı da hemen açılır (tarife yoksa kayıt yine 201, aidat açılmaz)
 POST   /api/students/{studentId}/enrollments/{enrollmentId}/end ✅ #14 - { reason, note? } ayrılma nedeniyle sonlandırır (arayüzün yolu); neden zorunlu, not ≤500
@@ -246,6 +247,7 @@ POST   /api/student-deletion-requests/{id}/reject        ✅                    
 İzni gevşetilen mevcut uçlar (J1) — hepsi "kendi öğrencisi" kapsamıyla:
 `POST /api/teachers/{id}/students`, `PATCH /api/students/{id}`,
 `POST /api/students/{id}/enrollments`, `POST|GET /api/students/{id}/guardians`,
+`PATCH /api/students/{id}/guardians/{guardianId}`,
 `POST /api/guardians`, `PATCH /api/guardians/{id}`.
 `GET /api/guardians` (okul geneli liste) Admin'de kaldı.
 
