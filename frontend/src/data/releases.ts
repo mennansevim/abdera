@@ -22,6 +22,13 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "2026.12.23",
+    date: "2026-12-23",
+    items: [
+      { audience: "all", text: "Velinin yakınlık derecesini (anne, baba, abi…) artık sonradan değiştirebilirsin: öğrenciyi aç, velinin yanındaki üç noktadan \"Veliyi düzenle\"yi seç. Kardeşi varsa onun kaydındaki yakınlık değişmez." },
+    ],
+  },
+  {
     version: "2026.12.22",
     date: "2026-12-22",
     items: [
