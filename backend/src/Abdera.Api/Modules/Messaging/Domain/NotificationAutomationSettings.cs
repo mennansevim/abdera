@@ -15,9 +15,17 @@ public class NotificationAutomationSettings
     // "tek satır var mı" kilitleme mekanizmasına gerek kalmıyor.
     public static readonly Guid SingletonId = Guid.Parse("00000000-0000-0000-0000-0000000000a5");
     private static readonly int[] AllowedMinutes = [15, 30, 45, 60];
+    // Sabit saatli hatırlatma sessiz saate takılmaz (ders hatırlatması kurala tabi değil), bu
+    // yüzden seçilebilen saat gündüzle sınırlı.
+    private static readonly TimeOnly EarliestSameDayTime = new(9, 0);
+    private static readonly TimeOnly LatestSameDayTime = new(20, 0);
 
     public Guid Id { get; private set; }
     public int LessonReminderMinutesBefore { get; private set; } = 60;
+    // BA: iki hatırlatma ayrı ayrı açılır; zamanı LessonReminderPlan hesaplar.
+    public bool BeforeLessonReminderEnabled { get; private set; } = true;
+    public bool SameDayReminderEnabled { get; private set; }
+    public TimeOnly SameDayReminderTime { get; private set; } = new(12, 0);
     public bool IsEnabled { get; private set; } = true;
     public bool AllowAttendingLateResponse { get; private set; } = true;
     public Guid? UpdatedBy { get; private set; }
@@ -41,8 +49,15 @@ public class NotificationAutomationSettings
         await db.NotificationAutomationSettings.SingleOrDefaultAsync(s => s.Id == SingletonId)
         ?? CreateDefault(DateTimeOffset.MinValue);
 
-    public void Update(int lessonReminderMinutesBefore, bool isEnabled, bool allowAttendingLateResponse, Guid? updatedBy, DateTimeOffset now)
+    // null gelen hatırlatma alanı değişmez (alanı bilmeyen eski istemci ayarı sıfırlamasın).
+    public void Update(
+        int lessonReminderMinutesBefore, bool isEnabled, bool allowAttendingLateResponse, Guid? updatedBy, DateTimeOffset now,
+        bool? beforeLessonReminderEnabled = null, bool? sameDayReminderEnabled = null, TimeOnly? sameDayReminderTime = null)
     {
+        var beforeLesson = beforeLessonReminderEnabled ?? BeforeLessonReminderEnabled;
+        var sameDay = sameDayReminderEnabled ?? SameDayReminderEnabled;
+        var sameDayTime = sameDayReminderTime ?? SameDayReminderTime;
+
         if (!AllowedMinutes.Contains(lessonReminderMinutesBefore))
         {
             throw new ValidationFailedException(new Dictionary<string, string[]>
@@ -51,7 +66,26 @@ public class NotificationAutomationSettings
             });
         }
 
+        if (sameDayTime < EarliestSameDayTime || sameDayTime > LatestSameDayTime)
+        {
+            throw new ValidationFailedException(new Dictionary<string, string[]>
+            {
+                ["sameDayReminderTime"] = ["Ders günü hatırlatması 09:00 ile 20:00 arasında bir saatte olmalı."],
+            });
+        }
+
+        if (isEnabled && !beforeLesson && !sameDay)
+        {
+            throw new ValidationFailedException(new Dictionary<string, string[]>
+            {
+                ["beforeLessonReminderEnabled"] = ["En az bir hatırlatma zamanı seçin ya da otomatik gönderimi kapatın."],
+            });
+        }
+
         LessonReminderMinutesBefore = lessonReminderMinutesBefore;
+        BeforeLessonReminderEnabled = beforeLesson;
+        SameDayReminderEnabled = sameDay;
+        SameDayReminderTime = sameDayTime;
         IsEnabled = isEnabled;
         AllowAttendingLateResponse = allowAttendingLateResponse;
         UpdatedBy = updatedBy;

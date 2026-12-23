@@ -696,6 +696,17 @@ Saha bildirimi: veli sabah iptal etti, öğretmen "İptal et + telafi" dedi, son
 - **AZ5** Girişler: takvim başlığındaki "n iptal" listesi, telafi penceresindeki "Öğrenci yine de geliyor mu?", iptal edilmiş dersin ayrıntısı (bildirimden) ve asistanın `restore` kartı. Hepsi aynı ucu kullanır.
 - **AZ6** `staff_notifications` anahtarı (kullanıcı, tür, ders) başına tek satır olduğu için ikinci iptal bildirimi yutulurdu. İptal ve geri koyma bildirimleri `resurface` ile var olan satırı yeni metinle okunmamışa çevirir, e-posta ve WhatsApp'ı yeniden gönderir.
 
+## BA - Ders hatırlatması gün içinde iki kez gidebilir (2026-12-23)
+
+Saha isteği: "60 dk önceden giden bildirim öğlen gitsin". Kullanıcı: "yarın diye bildirim gitmeyecek zaten, gün içinde bildirim gitmeli. belki cevap vermezse 1 saat önce tekrar".
+
+- **BA1** Otomasyon ekranında iki ayrı kutu: **Ders günü** (09:00-20:00 arası sabit saat, öneri 12:00) ve **Dersten önce** (15/30/45/60 dk). Biri ya da ikisi seçilir; otomasyon açıkken ikisi birden kapalı olamaz. Varsayılan eskisi gibi yalnızca dersten önce. Ayar okul geneli; veli başına tercih yok. Bir gün önce hatırlatma yok (şablon "dersi bugün" der).
+- **BA2** İkinci hatırlatma yalnızca veli yanıt vermediyse gider: dersin öbür hatırlatması gönderilmişse ve veli yanıtladıysa job gönderim anında `Cancelled` olur (`NotificationDispatcher.IsAnsweredFollowUpAsync`). Dersin son değişikliğinden önceki yanıt sayılmaz (iptal edilip geri konan ders). Hiç hatırlatma gitmemişse ilk hatırlatma yanıta bakmaz.
+- **BA3** Zamanın tek hesabı `LessonReminderPlan`. İki mesajın arası 2 saatten azsa yalnızca dersten önceki gider. Yalnızca ders günü seçiliyken o saat derse 1 saatten yakınsa ya da geçtiyse hatırlatma dersten 1 saat önceye alınır - hiçbir ders hatırlatmasız kalmaz. Ders kuran/taşıyan her yol `INotificationScheduler.ScheduleLessonRemindersAsync` çağırır.
+- **BA4** Ders günü hatırlatması ayrı bir job tipidir (`LessonReminderSameDay`), `UNIQUE (type, reference_type, reference_id)` değişmedi. Şablon aynı: `lesson_reminder_rsvp`, yeni Meta onayı gerekmez.
+- **BA5** Ayar kaydedilince ileri tarihli tüm derslerin bekleyen hatırlatmaları yeni ayara eşitlenir (`SyncLessonRemindersAsync`). Otomasyonu kapatıp açmak da artık mevcut derslerin hatırlatmasını geri kurar; önceden yalnızca yeni üretilen dersler alıyordu.
+- **BA6** Telafi dersi planlanınca da hatırlatma kurulur; önceden yalnızca "telafi onaylandı" gidiyordu.
+
 ## Master prompt'un "Required First Response" listesiyle eşleme
 
 | Master prompt maddesi | Karşılığı |

@@ -463,3 +463,18 @@ birlikte bir sürüm daha durdu (expand/contract; 2026.12.16.3).
 yazıldı. Canlıda üçü de boştu (2026-12-16'da deploy öncesi dökümden doğrulandı). `Down()` tabloları son
 şemalarıyla boş kurar. Aynı değişiklikte `PersonEraser`'daki `library_*` ifadeleri kaldırıldı; bu yüzden
 önceki sürüme kod geri dönüşünde kişi silme ancak `Down()` da uygulanırsa çalışır.
+
+## Ders günü hatırlatması (BA)
+
+**AddSameDayLessonReminder** (`Modules/Messaging/Persistence/Migrations`):
+
+```
+notification_automation_settings.before_lesson_reminder_enabled boolean NOT NULL DEFAULT true
+notification_automation_settings.same_day_reminder_enabled      boolean NOT NULL DEFAULT false
+notification_automation_settings.same_day_reminder_time         time    NOT NULL DEFAULT '12:00'
+```
+
+Varsayılanlar önceki davranışı korur. `notification_jobs.type` yeni bir değer alır
+(`LessonReminderSameDay`); şema ve UNIQUE anahtar değişmez. Dikkat: ders günü hatırlatması bir kez
+açıldıysa önceki sürüme dönüşte eski kod bu tipteki satırları okuyamaz (bildirim listesi ve gönderici
+hata verir). Geri dönmeden önce ekrandan kapatmak yetmez, satırların `type` değeri de ele alınmalıdır.

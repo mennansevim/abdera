@@ -23,7 +23,7 @@ public static class NotificationMessageBuilder
     {
         return job.Type switch
         {
-            NotificationJobType.LessonReminder => await BuildLessonMessageAsync(job, "lesson_reminder_rsvp", db, clock, config),
+            NotificationJobType.LessonReminder or NotificationJobType.LessonReminderSameDay => await BuildLessonMessageAsync(job, "lesson_reminder_rsvp", db, clock, config),
             NotificationJobType.LessonRescheduled => await BuildLessonMessageAsync(job, "lesson_rescheduled", db, clock, config),
             NotificationJobType.MakeupApproved => await BuildLessonMessageAsync(job, "makeup_approved", db, clock, config),
             NotificationJobType.PaymentReminder => await BuildPaymentMessageAsync(job, db, clock),

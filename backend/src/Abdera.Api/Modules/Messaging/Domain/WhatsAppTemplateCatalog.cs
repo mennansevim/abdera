@@ -27,7 +27,7 @@ public static class WhatsAppTemplateCatalog
     public static readonly IReadOnlyList<Entry> Entries =
     [
         new("lesson_reminder_rsvp", "Ders hatırlatması", WhatsAppTemplateAudience.Guardian,
-            "Dersten önce, Otomasyon sekmesindeki süre kadar. Veli düğmeyle katılım durumunu bildirir; yanıt takvime işlenir.",
+            "Ders günü, Otomasyon sekmesinde seçilen saatlerde; ikinci hatırlatma yalnızca veli yanıt vermediyse. Veli düğmeyle katılım durumunu bildirir; yanıt takvime işlenir.",
             null, ["Geliyor", "Biraz gecikeceğiz", "Gelemiyor"],
             new Dictionary<string, string>
             {

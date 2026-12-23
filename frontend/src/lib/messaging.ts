@@ -7,6 +7,7 @@ import { api } from "./api";
 
 export type NotificationJobType =
   | "LessonReminder"
+  | "LessonReminderSameDay"
   | "LessonRescheduled"
   | "MakeupApproved"
   | "PaymentReminder"
@@ -197,6 +198,9 @@ export interface NotificationSummary {
   lastUpcomingAt: string | null;
   lessonReminderMinutesBefore: number;
   lessonRemindersEnabled: boolean;
+  beforeLessonReminderEnabled: boolean;
+  sameDayReminderEnabled: boolean;
+  sameDayReminderTime: string;
   // Derslerin kaç ay ileriye kadar üretildiği (Scheduling:HorizonMonths) - bekleyen listesinin
   // neden uzun olduğunu anlatırken kullanılır.
   lessonHorizonMonths: number;
@@ -221,6 +225,10 @@ export interface NotificationAutomationSettings {
   lessonReminderMinutesBefore: 15 | 30 | 45 | 60;
   isEnabled: boolean;
   allowAttendingLateResponse: boolean;
+  // İki hatırlatma ayrı ayrı açılır (docs/10-decisions.md BA). Saat "HH:mm:ss" gelir.
+  beforeLessonReminderEnabled: boolean;
+  sameDayReminderEnabled: boolean;
+  sameDayReminderTime: string;
   updatedAt: string;
 }
 
@@ -234,9 +242,13 @@ export function useAutomationSettings() {
 export function useUpdateAutomationSettings() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: { lessonReminderMinutesBefore: number; isEnabled: boolean; allowAttendingLateResponse: boolean }) =>
+    mutationFn: (body: Omit<NotificationAutomationSettings, "updatedAt" | "lessonReminderMinutesBefore"> & { lessonReminderMinutesBefore: number }) =>
       api.put<NotificationAutomationSettings>("/api/notification-automation-settings", body),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["notification-automation-settings"] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["notification-automation-settings"] });
+      // Bekleyen hatırlatmalar yeni ayara eşitlendi: sıradaki liste ve özet de değişti.
+      queryClient.invalidateQueries({ queryKey: ["notifications"] });
+    },
   });
 }
 

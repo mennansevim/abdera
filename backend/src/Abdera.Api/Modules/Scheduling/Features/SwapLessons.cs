@@ -127,7 +127,6 @@ public static class SwapLessons
             second, second.StudentId, second.TeacherId, secondNewStart, secondNewEnd, clock.UtcNow);
         db.Lessons.AddRange(firstReplacement, secondReplacement);
 
-        var settings = await NotificationAutomationSettings.GetCurrentAsync(db);
         foreach (var (original, replacement, partner) in new[]
                  {
                      (first, firstReplacement, second),
@@ -140,9 +139,7 @@ public static class SwapLessons
             var guardianId = await PrimaryGuardianResolver.ResolveAsync(db, replacement.StudentId);
             if (guardianId is { } id)
             {
-                await scheduler.ScheduleAsync(
-                    NotificationJobType.LessonReminder, "lesson", replacement.Id, id,
-                    replacement.StartAt.AddMinutes(-settings.LessonReminderMinutesBefore));
+                await scheduler.ScheduleLessonRemindersAsync(replacement.Id, replacement.StartAt, id);
                 await scheduler.ScheduleAsync(
                     NotificationJobType.LessonRescheduled, "lesson", replacement.Id, id, clock.UtcNow);
             }

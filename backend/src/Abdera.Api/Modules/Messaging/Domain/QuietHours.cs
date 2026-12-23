@@ -2,7 +2,7 @@ namespace Abdera.Api.Modules.Messaging.Domain;
 
 // docs/06-whatsapp.md A6: Notifications__QuietHoursStart/End yalnızca zamanlanmış (cron
 // kaynaklı) job tiplerine uygulanır. LESSON_REMINDER/LESSON_RESCHEDULED/MAKEUP_APPROVED bu
-// kurala tabi DEĞİLDİR (ders saatleri zaten okul saatleri içinde - dersten 1 saat önce gider).
+// kurala tabi DEĞİLDİR (ders saatleri zaten okul saatleri içinde; ders günü hatırlatmasının saati 09:00-20:00 ile sınırlı).
 public static class QuietHours
 {
     public static readonly IReadOnlySet<NotificationJobType> CronTriggeredTypes = new HashSet<NotificationJobType>

@@ -33,6 +33,10 @@ public enum NotificationJobType
     // içi soru satırı. Ders bitişinden bir süre sonra gider; o arada yoklama girilirse ya da
     // tercih kapanırsa gönderim anında iptal olur. Okul işi zamanlaması - sessiz saate tabi.
     StaffAttendanceCheck,
+    // Ders günü sabit saatte giden veli hatırlatması (docs/10-decisions.md BA). LessonReminder
+    // "dersten N dakika önce"dir. Ayrı tip olduğu için A5 anahtarı ders başına ikisine de izin verir.
+    // İçerik ve şablon LessonReminder ile aynıdır.
+    LessonReminderSameDay,
 }
 
 // Alıcısı veli olmayan job tipleri. Dispatcher bunlarda veli/rıza aramaz, alıcının aktif bir

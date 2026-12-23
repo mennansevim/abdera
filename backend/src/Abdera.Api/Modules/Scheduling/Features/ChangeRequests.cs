@@ -111,11 +111,7 @@ public static class ChangeRequests
         var primaryGuardianId = await PrimaryGuardianResolver.ResolveAsync(db, lesson.StudentId);
         if (primaryGuardianId is { } guardianId)
         {
-            var automationSettings = await NotificationAutomationSettings.GetCurrentAsync(db);
-            var reminderMinutesBefore = automationSettings.LessonReminderMinutesBefore;
-            await scheduler.ScheduleAsync(
-                NotificationJobType.LessonReminder, "lesson", newLesson.Id, guardianId,
-                newLesson.StartAt.AddMinutes(-reminderMinutesBefore));
+            await scheduler.ScheduleLessonRemindersAsync(newLesson.Id, newLesson.StartAt, guardianId);
             await scheduler.ScheduleAsync(
                 NotificationJobType.LessonRescheduled, "lesson", newLesson.Id, guardianId, clock.UtcNow);
         }

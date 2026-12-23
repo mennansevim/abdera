@@ -47,10 +47,27 @@ public interface INotificationScheduler
     Task CancelPendingForRecipientAsync(string phoneNumber);
 
     /// <summary>
+    /// Bir dersin veli hatırlatmalarını (ders günü + dersten önce) ayara göre kurar - zamanın tek
+    /// hesabı LessonReminderPlan'dır (BA). Ders kuran ya da taşıyan her yol bunu çağırır.
+    /// </summary>
+    /// <param name="restored">
+    /// Ders programa geri kondu: iptal edilmiş/gönderilmiş satır yeniden kuyruğa alınır ve vakti
+    /// geçmiş hatırlatma kurulmaz.
+    /// </param>
+    Task ScheduleLessonRemindersAsync(Guid lessonId, DateTimeOffset startAt, Guid guardianId, bool restored = false);
+
+    /// <summary>
     /// Velinin bildirim onayı açılınca, birincil velisi olduğu öğrencilerin gelecekteki dersleri
     /// için ders hatırlatmalarını kurar (onay kapalıyken hiç kurulmamış ya da iptal edilmişlerdi).
     /// </summary>
     Task ScheduleUpcomingLessonRemindersAsync(Guid guardianId);
+
+    /// <summary>
+    /// Hatırlatma ayarı değişince gelecekteki tüm derslerin hatırlatmalarını yeni ayara eşitler:
+    /// eksik olan kurulur, saati değişen ötelenir, artık istenmeyen iptal edilir. Dersler aylar
+    /// öncesinden üretildiği için bu olmadan yeni ayar yalnızca sonradan açılan derslerde çalışırdı.
+    /// </summary>
+    Task SyncLessonRemindersAsync(NotificationAutomationSettings settings);
 }
 
 public class NotificationScheduler(AbderaDbContext db, IClock clock) : INotificationScheduler
@@ -63,9 +80,9 @@ public class NotificationScheduler(AbderaDbContext db, IClock clock) : INotifica
         if (guardian is null || !guardian.NotificationConsent) return false;
 
         // Faz 3: ders hatırlatması otomasyonu admin panelden kapatılabilir - kapalıyken
-        // yeni LessonReminder job'ı açılmaz (mevcut bekleyen job'lar ayrıca ayar değişince
+        // yeni ders hatırlatması job'ı açılmaz (mevcut bekleyen job'lar ayrıca ayar değişince
         // Features/AutomationSettings.cs tarafından iptal edilir).
-        if (type == NotificationJobType.LessonReminder)
+        if (LessonReminderPlan.IsLessonReminder(type))
         {
             var settings = await NotificationAutomationSettings.GetCurrentAsync(db);
             if (!settings.IsEnabled) return false;
@@ -156,11 +173,21 @@ public class NotificationScheduler(AbderaDbContext db, IClock clock) : INotifica
         }
     }
 
+    public async Task ScheduleLessonRemindersAsync(Guid lessonId, DateTimeOffset startAt, Guid guardianId, bool restored = false)
+    {
+        var settings = await NotificationAutomationSettings.GetCurrentAsync(db);
+        var now = clock.UtcNow;
+        foreach (var reminder in LessonReminderPlan.For(startAt, settings, clock.SchoolTimeZone, now))
+        {
+            if (!restored)
+                await ScheduleAsync(reminder.Type, "lesson", lessonId, guardianId, reminder.SendAt);
+            else if (reminder.SendAt > now)
+                await ScheduleRepeatableAsync(reminder.Type, "lesson", lessonId, guardianId, reminder.SendAt);
+        }
+    }
+
     public async Task ScheduleUpcomingLessonRemindersAsync(Guid guardianId)
     {
-        var guardian = await db.Guardians.SingleOrDefaultAsync(g => g.Id == guardianId);
-        if (guardian is null || !guardian.NotificationConsent) return;
-
         var settings = await NotificationAutomationSettings.GetCurrentAsync(db);
         if (!settings.IsEnabled) return;
 
@@ -169,11 +196,36 @@ public class NotificationScheduler(AbderaDbContext db, IClock clock) : INotifica
             .Select(sg => sg.StudentId)
             .ToListAsync();
 
+        await SyncStudentsAsync(studentIds, settings, onlyGuardianId: guardianId);
+    }
+
+    public async Task SyncLessonRemindersAsync(NotificationAutomationSettings settings)
+    {
+        if (!settings.IsEnabled)
+        {
+            var pending = await db.NotificationJobs
+                .Where(j => LessonReminderPlan.Types.Contains(j.Type) && j.Status == NotificationJobStatus.Pending)
+                .ToListAsync();
+            foreach (var job in pending) job.Cancel(clock.UtcNow);
+            return;
+        }
+
+        var now = clock.UtcNow;
+        var studentIds = await db.Lessons.Where(l => l.StartAt > now).Select(l => l.StudentId).Distinct().ToListAsync();
+        await SyncStudentsAsync(studentIds, settings, onlyGuardianId: null);
+    }
+
+    private async Task SyncStudentsAsync(
+        List<Guid> studentIds, NotificationAutomationSettings settings, Guid? onlyGuardianId)
+    {
         var now = clock.UtcNow;
         foreach (var studentId in studentIds)
         {
             // Ders hatırlatması yalnızca birincil veliye gider (LessonSeriesFeatures ile aynı kural).
-            if (await PrimaryGuardianResolver.ResolveAsync(db, studentId) != guardianId) continue;
+            if (await PrimaryGuardianResolver.ResolveAsync(db, studentId) is not { } guardianId) continue;
+            if (onlyGuardianId is { } only && only != guardianId) continue;
+            var guardian = await db.Guardians.SingleOrDefaultAsync(g => g.Id == guardianId);
+            if (guardian is null || !guardian.NotificationConsent) continue;
 
             var lessons = await db.Lessons
                 .Where(l => l.StudentId == studentId && l.StartAt > now &&
@@ -182,26 +234,40 @@ public class NotificationScheduler(AbderaDbContext db, IClock clock) : INotifica
                 .ToListAsync();
             var lessonIds = lessons.Select(l => l.Id).ToList();
             var existingJobs = await db.NotificationJobs
-                .Where(j => j.Type == NotificationJobType.LessonReminder && j.ReferenceType == "lesson" &&
+                .Where(j => LessonReminderPlan.Types.Contains(j.Type) && j.ReferenceType == "lesson" &&
                             lessonIds.Contains(j.ReferenceId))
-                .ToDictionaryAsync(j => j.ReferenceId);
+                .ToDictionaryAsync(j => (j.ReferenceId, j.Type));
 
             foreach (var lesson in lessons)
             {
-                var remindAt = lesson.StartAt.AddMinutes(-settings.LessonReminderMinutesBefore);
-                // Hatırlatma anı geçmişse geç kalmış hatırlatma gönderme.
-                if (remindAt <= now) continue;
-
-                if (existingJobs.TryGetValue(lesson.Id, out var job))
+                var plan = LessonReminderPlan.For(lesson.StartAt, settings, clock.SchoolTimeZone, now)
+                    .ToDictionary(reminder => reminder.Type, reminder => reminder.SendAt);
+                foreach (var type in LessonReminderPlan.Types)
                 {
-                    // Ders hâlâ geçerli olduğuna göre iptal onay/otomasyon kapanmasından geldi.
-                    if (job.Status == NotificationJobStatus.Cancelled)
-                        job.Reactivate(guardian.PhoneNumber, remindAt, now);
-                    continue;
-                }
+                    var job = existingJobs.GetValueOrDefault((lesson.Id, type));
+                    if (!plan.TryGetValue(type, out var sendAt))
+                    {
+                        if (job?.Status == NotificationJobStatus.Pending) job.Cancel(now);
+                        continue;
+                    }
 
-                db.NotificationJobs.Add(NotificationJob.Create(
-                    NotificationJobType.LessonReminder, guardian.PhoneNumber, "lesson", lesson.Id, remindAt, now));
+                    if (job?.Status == NotificationJobStatus.Pending)
+                    {
+                        if (job.ScheduledAt != sendAt) job.Reschedule(sendAt, now);
+                        continue;
+                    }
+
+                    // Hatırlatma anı geçmişse geç kalmış hatırlatma gönderme.
+                    if (sendAt <= now) continue;
+
+                    if (job is null)
+                        db.NotificationJobs.Add(NotificationJob.Create(
+                            type, guardian.PhoneNumber, "lesson", lesson.Id, sendAt, now));
+                    // Ders hâlâ geçerli olduğuna göre iptal onay/otomasyon kapanmasından ya da
+                    // önceki ayardan geldi. Gönderilmiş/başarısız satıra dokunulmaz.
+                    else if (job.Status == NotificationJobStatus.Cancelled)
+                        job.Reactivate(guardian.PhoneNumber, sendAt, now);
+                }
             }
         }
     }

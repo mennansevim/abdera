@@ -94,6 +94,14 @@ export function ActivityPanel() {
   );
 }
 
+function reminderTiming(summary: NotificationSummary) {
+  const times = [
+    summary.sameDayReminderEnabled && `ders günü (${summary.sameDayReminderTime.slice(0, 5)})`,
+    summary.beforeLessonReminderEnabled && `dersten ${summary.lessonReminderMinutesBefore} dakika önce`,
+  ].filter(Boolean);
+  return times.join(", yanıt gelmezse ");
+}
+
 // Görünümün üstündeki tek satırlık bağlam. Sıradakiler'de "neden bu kadar bekleyen var" sorusunu
 // yanıtlar: ders hatırlatmaları ders üretilirken (12 ay ileriye kadar) şimdiden sıraya konur.
 function ViewNote({ view, summary, onShowProblems }: { view: NotificationListView; summary: NotificationSummary; onShowProblems: () => void }) {
@@ -119,7 +127,7 @@ function ViewNote({ view, summary, onShowProblems }: { view: NotificationListVie
       <div className={`${box} bg-[var(--brand-soft)] text-[var(--foreground)]`}>
         <p>
           Sırada <b className="tabular-nums">{summary.upcomingCount}</b> mesaj var; <b>bunlar takılmış değil.</b> Bir ders takvime eklendiğinde velisine gidecek hatırlatma da şimdiden sıraya konur
-          {summary.lessonRemindersEnabled ? <> ve dersten <b>{summary.lessonReminderMinutesBefore} dakika</b> önce gider.</> : <>; ders hatırlatmaları şu an Otomasyon’da kapalı, yenileri eklenmiyor.</>}
+          {summary.lessonRemindersEnabled ? <>; <b>{reminderTiming(summary)}</b> gider.</> : <>; ders hatırlatmaları şu an Otomasyon’da kapalı, yenileri eklenmiyor.</>}
           {" "}Dersler {summary.lessonHorizonMonths} ay ileriye kadar planlandığı için liste uzun görünür.
         </p>
         <p className="mt-1 text-[var(--muted)]">

@@ -191,13 +191,7 @@ public static class UpdateLesson
         var primaryGuardianId = await PrimaryGuardianResolver.ResolveAsync(db, replacement.StudentId);
         if (primaryGuardianId is { } guardianId)
         {
-            var settings = await NotificationAutomationSettings.GetCurrentAsync(db);
-            await scheduler.ScheduleAsync(
-                NotificationJobType.LessonReminder,
-                "lesson",
-                replacement.Id,
-                guardianId,
-                replacement.StartAt.AddMinutes(-settings.LessonReminderMinutesBefore));
+            await scheduler.ScheduleLessonRemindersAsync(replacement.Id, replacement.StartAt, guardianId);
             await scheduler.ScheduleAsync(
                 NotificationJobType.LessonRescheduled,
                 "lesson",

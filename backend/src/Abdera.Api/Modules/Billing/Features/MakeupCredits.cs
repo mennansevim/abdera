@@ -191,6 +191,7 @@ public static class MakeupCredits
         var primaryGuardianId = await PrimaryGuardianResolver.ResolveAsync(db, credit.StudentId);
         if (primaryGuardianId is { } guardianId)
         {
+            await scheduler.ScheduleLessonRemindersAsync(makeupLesson.Id, makeupLesson.StartAt, guardianId);
             await scheduler.ScheduleAsync(NotificationJobType.MakeupApproved, "lesson", makeupLesson.Id, guardianId, clock.UtcNow);
         }
 

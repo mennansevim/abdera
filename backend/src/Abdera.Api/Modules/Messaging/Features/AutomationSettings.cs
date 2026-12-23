@@ -13,9 +13,13 @@ namespace Abdera.Api.Modules.Messaging.Features;
 public static class AutomationSettings
 {
     public record AutomationSettingsResponse(
-        int LessonReminderMinutesBefore, bool IsEnabled, bool AllowAttendingLateResponse, DateTimeOffset UpdatedAt);
+        int LessonReminderMinutesBefore, bool IsEnabled, bool AllowAttendingLateResponse, DateTimeOffset UpdatedAt,
+        bool BeforeLessonReminderEnabled, bool SameDayReminderEnabled, TimeOnly SameDayReminderTime);
 
-    public record UpdateRequest(int LessonReminderMinutesBefore, bool IsEnabled, bool AllowAttendingLateResponse);
+    // Hatırlatma alanları gönderilmezse değişmez (docs/10-decisions.md BA).
+    public record UpdateRequest(
+        int LessonReminderMinutesBefore, bool IsEnabled, bool AllowAttendingLateResponse,
+        bool? BeforeLessonReminderEnabled = null, bool? SameDayReminderEnabled = null, TimeOnly? SameDayReminderTime = null);
 
     public static void MapAutomationSettings(this IEndpointRouteBuilder app)
     {
@@ -30,7 +34,8 @@ public static class AutomationSettings
         return Results.Ok(ToResponse(settings));
     }
 
-    private static async Task<IResult> UpdateAsync(UpdateRequest request, ClaimsPrincipal principal, AbderaDbContext db, IClock clock)
+    private static async Task<IResult> UpdateAsync(UpdateRequest request, ClaimsPrincipal principal, AbderaDbContext db, IClock clock,
+        INotificationScheduler scheduler)
     {
         var now = clock.UtcNow;
         var actorId = AuthContext.GetUserId(principal);
@@ -40,55 +45,33 @@ public static class AutomationSettings
         settings ??= NotificationAutomationSettings.CreateDefault(now);
         if (isNew) db.NotificationAutomationSettings.Add(settings);
 
-        var previousMinutes = settings.LessonReminderMinutesBefore;
-        var wasEnabled = settings.IsEnabled;
+        var before = Snapshot(settings);
+        settings.Update(
+            request.LessonReminderMinutesBefore, request.IsEnabled, request.AllowAttendingLateResponse, actorId, now,
+            request.BeforeLessonReminderEnabled, request.SameDayReminderEnabled, request.SameDayReminderTime);
+        var after = Snapshot(settings);
 
-        settings.Update(request.LessonReminderMinutesBefore, request.IsEnabled, request.AllowAttendingLateResponse, actorId, now);
-
-        if (!settings.IsEnabled && wasEnabled)
-        {
-            // Otomasyon kapatıldı - bekleyen tüm ders hatırlatmaları iptal edilir. Yeniden
-            // açıldığında geçmişe dönük bir "toparlama" yapılmaz (docs/15-product-phases.md:
-            // "gönderilmiş mesajlar değiştirilmeyecek" - burada henüz gönderilmemiş ama artık
-            // anlamsız hâle gelmiş job'lar için aynı temkinli yaklaşım uygulanıyor).
-            var pendingReminders = await db.NotificationJobs
-                .Where(j => j.Type == NotificationJobType.LessonReminder && j.Status == NotificationJobStatus.Pending)
-                .ToListAsync();
-            foreach (var job in pendingReminders)
-            {
-                job.Cancel(now);
-            }
-        }
-        else if (settings.IsEnabled && previousMinutes != settings.LessonReminderMinutesBefore)
-        {
-            // Hatırlatma süresi değişti - henüz gönderilmemiş job'ların zamanı, ilgili dersin
-            // gerçek başlangıç saatine göre yeniden hesaplanır (docs/15-product-phases.md).
-            var pendingReminders = await db.NotificationJobs
-                .Where(j => j.Type == NotificationJobType.LessonReminder && j.Status == NotificationJobStatus.Pending && j.ReferenceType == "lesson")
-                .ToListAsync();
-            var lessonIds = pendingReminders.Select(j => j.ReferenceId).ToList();
-            var lessonStartTimes = await db.Lessons
-                .Where(l => lessonIds.Contains(l.Id))
-                .ToDictionaryAsync(l => l.Id, l => l.StartAt);
-
-            foreach (var job in pendingReminders)
-            {
-                if (lessonStartTimes.TryGetValue(job.ReferenceId, out var startAt))
-                {
-                    job.Reschedule(startAt.AddMinutes(-settings.LessonReminderMinutesBefore), now);
-                }
-            }
-        }
+        // Henüz gönderilmemiş hatırlatmalar yeni ayara eşitlenir; gönderilmiş olana dokunulmaz.
+        if (before with { AllowAttendingLate = after.AllowAttendingLate } != after)
+            await scheduler.SyncLessonRemindersAsync(settings);
 
         db.AuditLogs.Add(AuditLog.Record(actorId, "notification_automation_settings.updated", nameof(NotificationAutomationSettings), settings.Id, now,
-            beforeJson: JsonSerializer.Serialize(new { minutesBefore = previousMinutes, isEnabled = wasEnabled }),
-            afterJson: JsonSerializer.Serialize(new { minutesBefore = settings.LessonReminderMinutesBefore, isEnabled = settings.IsEnabled, allowAttendingLate = settings.AllowAttendingLateResponse })));
+            beforeJson: JsonSerializer.Serialize(before, JsonSerializerOptions.Web),
+            afterJson: JsonSerializer.Serialize(after, JsonSerializerOptions.Web)));
 
         await db.SaveChangesAsync();
 
         return Results.Ok(ToResponse(settings));
     }
 
+    private record AuditSnapshot(
+        int MinutesBefore, bool IsEnabled, bool AllowAttendingLate, bool BeforeLessonEnabled, bool SameDayEnabled, TimeOnly SameDayTime);
+
+    private static AuditSnapshot Snapshot(NotificationAutomationSettings settings) => new(
+        settings.LessonReminderMinutesBefore, settings.IsEnabled, settings.AllowAttendingLateResponse,
+        settings.BeforeLessonReminderEnabled, settings.SameDayReminderEnabled, settings.SameDayReminderTime);
+
     private static AutomationSettingsResponse ToResponse(NotificationAutomationSettings settings) => new(
-        settings.LessonReminderMinutesBefore, settings.IsEnabled, settings.AllowAttendingLateResponse, settings.UpdatedAt);
+        settings.LessonReminderMinutesBefore, settings.IsEnabled, settings.AllowAttendingLateResponse, settings.UpdatedAt,
+        settings.BeforeLessonReminderEnabled, settings.SameDayReminderEnabled, settings.SameDayReminderTime);
 }

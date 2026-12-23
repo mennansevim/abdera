@@ -1378,11 +1378,16 @@ public class MessagingFlowTests : IClassFixture<AbderaWebApplicationFactory>
         var newJobCount = await db.NotificationJobs.CountAsync(j => j.Type == NotificationJobType.LessonReminder && newLessonIds.Contains(j.ReferenceId));
         Assert.Equal(0, newJobCount);
 
-        // Yeniden açılınca yeni üretilen dersler tekrar hatırlatma job'ı almalı (geçmişe dönük
-        // toparlama yapılmadığı için mevcut iptal edilmiş job'lar geri gelmez).
+        // Yeniden açılınca yeni üretilen dersler tekrar hatırlatma job'ı almalı ve
+        // ileri tarihli mevcut derslerin iptal edilmiş hatırlatmaları geri gelmeli (BA).
         var enableResponse = await admin.PutAsJsonAsync("/api/notification-automation-settings",
             new AutomationSettings.UpdateRequest(LessonReminderMinutesBefore: 30, IsEnabled: true, AllowAttendingLateResponse: true));
         Assert.Equal(HttpStatusCode.OK, enableResponse.StatusCode);
+        var weekAhead = DateTimeOffset.UtcNow.AddDays(7);
+        var futureLessonId = await db.Lessons.Where(l => newLessonIds.Contains(l.Id) && l.StartAt > weekAhead).Select(l => l.Id).FirstAsync();
+        var restoredJob = await db.NotificationJobs.AsNoTracking().SingleAsync(j =>
+            j.Type == NotificationJobType.LessonReminder && j.ReferenceId == futureLessonId);
+        Assert.Equal(NotificationJobStatus.Pending, restoredJob.Status);
 
         var reEnabledSeriesResponse = await admin.PostAsJsonAsync("/api/lesson-series", new LessonSeriesFeatures.CreateRequest(
             await AddSpareEnrollmentAsync(admin, seeded, 1), DayOfWeek.Sunday, new TimeOnly(11, 0), 45, DateOnly.FromDateTime(DateTime.UtcNow), null));

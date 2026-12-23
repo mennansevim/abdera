@@ -25,6 +25,10 @@ sequenceDiagram
     Meta-->>G: 🎹 Ders Hatırlatması ... ✅ Geliyorum / 🕒 Geç kalacağım / ❌ Gelemiyorum
 ```
 
+Hatırlatma zamanı Otomasyon ekranından seçilir (`docs/10-decisions.md` BA): ders günü sabit saat
+(`LessonReminderSameDay`) ve/veya dersten N dakika önce (`LessonReminder`). İkisi de aynı şablonla
+gider; ikincisi yalnızca veli ilkine yanıt vermediyse gönderilir. Zamanı `LessonReminderPlan` hesaplar.
+
 ## Gelen RSVP — webhook akışı
 
 ```mermaid

@@ -157,10 +157,7 @@ public static class RestoreLesson
         if (lesson.StartAt <= now) return;
         if (await PrimaryGuardianResolver.ResolveAsync(db, lesson.StudentId) is not { } guardianId) return;
 
-        var settings = await NotificationAutomationSettings.GetCurrentAsync(db);
-        var remindAt = lesson.StartAt.AddMinutes(-settings.LessonReminderMinutesBefore);
-        if (settings.IsEnabled && remindAt > now)
-            await scheduler.ScheduleRepeatableAsync(NotificationJobType.LessonReminder, "lesson", lesson.Id, guardianId, remindAt);
+        await scheduler.ScheduleLessonRemindersAsync(lesson.Id, lesson.StartAt, guardianId, restored: true);
         if (moved)
             await scheduler.ScheduleAsync(NotificationJobType.LessonRescheduled, "lesson", lesson.Id, guardianId, now);
     }

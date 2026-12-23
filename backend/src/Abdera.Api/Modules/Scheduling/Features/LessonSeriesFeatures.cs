@@ -354,12 +354,9 @@ public static class LessonSeriesFeatures
 
         var plan = LessonGenerator.Plan(series, windowStart, windowEnd, existingDates, holidayDates, timeOffRanges);
 
-        // docs/06-whatsapp.md: her üretilen ders için dersten (admin panelden ayarlanabilir,
-        // varsayılan 60 dk - bkz. NotificationAutomationSettings, Faz 3) önce bir LESSON_REMINDER
-        // job'ı kurulur - yalnızca öğrencinin birincil velisine.
+        // docs/06-whatsapp.md: her üretilen ders için veli hatırlatmaları (admin panelden
+        // ayarlanır, varsayılan dersten 60 dk önce - bkz. LessonReminderPlan) kurulur - yalnızca öğrencinin birincil velisine.
         var primaryGuardianId = await PrimaryGuardianResolver.ResolveAsync(db, enrollment.StudentId);
-        var automationSettings = await NotificationAutomationSettings.GetCurrentAsync(db);
-        var reminderMinutesBefore = automationSettings.LessonReminderMinutesBefore;
 
         foreach (var occurrence in plan.ToCreate)
         {
@@ -373,9 +370,7 @@ public static class LessonSeriesFeatures
 
             if (primaryGuardianId is { } guardianId)
             {
-                await scheduler.ScheduleAsync(
-                    NotificationJobType.LessonReminder, "lesson", lesson.Id, guardianId,
-                    startAt.AddMinutes(-reminderMinutesBefore));
+                await scheduler.ScheduleLessonRemindersAsync(lesson.Id, startAt, guardianId);
             }
         }
 

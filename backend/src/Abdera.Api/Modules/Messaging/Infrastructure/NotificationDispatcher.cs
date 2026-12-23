@@ -1,3 +1,4 @@
+using Abdera.Api.Modules.Attendance.Domain;
 using Abdera.Api.Modules.Messaging.Domain;
 using Abdera.Api.Modules.Messaging.Features;
 using Abdera.Api.Modules.Ops.Domain;
@@ -112,7 +113,8 @@ public class NotificationDispatcher(IServiceScopeFactory scopeFactory, ILogger<N
         int maxAttempts, ILogger logger, CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;
-        if (await IsForLessonNoLongerAheadAsync(job, db, now, cancellationToken))
+        if (await IsForLessonNoLongerAheadAsync(job, db, now, cancellationToken) ||
+            await IsAnsweredFollowUpAsync(job, db, cancellationToken))
         {
             job.Cancel(now);
             return;
@@ -216,7 +218,7 @@ public class NotificationDispatcher(IServiceScopeFactory scopeFactory, ILogger<N
     private static async Task<bool> IsForLessonNoLongerAheadAsync(
         NotificationJob job, AbderaDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (job.Type is not (NotificationJobType.LessonReminder or NotificationJobType.LessonRescheduled or NotificationJobType.MakeupApproved))
+        if (job.Type is not (NotificationJobType.LessonReminder or NotificationJobType.LessonReminderSameDay or NotificationJobType.LessonRescheduled or NotificationJobType.MakeupApproved))
             return false;
 
         var lesson = await db.Lessons.AsNoTracking()
@@ -225,6 +227,28 @@ public class NotificationDispatcher(IServiceScopeFactory scopeFactory, ILogger<N
             .SingleOrDefaultAsync(cancellationToken);
         return lesson is not null &&
                (lesson.StartAt <= now || lesson.Status is not (LessonStatus.Normal or LessonStatus.Makeup));
+    }
+
+    // BA: ikinci hatırlatma yalnızca veli yanıt vermediyse gider. Bu dersin diğer hatırlatması
+    // gönderilmişse ve veli yanıtladıysa aynı soru tekrar sorulmaz. Dersin son değişikliğinden önceki
+    // yanıt sayılmaz: "gelemiyoruz" denip iptal edilen ders geri konduysa o yanıt eskidir.
+    private static async Task<bool> IsAnsweredFollowUpAsync(
+        NotificationJob job, AbderaDbContext db, CancellationToken cancellationToken)
+    {
+        if (!LessonReminderPlan.IsLessonReminder(job.Type)) return false;
+
+        var alreadyReminded = await db.NotificationJobs.AnyAsync(other =>
+            other.Id != job.Id && LessonReminderPlan.Types.Contains(other.Type) &&
+            other.ReferenceType == job.ReferenceType && other.ReferenceId == job.ReferenceId &&
+            other.Status == NotificationJobStatus.Sent, cancellationToken);
+        if (!alreadyReminded) return false;
+
+        return await db.LessonRsvps
+            .Where(rsvp => rsvp.LessonId == job.ReferenceId && rsvp.Response != RsvpResponse.Unknown)
+            .Join(db.Guardians.Where(guardian => guardian.PhoneNumber == job.RecipientPhoneNumber),
+                rsvp => rsvp.GuardianId, guardian => guardian.Id, (rsvp, _) => rsvp)
+            .Join(db.Lessons, rsvp => rsvp.LessonId, lesson => lesson.Id, (rsvp, lesson) => new { rsvp.RespondedAt, lesson.UpdatedAt })
+            .AnyAsync(row => row.RespondedAt >= row.UpdatedAt, cancellationToken);
     }
 
     // Tercih job kuyruktayken kapatıldıysa mesaj gitmez (AN). Veli yanıtı (TeacherRsvpAlert)

@@ -9,6 +9,7 @@ import type { NotificationJob, NotificationJobType, NotificationListView } from 
 
 export const TYPE_LABELS: Record<NotificationJobType, string> = {
   LessonReminder: "Ders hatırlatması",
+  LessonReminderSameDay: "Ders günü hatırlatması",
   LessonRescheduled: "Ders saati değişti",
   MakeupApproved: "Telafi onaylandı",
   PaymentReminder: "Aidat hatırlatması",
@@ -23,6 +24,7 @@ export const TYPE_LABELS: Record<NotificationJobType, string> = {
 
 export const TYPE_SHORT: Record<NotificationJobType, string> = {
   LessonReminder: "Hatırlatma",
+  LessonReminderSameDay: "Ders günü",
   LessonRescheduled: "Saat değişti",
   MakeupApproved: "Telafi",
   PaymentReminder: "Aidat",
@@ -39,6 +41,7 @@ export const TYPE_SHORT: Record<NotificationJobType, string> = {
 // Doğum günü / paket bitiyor henüz üretilmiyor, şablonları yok.
 export const TYPE_TEMPLATE: Partial<Record<NotificationJobType, string>> = {
   LessonReminder: "lesson_reminder_rsvp",
+  LessonReminderSameDay: "lesson_reminder_rsvp",
   LessonRescheduled: "lesson_rescheduled",
   LessonScheduleChanged: "lesson_rescheduled",
   MakeupApproved: "makeup_approved",

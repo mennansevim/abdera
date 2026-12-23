@@ -1256,6 +1256,10 @@ namespace Abdera.Api.Modules.Auth.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("allow_attending_late_response");
 
+                    b.Property<bool>("BeforeLessonReminderEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("before_lesson_reminder_enabled");
+
                     b.Property<bool>("IsEnabled")
                         .HasColumnType("boolean")
                         .HasColumnName("is_enabled");
@@ -1263,6 +1267,14 @@ namespace Abdera.Api.Modules.Auth.Persistence.Migrations
                     b.Property<int>("LessonReminderMinutesBefore")
                         .HasColumnType("integer")
                         .HasColumnName("lesson_reminder_minutes_before");
+
+                    b.Property<bool>("SameDayReminderEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("same_day_reminder_enabled");
+
+                    b.Property<TimeOnly>("SameDayReminderTime")
+                        .HasColumnType("time without time zone")
+                        .HasColumnName("same_day_reminder_time");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
