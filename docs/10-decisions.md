@@ -741,6 +741,14 @@ Kullanıcı: "Bugün alt tarafı boş, tasarım olarak neler ekleyebiliriz ?", �
 - **BE2** Bitmiş, yoklaması alınmış, iptal edilmiş ve taşınmış dersler listelenmez; süren ders "Şu an" yazar. Sayılar hafta özetiyle aynı kurala uyar. Grup dersi tek satırdır. 8 satırdan uzunsa katlanır.
 - **BE3** "Yanıt yok" uyarı rengi taşımaz: hatırlatma derse yakın gider (BA), günün çoğunda yanıt olmaması olağandır.
 
+## BF - Ayarlar sayfası satır satır (2026-12-23)
+
+Kullanıcı: "ayarlar tasarımı smart şekilde revize et. Kullanışlı değil". Sorun: yılda bir kullanılan şifre ve ad formları hep açık duruyordu, sayfa uzundu, satırlar durumu söylemiyordu.
+
+- **BF1** Her satır şu anki değeri gösterir (ad, numara, son yedek, sıradaki bakım, bekleyen bildirim). Form yalnızca "Değiştir" denince satırın altında açılır, aynı anda tek form açıktır. Gruplar: Hesabım, Bildirimler, Okul (yönetici) ya da Uygun günlerim (öğretmen), Yardım. Geniş ekranda iki sütun, telefonda bu sırayla tek sütun. Zorunlu şifre değişimi en üstte açık kart olarak kalır (BD2).
+- **BF2** Bildirimlerim ayrı sayfa değil, Ayarlar'ın içindeki Bildirimler kartıdır (BD1'in bu maddesini değiştirir). `/dashboard/my-notifications` Ayarlar'a yönlenir.
+- **BF3** Enstrüman bakımı listesi ve formu `/dashboard/settings/maintenance` sayfasına taşındı; Ayarlar'da yalnızca sıradaki bakım görünür.
+
 ## Master prompt'un "Required First Response" listesiyle eşleme
 
 | Master prompt maddesi | Karşılığı |

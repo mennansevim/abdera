@@ -60,9 +60,9 @@ export function TeacherAvailabilityDays({ teacherId, enabled = true, self = fals
     <div className={self || embedded ? "" : "mt-3 border-t border-[var(--line)] pt-3"}>
       {!self && <p className="text-meta font-bold">Uygun günler</p>}
       {isLoading ? (
-        <div className="mt-2 flex flex-wrap gap-1.5">{AVAILABILITY_DAYS.map((day) => <div key={day.key} className="skeleton h-11 w-14 rounded-lg" />)}</div>
+        <div className={`${self ? "" : "mt-2 "}flex flex-wrap gap-1.5`}>{AVAILABILITY_DAYS.map((day) => <div key={day.key} className="skeleton h-11 w-14 rounded-lg" />)}</div>
       ) : (
-        <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Uygun günler">
+        <div className={`${self ? "" : "mt-2 "}flex flex-wrap gap-1.5`} role="group" aria-label="Uygun günler">
           {AVAILABILITY_DAYS.map((day) => {
             const active = rowsByDay.has(day.key);
             const busy = pendingDay === day.key;

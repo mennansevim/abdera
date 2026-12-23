@@ -8,19 +8,16 @@ const MAX_LENGTH = 100;
 
 // Kullanıcı yalnızca kendi görünen adını değiştirir (PUT /api/auth/me/display-name).
 // Alan boş kaydedilemez; seçilmiş adı kaldırmak için ayrı "Varsayılana dön" düğmesi null gönderir.
-export function DisplayNameForm({ me }: { me: Me }) {
+export function DisplayNameForm({ me, onDone }: { me: Me; onDone: () => void }) {
   const update = useUpdateDisplayName();
   const [value, setValue] = useState(me.displayName ?? "");
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
 
   async function save(displayName: string | null) {
     setError(null);
-    setSaved(false);
     try {
       await update.mutateAsync({ displayName });
-      if (displayName === null) setValue("");
-      setSaved(true);
+      onDone();
     } catch (err) {
       if (err instanceof ApiError) {
         const fieldError = Object.values(err.errors ?? {}).flat()[0];
@@ -42,15 +39,16 @@ export function DisplayNameForm({ me }: { me: Me }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="grid gap-3">
-      <label className="form-label">Görünen ad
+    <form onSubmit={handleSubmit} className="grid max-w-sm gap-3">
+      <label className="form-label">Sana nasıl seslenelim?
         <input
           type="text"
           required
           maxLength={MAX_LENGTH}
           value={value}
-          onChange={(e) => { setValue(e.target.value); setSaved(false); }}
-          className="field block text-sm sm:max-w-sm"
+          onChange={(e) => setValue(e.target.value)}
+          autoFocus
+          className="field text-sm"
           placeholder="Örn. Ayşe Kaya"
           autoComplete="name"
         />
@@ -66,7 +64,6 @@ export function DisplayNameForm({ me }: { me: Me }) {
         )}
       </div>
       {error && <p role="alert" className="text-sm font-semibold text-[var(--danger-strong)]">{error}</p>}
-      {saved && <p role="status" className="rounded-xl bg-[var(--success-soft)] px-3 py-2.5 text-sm font-semibold text-[var(--success-strong)]">Görünen adın güncellendi.</p>}
     </form>
   );
 }

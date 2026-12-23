@@ -39,7 +39,7 @@ export function ChangePasswordForm({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="grid gap-3 sm:grid-cols-3">
+    <form onSubmit={handleSubmit} className="grid max-w-sm gap-3">
       <label className="form-label">Mevcut şifre
         <input
           type="password"
@@ -72,10 +72,10 @@ export function ChangePasswordForm({ onDone }: { onDone: () => void }) {
           autoComplete="new-password"
         />
       </label>
-      <button type="submit" disabled={changePassword.isPending} className="btn btn-primary justify-self-start sm:col-span-3">
+      <button type="submit" disabled={changePassword.isPending} className="btn btn-primary justify-self-start">
         {changePassword.isPending ? "Kaydediliyor…" : "Şifreyi değiştir"}
       </button>
-      {error && <p role="alert" className="text-sm font-semibold text-[var(--danger-strong)] sm:col-span-3">{error}</p>}
+      {error && <p role="alert" className="text-sm font-semibold text-[var(--danger-strong)]">{error}</p>}
     </form>
   );
 }

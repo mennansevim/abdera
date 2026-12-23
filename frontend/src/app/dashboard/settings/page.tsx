@@ -1,32 +1,97 @@
 "use client";
 
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useState, useSyncExternalStore, type FormEvent } from "react";
-import { Icon } from "@/components/icons";
-import { AddButton, FormActions, FormMessage, Modal, PageHeader, SectionHeader } from "@/components/ui";
+import { Suspense, useState, useSyncExternalStore } from "react";
 import { TeacherAvailabilityDays } from "@/components/teacher-availability-days";
-import { ApiError } from "@/lib/api";
+import { Badge, PageHeader, Panel, Segmented } from "@/components/ui";
+import type { Me } from "@/lib/api";
+import { useAwaitingMe, useBugReports } from "@/lib/bug-reports";
 import { applyFontSizePreference, FONT_SIZE_CHANGE_EVENT, readFontSizePreference, type FontSizePreference } from "@/lib/font-size";
-import { useInstruments, useInstrumentMaintenanceSettings, useRunDueMaintenanceReminders, useSaveInstrumentMaintenanceSetting } from "@/lib/people";
-import { useMe } from "@/lib/use-auth";
+import { useSystemHealth } from "@/lib/ops";
+import { useInstrumentMaintenanceSettings } from "@/lib/people";
+import { meDisplayName, meInitials, useMe } from "@/lib/use-auth";
 import { ChangePasswordForm } from "../change-password-form";
 import { DisplayNameForm } from "../display-name-form";
-import { BUG_REPORT_HREF, settingsPagesFor } from "./settings-pages";
+import { NotificationSettings } from "./notification-settings";
+import { EditableRow, LinkRow } from "./setting-row";
+import { BUG_REPORT_HREF } from "./settings-pages";
 
-const FONT_SIZE_OPTIONS: Array<{ value: FontSizePreference; label: string; detail: string }> = [
-  { value: "small", label: "Küçük", detail: "Daha kompakt" },
-  { value: "standard", label: "Standart", detail: "Önerilen" },
-  { value: "large", label: "Büyük", detail: "Daha rahat okuma" },
+const FONT_SIZE_OPTIONS: Array<{ value: FontSizePreference; label: string }> = [
+  { value: "small", label: "Küçük" },
+  { value: "standard", label: "Standart" },
+  { value: "large", label: "Büyük" },
 ];
 
+type Editing = "name" | "password" | "phone" | null;
+
+// Ayarlar (docs/10-decisions.md BF): her satır şu anki değeri gösterir, form yalnızca istenince
+// ve yerinde açılır. Aynı anda tek form açıktır.
 // useSearchParams App Router'da bir Suspense sınırı ister.
 export default function SettingsPage() {
   return <Suspense><SettingsScreen /></Suspense>;
 }
 
 function SettingsScreen() {
+  const { data: me } = useMe();
+  if (!me) return null;
+  return <SettingsContent me={me} />;
+}
+
+function SettingsContent({ me }: { me: Me }) {
+  const [editing, setEditing] = useState<Editing>(null);
+  const isAdmin = me.role === "Admin";
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-3 xl:max-w-6xl">
+      <PageHeader title="Ayarlar" />
+      <RequiredPasswordCard me={me} />
+      <div className="grid items-start gap-3 xl:grid-cols-2">
+        <div className="min-w-0 space-y-3">
+          <AccountPanel me={me} editing={editing} onEditingChange={setEditing} />
+          <NotificationSettings editingPhone={editing === "phone"} onEditingPhoneChange={(open) => setEditing(open ? "phone" : null)} />
+        </div>
+        <div className="min-w-0 space-y-3">
+          {/* Öğretmen kendi uygunluk penceresini buradan açıp kapatır (docs/10-decisions.md K1).
+              Öğretmenler ekranı Admin'e özel olduğu için öğretmenin ulaşabildiği tek yüzey
+              Ayarlar; yönetici aynı denetimi öğretmen kartından kullanır. */}
+          {me.role === "Teacher" && me.teacherId && (
+            <Panel title="Uygun günlerim" meta="Kapalı güne ders yerleştirilmez">
+              <TeacherAvailabilityDays teacherId={me.teacherId} self />
+            </Panel>
+          )}
+          {isAdmin && <SchoolPanel />}
+          <HelpPanel isAdmin={isAdmin} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Geçici şifreyle gelen kişi buraya yönlendirilir (login/page.tsx, BD2): form en üstte ve açık
+// durur. Gösterilip gösterilmeyeceği ekran açılırken bir kez seçilir ki kayıttan sonra
+// "Şifren güncellendi" yazısı kartla birlikte kaybolmasın.
+function RequiredPasswordCard({ me }: { me: Me }) {
+  const { refetch } = useMe();
+  const [show] = useState(me.mustChangePassword);
   const [saved, setSaved] = useState(false);
+  if (!show) return null;
+
+  return (
+    <Panel title="Kalıcı şifreni belirle">
+      {saved ? (
+        <p role="status" className="text-sm font-semibold text-[var(--success-strong)]">Şifren güncellendi.</p>
+      ) : (
+        <>
+          <p className="mb-3 text-sm">Geçici şifreyle girdin. Güvenliğin için önce kendi şifreni belirle.</p>
+          <ChangePasswordForm onDone={() => { setSaved(true); void refetch(); }} />
+        </>
+      )}
+    </Panel>
+  );
+}
+
+function AccountPanel({ me, editing, onEditingChange }: { me: Me; editing: Editing; onEditingChange: (editing: Editing) => void }) {
+  const [saved, setSaved] = useState<"name" | "password" | null>(null);
   const fontSize = useSyncExternalStore(
     (onStoreChange) => {
       window.addEventListener(FONT_SIZE_CHANGE_EVENT, onStoreChange);
@@ -35,243 +100,112 @@ function SettingsScreen() {
     readFontSizePreference,
     () => "standard" as FontSizePreference,
   );
-  const { data: me, refetch } = useMe();
-  const passwordChangeRequired = me?.mustChangePassword ?? false;
-  // Geçici şifreyle gelen kişi buraya yönlendirilir (login/page.tsx): form ilk ekranda dursun.
-  // Yer, ekran açılırken bir kez seçilir ki "Şifren güncellendi" yazısı kayıtla aşağı kaçmasın.
-  const [passwordFirst] = useState(passwordChangeRequired);
 
-  function changeFontSize(value: FontSizePreference) {
-    applyFontSizePreference(value);
-    setSaved(false);
+  function finish(row: "name" | "password") {
+    onEditingChange(null);
+    setSaved(row);
   }
 
-  const passwordSection = (
-    <section className="app-card overflow-hidden">
-      <div className="border-b border-[var(--line)] px-4 py-2.5">
-        <SectionHeader title="Şifre değiştir" description="Mevcut şifreni ve en az 8 karakterli yeni şifreni gir." />
-      </div>
-      <div className="p-4">
-        {passwordChangeRequired && (
-          <p className="mb-4 rounded-xl bg-[var(--warning-soft)] px-3 py-2.5 text-sm font-semibold text-[var(--warning-strong)]">
-            Güvenliğin için önce kalıcı bir şifre belirlemelisin.
-          </p>
-        )}
-        <ChangePasswordForm onDone={() => { setSaved(true); void refetch(); }} />
-        {saved && <p role="status" className="mt-4 rounded-xl bg-[var(--success-soft)] px-3 py-2.5 text-sm font-semibold text-[var(--success-strong)]">Şifren güncellendi.</p>}
-      </div>
-    </section>
-  );
-
-  return (
-    <div className="mx-auto max-w-4xl space-y-3">
-      <PageHeader title="Ayarlar" description="Hesabın, görünüm, bildirimler ve sistem." />
-
-      {passwordFirst && passwordSection}
-
-      {me && <SettingsPageList isAdmin={me.role === "Admin"} />}
-
-      {me && (
-        <section className="app-card overflow-hidden">
-          <div className="border-b border-[var(--line)] px-4 py-2.5">
-            <SectionHeader title="Görünen ad" description="Menüde ve karşılama ekranında sana bu adla seslenilir. Yalnızca senin hesabını etkiler." />
-          </div>
-          <div className="p-4">
-            <DisplayNameForm me={me} />
-          </div>
-        </section>
-      )}
-
-      {!passwordFirst && passwordSection}
-
-      <section className="app-card overflow-hidden">
-        <div className="border-b border-[var(--line)] px-4 py-2.5">
-          <SectionHeader title="Yazı boyutu" description="Uygulamadaki yazıları ve aralıkları birlikte ölçekler; seçim bu tarayıcıda saklanır." />
-        </div>
-        <div className="p-4">
-          <div className="grid gap-2 sm:grid-cols-3" role="group" aria-label="Yazı boyutu seçimi">
-            {FONT_SIZE_OPTIONS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={fontSize === option.value}
-                onClick={() => changeFontSize(option.value)}
-                className={`pressable rounded-xl border-2 px-3 py-3 text-left ${fontSize === option.value ? "border-[var(--brand)] bg-[var(--brand-soft)]" : "border-[var(--line)] bg-white hover:border-[var(--brand)]/50"}`}
-              >
-                <span className="block text-sm font-bold">{option.label}</span>
-                <span className="mt-0.5 block text-[.75rem] text-[var(--muted)]">{option.detail}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Öğretmen kendi uygunluk penceresini buradan açıp kapatır (docs/10-decisions.md K1).
-          Öğretmenler ekranı Admin'e özel olduğu için (app-header.tsx menüden de kaldırıyor)
-          öğretmenin ulaşabildiği tek yüzey Ayarlar; yönetici aynı denetimi Öğretmenler
-          ekranındaki öğretmen kartından kullanır. */}
-      {me?.role === "Teacher" && me.teacherId && (
-        <section className="app-card overflow-hidden">
-          <div className="border-b border-[var(--line)] px-4 py-2.5">
-            <SectionHeader title="Uygun günlerim" description="Ders programı ve telafi önerileri bu günleri kullanır; bir günü kapatmak o güne ders yerleştirilmesini engeller." />
-          </div>
-          <div className="p-4">
-            <TeacherAvailabilityDays teacherId={me.teacherId} self />
-          </div>
-        </section>
-      )}
-
-      {me?.role === "Admin" && <MaintenanceSettingsPanel />}
-    </div>
-  );
-}
-
-// Menünün eski "Sistem" bölümü (docs/10-decisions.md BD1).
-function SettingsPageList({ isAdmin }: { isAdmin: boolean }) {
-  const fromPath = useSearchParams().get("from");
-  return (
-    <nav aria-label="Ayar sayfaları" className="app-card overflow-hidden">
-      <ul className="divide-y divide-[var(--line)]">
-        {settingsPagesFor(isAdmin).map((page) => (
-          <li key={page.href}>
-            <Link
-              href={page.href === BUG_REPORT_HREF && fromPath ? `${page.href}?from=${encodeURIComponent(fromPath)}` : page.href}
-              className="pressable flex min-h-14 items-center gap-3 px-4 py-2.5 hover:bg-[var(--surface-muted)]"
-            >
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--brand-soft)] text-[var(--brand-strong)]"><Icon name={page.icon} className="h-4 w-4" /></span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-bold">{page.label}</span>
-                <span className="text-meta block">{page.description}</span>
-              </span>
-              <Icon name="chevron" className="h-4 w-4 shrink-0 text-[var(--muted)]" />
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  );
-}
-
-function MaintenanceSettingsPanel() {
-  const { data: settings } = useInstrumentMaintenanceSettings();
-  const runDue = useRunDueMaintenanceReminders();
-  const [showForm, setShowForm] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  async function runReminders() {
-    setError(null);
-    try {
-      const result = await runDue.mutateAsync();
-      setMessage(`${result.dueSettingCount} zamanı gelen ayar işlendi; rızası açık veliler için ${result.scheduledCount} bildirim sıraya alındı.`);
-    } catch (err) {
-      setMessage(null);
-      setError(err instanceof ApiError ? (err.detail ?? err.title) : "Zamanı gelenler sıraya alınamadı.");
-    }
+  function toggle(row: "name" | "password", open: boolean) {
+    setSaved(null);
+    onEditingChange(open ? row : null);
   }
 
   return (
-    <section className="app-card overflow-hidden">
-      <div className="border-b border-[var(--line)] px-4 py-2.5">
-        <SectionHeader
-          title="Enstrüman bakımı"
-          description="Bakım türü, dönem ve kanal enstrüman bazında yönetilir; WhatsApp kuyruğuna yalnız rızası açık veliler eklenir."
-          actions={
-            <>
-              <button type="button" onClick={() => void runReminders()} disabled={runDue.isPending} className="btn btn-quiet">Zamanı gelenleri sırala</button>
-              <AddButton label="Bakım ayarı ekle" onClick={() => setShowForm(true)} />
-            </>
-          }
-        />
-        {message && <p role="status" className="text-meta mt-3">{message}</p>}
-        {error && <div className="mt-3"><FormMessage tone="error">{error}</FormMessage></div>}
-      </div>
-
+    <Panel title="Hesabım" flush>
       <div className="divide-y divide-[var(--line)]">
-        {settings?.map((setting) => (
-          <article key={setting.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-            <div className="min-w-0">
-              <p className="text-sm font-bold">{setting.instrumentName} · {setting.maintenanceType}</p>
-              <p className="text-meta mt-0.5">
-                Her {setting.periodDays} gün · {setting.notificationPreference === "WhatsApp" ? "WhatsApp" : "Bildirim yok"} · {setting.consentingGuardianCount} rızası açık veli · sonraki {new Date(setting.nextReminderAt).toLocaleDateString("tr-TR")}
-              </p>
-            </div>
-            <span className={`shrink-0 rounded-full px-2 py-1 text-[.75rem] font-bold ${setting.isEnabled ? "bg-[var(--success-soft)] text-[var(--success-strong)]" : "bg-[var(--surface-muted)] text-[var(--muted)]"}`}>{setting.isEnabled ? "Etkin" : "Kapalı"}</span>
-          </article>
-        ))}
-        {!settings?.length && <p className="text-meta px-4 py-6 text-center">Henüz bakım ayarı yok.</p>}
+        <EditableRow
+          leading={<span aria-hidden className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--brand-soft)] text-sm font-bold text-[var(--brand-strong)]">{meInitials(me)}</span>}
+          label={meDisplayName(me)}
+          value={<><span className="block truncate" title={me.email}>{me.email}</span>{me.role === "Admin" ? "Yönetici" : "Öğretmen"}</>}
+          message={saved === "name" ? "Görünen adın güncellendi." : null}
+          editLabel="Adı değiştir"
+          open={editing === "name"}
+          onOpenChange={(open) => toggle("name", open)}
+        >
+          <DisplayNameForm me={me} onDone={() => finish("name")} />
+        </EditableRow>
+        {!me.mustChangePassword && (
+          <EditableRow
+            label="Şifre"
+            message={saved === "password" ? "Şifren güncellendi." : null}
+            open={editing === "password"}
+            onOpenChange={(open) => toggle("password", open)}
+          >
+            <ChangePasswordForm onDone={() => finish("password")} />
+          </EditableRow>
+        )}
+        <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5">
+          <div className="min-w-0">
+            <p className="text-sm font-bold">Yazı boyutu</p>
+            <p className="text-meta">Yalnızca bu cihazda geçerli</p>
+          </div>
+          <Segmented label="Yazı boyutu" options={FONT_SIZE_OPTIONS} value={fontSize} onChange={applyFontSizePreference} />
+        </div>
       </div>
-
-      <Modal open={showForm} title="Bakım ayarı ekle" onClose={() => setShowForm(false)} size="sm">
-        <MaintenanceSettingForm onClose={() => setShowForm(false)} />
-      </Modal>
-    </section>
+    </Panel>
   );
 }
 
-function MaintenanceSettingForm({ onClose }: { onClose: () => void }) {
-  const { data: instruments } = useInstruments();
-  const save = useSaveInstrumentMaintenanceSetting();
-  const [instrumentId, setInstrumentId] = useState("");
-  const [maintenanceType, setMaintenanceType] = useState("");
-  const [periodDays, setPeriodDays] = useState("180");
-  // datetime-local yerel saat bekler; toISOString UTC verip saati 3 saat geri gösterirdi.
-  const [nextReminderAt, setNextReminderAt] = useState(() => {
-    const date = new Date();
-    const pad = (value: number) => String(value).padStart(2, "0");
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-  });
-  const [enabled, setEnabled] = useState(true);
-  const [preference, setPreference] = useState<"None" | "WhatsApp">("WhatsApp");
-  const [error, setError] = useState<string | null>(null);
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    setError(null);
-    try {
-      await save.mutateAsync({
-        instrumentId: instrumentId || instruments?.[0]?.id || "",
-        maintenanceType,
-        periodDays: Number(periodDays),
-        isEnabled: enabled,
-        notificationPreference: preference,
-        nextReminderAt: new Date(nextReminderAt).toISOString(),
-      });
-      onClose();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.detail ?? err.title : "Bakım ayarı kaydedilemedi.");
-    }
-  }
+function SchoolPanel() {
+  const { data: health } = useSystemHealth();
+  const { data: maintenance } = useInstrumentMaintenanceSettings();
+  const next = maintenance
+    ?.filter((setting) => setting.isEnabled)
+    .sort((a, b) => a.nextReminderAt.localeCompare(b.nextReminderAt))[0];
 
   return (
-    <form onSubmit={submit} className="space-y-3.5">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="form-label">Enstrüman
-          <select value={instrumentId || instruments?.[0]?.id || ""} onChange={(event) => setInstrumentId(event.target.value)} className="field text-sm">
-            {instruments?.map((instrument) => <option key={instrument.id} value={instrument.id}>{instrument.name}</option>)}
-          </select>
-        </label>
-        <label className="form-label">Bakım türü
-          <input value={maintenanceType} onChange={(event) => setMaintenanceType(event.target.value)} required maxLength={200} placeholder="Örn. piyano akordu" className="field text-sm" />
-        </label>
-        <label className="form-label">Dönem (gün)
-          <input type="number" min="1" max="3650" value={periodDays} onChange={(event) => setPeriodDays(event.target.value)} required className="field text-sm" />
-        </label>
-        <label className="form-label">Sonraki tarih
-          <input type="datetime-local" value={nextReminderAt} onChange={(event) => setNextReminderAt(event.target.value)} required className="field text-sm" />
-        </label>
-        <label className="form-label">Bildirim
-          <select value={preference} onChange={(event) => setPreference(event.target.value as "None" | "WhatsApp")} className="field text-sm">
-            <option value="WhatsApp">WhatsApp</option>
-            <option value="None">Bildirim yok</option>
-          </select>
-        </label>
-        <label className="flex min-h-11 items-center gap-2 self-end text-xs font-semibold">
-          <input type="checkbox" className="h-5 w-5 shrink-0 accent-[var(--brand)]" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} /> Etkin
-        </label>
+    <Panel title="Okul" flush>
+      <div className="divide-y divide-[var(--line)]">
+        <LinkRow href="/dashboard/settings/import" icon="download" label="Excel ile aktar" status="Öğrenci, veli ve ödemeleri toplu al ya da indir" />
+        <LinkRow
+          href="/dashboard/backups"
+          icon="database"
+          label="Yedekleme"
+          status={health && backupStatus(health.providers.backup === "Disabled", health.lastSuccessfulBackupAt)}
+          badge={health && health.level !== "Healthy" && (
+            <Badge tone={health.level === "Unhealthy" ? "danger" : "warning"}>{health.level === "Unhealthy" ? "Sorun var" : "Dikkat gerekiyor"}</Badge>
+          )}
+        />
+        <LinkRow
+          href="/dashboard/settings/maintenance"
+          icon="music"
+          label="Enstrüman bakımı"
+          status={maintenance && (next ? `Sıradaki: ${next.instrumentName}, ${next.maintenanceType} · ${shortDate(new Date(next.nextReminderAt))}` : "Etkin hatırlatma yok")}
+        />
       </div>
-      {error && <FormMessage tone="error">{error}</FormMessage>}
-      <FormActions onCancel={onClose} submitLabel="Ayarı kaydet" pending={save.isPending} disabled={!instruments?.length} />
-    </form>
+    </Panel>
   );
+}
+
+function HelpPanel({ isAdmin }: { isAdmin: boolean }) {
+  const fromPath = useSearchParams().get("from");
+  const { data: awaiting } = useAwaitingMe();
+  const newCount = useBugReports(["New"], 1, isAdmin).data?.counts.new ?? 0;
+
+  return (
+    <Panel title="Yardım" flush>
+      <LinkRow
+        href={fromPath ? `${BUG_REPORT_HREF}?from=${encodeURIComponent(fromPath)}` : BUG_REPORT_HREF}
+        icon="bug"
+        label="Hata bildir"
+        status={awaiting?.length ? `${awaiting.length} bildirimin senden yanıt bekliyor` : "Çalışmayan bir şeyi ya da önerini yaz"}
+        badge={newCount > 0 && <Badge tone="brand">{newCount} yeni</Badge>}
+      />
+    </Panel>
+  );
+}
+
+function shortDate(date: Date) {
+  return date.toLocaleDateString("tr-TR", { day: "numeric", month: "short" });
+}
+
+function backupStatus(disabled: boolean, lastSuccessAt: string | null) {
+  if (disabled) return "Yedekleme kapalı";
+  if (!lastSuccessAt) return "Henüz yedek alınmadı";
+  const date = new Date(lastSuccessAt);
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const day = date.toDateString() === new Date().toDateString() ? "bugün" : date.toDateString() === yesterday.toDateString() ? "dün" : shortDate(date);
+  return `Son yedek ${day} ${date.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}`;
 }
