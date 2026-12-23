@@ -63,6 +63,13 @@ public class LessonReminderPlanTests
         Assert.Throws<ValidationFailedException>(() => settings.Update(60, true, true, null, DayBefore, true, true, new TimeOnly(20, 30)));
     }
 
+    // BA7: ekranda ayrı aç/kapa yok - iki kutu da boş kaydedilince otomasyon kapanır.
+    [Fact]
+    public void Clearing_both_reminders_is_accepted_when_automation_is_turned_off()
+    {
+        Assert.Equal("", Describe("18:00", Settings(sameDay: false, beforeLesson: false, enabled: false)));
+    }
+
     [Fact]
     public void Fields_an_older_client_does_not_send_stay_as_they_were()
     {

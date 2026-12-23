@@ -90,10 +90,8 @@ Gövdede geçip bildirimin üretmediği bir ad varsa job gönderilmeden `FAILED`
 metni hangi adın eksik olduğunu söyler.
 
 Meta kısıtı: quick-reply buton metni ≤20 karakter, en fazla 3 buton — üçü de sınırın altında
-("Geç kalacağım" 14 karakter). Üçüncü buton admin panelden (Mesaj Merkezi > Şablonlar ve
-otomasyon) kapatılabilir (`NotificationAutomationSettings.AllowAttendingLateResponse`) - kapalıyken
-yalnızca ilk iki buton (index 0/1) gönderilir, üçüncüsü şablonun kendisinde tanımlı kalsa bile
-payload override edilmediği için tıklanırsa imza doğrulaması zaten geçersiz olur.
+("Geç kalacağım" 14 karakter). Üç buton da her zaman gönderilir; panelde
+kapatma seçeneği yoktur (`docs/10-decisions.md` BA7).
 
 ### Ders programı değişikliği — `lesson_rescheduled` şablonuyla
 

@@ -158,12 +158,10 @@ function AutomationSettings() {
   const { data: settings, isLoading } = useAutomationSettings();
   const update = useUpdateAutomationSettings();
 
-  const [enabled, setEnabled] = useState(true);
   const [beforeLesson, setBeforeLesson] = useState(true);
   const [minutes, setMinutes] = useState("60");
   const [sameDay, setSameDay] = useState(false);
   const [sameDayTime, setSameDayTime] = useState("12:00");
-  const [allowLate, setAllowLate] = useState(true);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadedOnce, setLoadedOnce] = useState(false);
@@ -171,14 +169,14 @@ function AutomationSettings() {
   // Sunucudan gelen değerler yerel state'e yalnızca bir kez (ilk yüklemede) yansıtılır -
   // sonrasında admin form üzerinde düzenlerken sunucu yeniden fetch olursa üzerine yazmasın.
   if (settings && !loadedOnce) {
-    setEnabled(settings.isEnabled);
-    setBeforeLesson(settings.beforeLessonReminderEnabled);
+    setBeforeLesson(settings.isEnabled && settings.beforeLessonReminderEnabled);
     setMinutes(String(settings.lessonReminderMinutesBefore));
-    setSameDay(settings.sameDayReminderEnabled);
+    setSameDay(settings.isEnabled && settings.sameDayReminderEnabled);
     setSameDayTime(settings.sameDayReminderTime.slice(0, 5));
-    setAllowLate(settings.allowAttendingLateResponse);
     setLoadedOnce(true);
   }
+
+  const anySelected = beforeLesson || sameDay;
 
   async function save() {
     setError(null);
@@ -186,8 +184,9 @@ function AutomationSettings() {
     try {
       await update.mutateAsync({
         lessonReminderMinutesBefore: Number(minutes),
-        isEnabled: enabled,
-        allowAttendingLateResponse: allowLate,
+        // Ayrı bir aç/kapa yok: iki kutu da boşsa hatırlatma gitmez (docs/10-decisions.md BA7).
+        isEnabled: anySelected,
+        allowAttendingLateResponse: true,
         beforeLessonReminderEnabled: beforeLesson,
         sameDayReminderEnabled: sameDay,
         sameDayReminderTime: `${sameDayTime}:00`,
@@ -198,24 +197,18 @@ function AutomationSettings() {
     }
   }
 
-  const noneSelected = enabled && !beforeLesson && !sameDay;
   const timeRow = "flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl border border-[var(--line)] bg-white px-3 py-2";
   const timeLabel = "flex min-h-11 items-center gap-2 text-sm font-semibold";
   const checkbox = "h-5 w-5 shrink-0 accent-[var(--brand)]";
 
   return (
     <section className="app-card space-y-4 p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-title">Otomatik gönderim ayarları</h2>
-          <p className="text-meta mt-1">Ders hatırlatmasının veliye gün içinde ne zaman gideceğini belirle.</p>
-        </div>
-        <label className="flex min-h-11 items-center gap-2 text-xs font-semibold text-[var(--muted)]">
-          <input type="checkbox" className={checkbox} checked={enabled} onChange={(event) => setEnabled(event.target.checked)} disabled={isLoading} /> Otomatik gönder
-        </label>
+      <div>
+        <h2 className="text-title">Otomatik gönderim ayarları</h2>
+        <p className="text-meta mt-1">Ders hatırlatmasının veliye gün içinde ne zaman gideceğini belirle.</p>
       </div>
 
-      <fieldset className="space-y-2" disabled={isLoading || !enabled}>
+      <fieldset className="space-y-2" disabled={isLoading}>
         <legend className="mb-2 text-xs font-semibold text-[var(--muted)]">Hatırlatma zamanı</legend>
         <div className="grid gap-2 lg:grid-cols-2">
           <div className={timeRow}>
@@ -231,10 +224,10 @@ function AutomationSettings() {
             </select>
           </div>
         </div>
-        {enabled && !isLoading && (
-          <p className={`text-xs leading-relaxed ${noneSelected ? "font-semibold text-[var(--danger-strong)]" : "text-[var(--muted)]"}`}>
-            {noneSelected
-              ? "En az bir hatırlatma zamanı seç ya da otomatik gönderimi kapat."
+        {!isLoading && (
+          <p className="text-xs leading-relaxed text-[var(--muted)]">
+            {!anySelected
+              ? "Hiçbiri seçili değil: veliye ders hatırlatması gitmez."
               : sameDay && beforeLesson
                 ? `Veliye ders günü (${sameDayTime}) sorulur; yanıt vermezse dersten ${minutes} dakika önce bir kez daha hatırlatılır. İki mesajın arası 2 saatten az kalacaksa yalnızca dersten önceki gider.`
                 : sameDay
@@ -244,19 +237,11 @@ function AutomationSettings() {
         )}
       </fieldset>
 
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="space-y-2">
-          <p className="text-xs font-semibold text-[var(--muted)]">Çoktan seçmeli cevaplar</p>
-          <div className="flex flex-wrap gap-2">
-            <span className="inline-flex items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface-muted)] px-3 py-2 text-xs text-[var(--muted)]">Geliyorum</span>
-            <label className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--line)] bg-white px-3 py-2 text-xs"><input type="checkbox" className={checkbox} checked={allowLate} onChange={(event) => setAllowLate(event.target.checked)} disabled={isLoading} /> Geç kalacağım</label>
-            <span className="inline-flex items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface-muted)] px-3 py-2 text-xs text-[var(--muted)]">Gelemiyorum</span>
-          </div>
-        </div>
-        <button type="button" onClick={save} disabled={isLoading || update.isPending || noneSelected} className="pressable min-h-11 rounded-xl bg-[var(--brand)] px-4 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">{update.isPending ? "Kaydediliyor…" : "Ayarları kaydet"}</button>
+      <div className="flex justify-end">
+        <button type="button" onClick={save} disabled={isLoading || update.isPending} className="pressable min-h-11 rounded-xl bg-[var(--brand)] px-4 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">{update.isPending ? "Kaydediliyor…" : "Ayarları kaydet"}</button>
       </div>
       {error && <p role="alert" className="text-sm font-semibold text-[var(--danger-strong)]">{error}</p>}
-      {saved && <p role="status" className="text-sm font-semibold text-[var(--success-strong)]">Otomasyon ayarı kaydedildi. {enabled ? "Bekleyen ders hatırlatmaları buna göre güncellendi." : "Bekleyen ders hatırlatmaları iptal edildi."}</p>}
+      {saved && <p role="status" className="text-sm font-semibold text-[var(--success-strong)]">Otomasyon ayarı kaydedildi. {anySelected ? "Bekleyen ders hatırlatmaları buna göre güncellendi." : "Bekleyen ders hatırlatmaları iptal edildi."}</p>}
     </section>
   );
 }

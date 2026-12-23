@@ -706,6 +706,7 @@ Saha isteği: "60 dk önceden giden bildirim öğlen gitsin". Kullanıcı: "yar�
 - **BA4** Ders günü hatırlatması ayrı bir job tipidir (`LessonReminderSameDay`), `UNIQUE (type, reference_type, reference_id)` değişmedi. Şablon aynı: `lesson_reminder_rsvp`, yeni Meta onayı gerekmez.
 - **BA5** Ayar kaydedilince ileri tarihli tüm derslerin bekleyen hatırlatmaları yeni ayara eşitlenir (`SyncLessonRemindersAsync`). Otomasyonu kapatıp açmak da artık mevcut derslerin hatırlatmasını geri kurar; önceden yalnızca yeni üretilen dersler alıyordu.
 - **BA6** Telafi dersi planlanınca da hatırlatma kurulur; önceden yalnızca "telafi onaylandı" gidiyordu.
+- **BA7** (2026-12-23, kullanıcı: "bunu kaldır gereksiz, otomatik göndere de gerek yok") "Otomatik gönder" ve "Çoktan seçmeli cevaplar" ekrandan kalktı. İki zaman kutusu da boşsa otomasyon kapalı kaydedilir (`isEnabled = false`), hatırlatma gitmez. Üç yanıt düğmesi her zaman gider; API alanları (`isEnabled`, `allowAttendingLateResponse`) durur.
 
 ## Master prompt'un "Required First Response" listesiyle eşleme
 
