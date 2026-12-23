@@ -487,3 +487,10 @@ notification_automation_settings.weekend_reminder_time time NOT NULL DEFAULT '09
 
 Artık seçilemeyen eski değerler çekilir: dakika 60'a, hafta içi saati 12:00'ye (`Down()` bunları geri
 getirmez). Bekleyen hatırlatmaları migration değil, açılışta bir kez çalışan `LessonReminderResync` taşır.
+
+## Veli talepleri (BI)
+
+**AddGuardianLessonRequests** (`Modules/Scheduling/Persistence/Migrations`): `guardian_lesson_requests`
+tablosu, iki kısmi UNIQUE ve biçim CHECK'i. Mevcut tablolara dokunmaz. `Down()` tabloyu ve içindeki
+talepleri siler. Dikkat: `staff_notifications.type` yeni bir değer alır (`GuardianLessonRequest`); önceki
+sürüme dönüşte eski kod bu satırları okuyamaz, geri dönmeden önce silinmeleri gerekir.

@@ -162,7 +162,7 @@ public static class GuardianPortal
         return Results.Ok(new SetRsvpResponse(lessonId, rsvp.Response, rsvp.RespondedAt!.Value));
     }
 
-    private static async Task EnsureOwnsStudentAsync(Guid guardianId, Guid studentId, AbderaDbContext db)
+    internal static async Task EnsureOwnsStudentAsync(Guid guardianId, Guid studentId, AbderaDbContext db)
     {
         var owns = await db.StudentGuardians.AnyAsync(sg => sg.GuardianId == guardianId && sg.StudentId == studentId);
         if (!owns)

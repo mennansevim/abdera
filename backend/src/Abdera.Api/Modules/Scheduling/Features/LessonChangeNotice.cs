@@ -192,6 +192,6 @@ internal static class LessonChangeNotice
         return $"{culture.DateTimeFormat.GetDayName(day)} {time.ToString("HH:mm", culture)}";
     }
 
-    private static string Format(IClock clock, DateTimeOffset instant) =>
+    internal static string Format(IClock clock, DateTimeOffset instant) =>
         clock.ToSchoolLocal(instant).ToString("d MMMM dddd HH:mm", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"));
 }

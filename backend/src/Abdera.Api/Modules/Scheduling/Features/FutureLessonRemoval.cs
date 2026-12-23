@@ -35,6 +35,7 @@ internal static class FutureLessonRemoval
             .Where(request => lessonIds.Contains(request.LessonId) && request.Status == LessonChangeRequestStatus.Pending)
             .ToListAsync();
         foreach (var request in changeRequests) request.Reject(now);
+        await GuardianLessonRequestCloser.CloseForLessonsAsync(db, lessonIds, now);
 
         // Telafi dersi yapılmayacağı için harcanan hak geri döner; süresi kendi takvimiyle işler.
         var makeupCredits = await db.MakeupCredits

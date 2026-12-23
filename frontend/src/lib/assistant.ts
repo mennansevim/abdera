@@ -166,8 +166,8 @@ export const NAVIGATION_TIPS: Record<string, string[]> = {
     "Çalışılan eser ve ödev aynı formda girilir.",
   ],
   "change-requests": [
-    "Velilerin ve öğretmenlerin ders değişikliği talepleri burada bekler.",
-    "Onaylayınca ders yeni saatine taşınır.",
+    "Velilerin iptal ve telafi, öğretmenlerin saat değişikliği talepleri burada bekler.",
+    "Onaylayınca takvim kendiliğinden değişir.",
   ],
   availability: [
     "Hangi öğretmenin hangi gün ve saatte boş olduğunu gösterir.",

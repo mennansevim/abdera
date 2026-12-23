@@ -195,6 +195,15 @@ public class PersonDeletionFlowTests : IClassFixture<AbderaWebApplicationFactory
         db.PaymentDateCorrections.Add(PaymentDateCorrection.Create(
             correctedPayment.Id, correctedPayment.PaymentDate, correctedPayment.PaymentDate.AddDays(-1), "Geç işlendi",
             DateOnly.MaxValue, await db.Users.Select(u => u.Id).FirstAsync(), DateTimeOffset.UtcNow));
+        // Velinin portaldan açtığı iptal talebi ve yöneticinin zilindeki satırı (BI).
+        var futureLesson = await db.Lessons.FirstAsync(l => lessonIds.Contains(l.Id) && l.StartAt > DateTimeOffset.UtcNow);
+        var guardianRequest = Abdera.Api.Modules.Scheduling.Domain.GuardianLessonRequest.ForCancel(
+            seeded.GuardianId, futureLesson, "Tatildeyiz", DateTimeOffset.UtcNow);
+        db.GuardianLessonRequests.Add(guardianRequest);
+        var guardianRequestNotice = StaffNotification.Create(
+            await db.Users.Select(u => u.Id).FirstAsync(), StaffNotificationType.GuardianLessonRequest, "Veli ders iptali istiyor", "test",
+            GuardianLessonRequests.ReferenceType, guardianRequest.Id, DateTimeOffset.UtcNow);
+        db.StaffNotifications.Add(guardianRequestNotice);
         await db.SaveChangesAsync();
 
         var deleted = await admin.DeleteAsync($"/api/students/{seeded.StudentId}?force=true");
@@ -202,6 +211,8 @@ public class PersonDeletionFlowTests : IClassFixture<AbderaWebApplicationFactory
 
         db.ChangeTracker.Clear();
         Assert.False(await db.Students.AnyAsync(s => s.Id == seeded.StudentId));
+        Assert.False(await db.GuardianLessonRequests.AnyAsync(r => r.StudentId == seeded.StudentId));
+        Assert.False(await db.StaffNotifications.AnyAsync(n => n.Id == guardianRequestNotice.Id));
         Assert.False(await db.Enrollments.AnyAsync(e => enrollmentIds.Contains(e.Id)));
         Assert.False(await db.LessonSeries.AnyAsync(s => seriesIds.Contains(s.Id)));
         Assert.False(await db.Lessons.AnyAsync(l => lessonIds.Contains(l.Id)));

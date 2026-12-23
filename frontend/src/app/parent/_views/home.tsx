@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { Icon, type IconName } from "@/components/icons";
 import { ApiError } from "@/lib/api";
-import { useRespondRsvp, type GuardianBilling, type GuardianLesson, type GuardianMessage, type GuardianRsvpResponse } from "@/lib/guardian";
+import { useRespondRsvp, type GuardianBilling, type GuardianLesson, type GuardianLessonRequest, type GuardianMakeupCredit, type GuardianMessage, type GuardianRsvpResponse } from "@/lib/guardian";
+import { RequestList, canRequestCancel, pendingRequestFor } from "./requests";
 import {
   EmptyCard,
   LoadError,
@@ -33,7 +34,7 @@ function upcoming(lessons: GuardianLesson[] | undefined, today: Date) {
     .sort((a, b) => a.startAt.localeCompare(b.startAt));
 }
 
-export function HomeView({ lessons, lessonsLoading, lessonsError, refetchLessons, messages, messagesLoading, messagesError, billing, billingError, studentId, today, onNavigate }: {
+export function HomeView({ lessons, lessonsLoading, lessonsError, refetchLessons, messages, messagesLoading, messagesError, billing, billingError, requests, onRequestCancel, onRequestMakeup, studentId, today, onNavigate }: {
   lessons: GuardianLesson[] | undefined;
   lessonsLoading: boolean;
   lessonsError: boolean;
@@ -43,6 +44,9 @@ export function HomeView({ lessons, lessonsLoading, lessonsError, refetchLessons
   messagesError: boolean;
   billing: GuardianBilling | undefined;
   billingError: boolean;
+  requests: GuardianLessonRequest[] | undefined;
+  onRequestCancel: (lesson: GuardianLesson) => void;
+  onRequestMakeup: (credit: GuardianMakeupCredit) => void;
   studentId: string | undefined;
   today: Date;
   onNavigate: (target: ParentTarget) => void;
@@ -58,6 +62,7 @@ export function HomeView({ lessons, lessonsLoading, lessonsError, refetchLessons
   const overdue = open.some((item) => item.status === "Overdue");
   const makeups = (billing?.makeupCredits ?? []).filter((credit) => credit.studentId === studentId)
     .sort((a, b) => a.expiresAt.localeCompare(b.expiresAt));
+  const usableMakeup = requests && makeups.find((credit) => !pendingRequestFor(requests, { creditId: credit.id }));
 
   return (
     <div>
@@ -68,7 +73,13 @@ export function HomeView({ lessons, lessonsLoading, lessonsError, refetchLessons
       ) : lessonsError ? (
         <LoadError message="Ders bilgisi yüklenemedi" onRetry={refetchLessons} />
       ) : nextLesson ? (
-        <NextLessonCard lesson={nextLesson} today={today} />
+        <NextLessonCard
+          key={nextLesson.id}
+          lesson={nextLesson}
+          today={today}
+          cancelRequested={!!pendingRequestFor(requests, { lessonId: nextLesson.id })}
+          onRequestCancel={requests && canRequestCancel(nextLesson, today) ? () => onRequestCancel(nextLesson) : undefined}
+        />
       ) : (
         <EmptyCard icon="calendar">Şu an planlanmış yaklaşan bir ders yok.</EmptyCard>
       )}
@@ -97,10 +108,14 @@ export function HomeView({ lessons, lessonsLoading, lessonsError, refetchLessons
               value={makeups.length ? `${makeups.length} ders` : "Yok"}
               tone={makeups.length ? "brand" : "neutral"}
               detail={makeups[0] ? `Son gün ${formatLastDay(makeups[0].expiresAt)}` : "Kullanılabilir hak yok"}
+              ariaLabel="Telafi dersi için saat seç"
+              onClick={usableMakeup ? () => onRequestMakeup(usableMakeup) : undefined}
             />
           </>
         )}
       </div>
+
+      <RequestList requests={requests} studentId={studentId} today={today} />
 
       {laterLessons.length > 0 && (
         <>
@@ -145,7 +160,12 @@ const RSVP_DONE: Record<Exclude<GuardianRsvpResponse, "Unknown">, { text: string
   NotAttending: { text: "Gelemeyeceğinizi bildirdiniz", className: "bg-[var(--danger-soft)] text-[var(--danger-strong)]", icon: "x" },
 };
 
-function NextLessonCard({ lesson, today }: { lesson: GuardianLesson; today: Date }) {
+function NextLessonCard({ lesson, today, cancelRequested, onRequestCancel }: {
+  lesson: GuardianLesson;
+  today: Date;
+  cancelRequested: boolean;
+  onRequestCancel?: () => void;
+}) {
   const respondRsvp = useRespondRsvp();
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -214,6 +234,18 @@ function NextLessonCard({ lesson, today }: { lesson: GuardianLesson; today: Date
             )}
           </>
         )}
+        {cancelRequested ? (
+          <p className="mt-3 flex items-center gap-2 rounded-xl bg-[var(--warning-soft)] px-3 py-2.5 text-sm font-semibold text-[var(--warning-strong)]">
+            <Icon name="clock" className="h-4 w-4 shrink-0" /> İptal talebiniz okulda. Yanıt gelene kadar ders planlı.
+          </p>
+        ) : onRequestCancel && (answer === "NotAttending" && !editing ? (
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <p className="text-sm text-[var(--muted)]">Ders hâlâ planlı. İptal edilmesini de isteyebilirsiniz.</p>
+            <button type="button" onClick={onRequestCancel} className="pressable min-h-11 shrink-0 rounded-xl border border-[var(--line)] px-4 text-sm font-bold text-[var(--brand-strong)]">İptal iste</button>
+          </div>
+        ) : (
+          <button type="button" onClick={onRequestCancel} className="pressable mt-1 min-h-11 w-full text-sm font-semibold text-[var(--muted)]">Dersin iptalini iste</button>
+        ))}
         {error && <p role="alert" className="mt-3 rounded-xl bg-[var(--danger-soft)] px-3 py-2.5 text-sm font-semibold text-[var(--danger-strong)]">{error}</p>}
       </div>
     </section>

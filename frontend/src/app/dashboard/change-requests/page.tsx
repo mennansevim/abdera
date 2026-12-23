@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Icon } from "@/components/icons";
 import { AdminGate, EmptyState, PageHeader, Panel } from "@/components/ui";
+import { GuardianRequestsPanel } from "./guardian-requests-panel";
 import { ApiError } from "@/lib/api";
 import { useApproveChangeRequest, usePendingChangeRequests, useRejectChangeRequest } from "@/lib/attendance";
 import { useDecideStudentDeletionRequest, useStudentDeletionRequests } from "@/lib/people";
@@ -12,7 +13,7 @@ function initials(name: string) {
 }
 
 // docs/00-master-prompt.md Admin UX: "lesson-change queue". docs/05-state-models.md:
-// PENDING -> APPROVED/REJECTED (ALTERNATIVE_PROPOSED/PARENT_* Phase 5'te - WhatsApp gerekir).
+// PENDING -> APPROVED/REJECTED.
 export default function ChangeRequestsPage() {
   return <AdminGate><ChangeRequestsPageContent /></AdminGate>;
 }
@@ -52,9 +53,11 @@ function ChangeRequestsPageContent() {
 
   return (
     <div className="space-y-3">
-      <PageHeader title="Talepler" description="Öğretmenlerden gelen ders saati ve öğrenci silme isteklerini karara bağla." />
+      <PageHeader title="Talepler" description="Velilerin iptal ve telafi, öğretmenlerin ders saati ve öğrenci silme isteklerini karara bağla." />
 
       <div className="grid items-start gap-3 xl:grid-cols-2">
+        <GuardianRequestsPanel />
+
         <Panel flush title="Ders değişikliği" meta={requests ? `${requests.length} bekleyen` : undefined}>
           {error && <p role="alert" className="m-3 rounded-xl bg-[var(--danger-soft)] px-3 py-2 text-xs font-medium text-[var(--danger-strong)]">{error}</p>}
           {isLoading && <div className="space-y-2 p-4">{Array.from({ length: 3 }, (_, index) => <div key={index} className="skeleton h-12 rounded-lg" />)}</div>}

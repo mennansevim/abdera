@@ -6,6 +6,7 @@ using Abdera.Api.Modules.Messaging.Domain;
 using Abdera.Api.Modules.Billing.Features;
 using Abdera.Api.Modules.Messaging.Features;
 using Abdera.Api.Modules.Scheduling.Domain;
+using Abdera.Api.Modules.Scheduling.Features;
 using Abdera.Api.Modules.Scheduling.Infrastructure;
 using Abdera.Api.Shared;
 using Microsoft.EntityFrameworkCore;
@@ -54,6 +55,7 @@ internal static class AttendanceRecorder
             var attendance = LessonAttendance.Create(lesson.Id, status, lesson.TeacherId, note, clock.UtcNow);
             db.LessonAttendances.Add(attendance);
             lesson.Complete(clock.UtcNow);
+            await GuardianLessonRequestCloser.CloseForLessonsAsync(db, [lesson.Id], clock.UtcNow);
 
             if (createdAuditAction is not null)
                 db.AuditLogs.Add(AuditLog.Record(actorUserId, createdAuditAction, nameof(LessonAttendance), attendance.Id, clock.UtcNow));

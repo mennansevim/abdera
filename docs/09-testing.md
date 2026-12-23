@@ -20,7 +20,8 @@
 - `LessonAttendance` kuralları (bir kez girilir, düzeltme audit'e düşer)
 - `Receivable` durum hesaplama (`docs/05-state-models.md`)
 - Fiyat snapshot kuralı: `PriceList` güncellenince açık `Receivable`'ların **değişmediği**
-- `LessonChangeRequest` onay/red kuralları, `PARENT_REJECTED` → sessizce tekrar değiştirmeme
+- `LessonChangeRequest` onay/red kuralları
+- `GuardianLessonRequest`: onaysız takvim değişmez, 24 saat talep anına göre, dolan saatte talep bekler
 - `MakeupCredit` doğuşu: ≥24 saat önce iptal → kredi; <24 saat / no-show → kredi yok
 - WhatsApp buton payload çözümleme ve imza doğrulama (geçerli/geçersiz imza)
 - Sessiz saat öteleme mantığı (A6)

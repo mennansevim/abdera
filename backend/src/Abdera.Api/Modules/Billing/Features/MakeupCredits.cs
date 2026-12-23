@@ -72,13 +72,29 @@ public static class MakeupCredits
         Guid creditId, UseRequest request, ClaimsPrincipal principal, AbderaDbContext db, IClock clock, INotificationScheduler scheduler,
         IStaffNotifier staffNotifier)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var teacherScope = await AuthContext.ResolveTeacherScopeAsync(principal, db);
+        var makeupLesson = await PlanAsync(
+            creditId, request, AuthContext.GetUserId(principal), teacherScope, db, clock, scheduler, staffNotifier);
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+        await staffNotifier.FlushEmailsAsync();
+        return Results.Ok(new UseResponse(creditId, makeupLesson.Id));
+    }
+
+    // Telafi dersi planlamanın tek yeri: personelin planlaması ve onaylanan veli talebi
+    // (GuardianLessonRequestDecisions) aynı denetimlerden geçer. Transaction, SaveChanges ve
+    // FlushEmailsAsync çağıranın işi. teacherScope: öğretmen kendi dışında planlayamaz, yöneticide null.
+    internal static async Task<Lesson> PlanAsync(
+        Guid creditId, UseRequest request, Guid actorUserId, Guid? teacherScope, AbderaDbContext db, IClock clock,
+        INotificationScheduler scheduler, IStaffNotifier staffNotifier)
+    {
         if (request.DurationMinutes <= 0)
             throw new ValidationFailedException(new Dictionary<string, string[]> { ["durationMinutes"] = ["Süre pozitif olmalı."] });
 
         // Aynı telafi hakkına eş zamanlı gelen iki istek de AVAILABLE durumunu görüp iki
         // ayrı ders oluşturamasın. Satırı transaction sonuna kadar kilitleyerek yalnızca
         // ilk isteğin hakkı kullanmasına izin veriyoruz.
-        await using var transaction = await db.Database.BeginTransactionAsync();
         var credit = await db.MakeupCredits
             .FromSqlInterpolated($"SELECT * FROM makeup_credits WHERE id = {creditId} FOR UPDATE")
             .SingleOrDefaultAsync()
@@ -116,7 +132,6 @@ public static class MakeupCredits
             });
         }
 
-        var teacherScope = await AuthContext.ResolveTeacherScopeAsync(principal, db);
         if (teacherScope is { } scopedTeacherId && scopedTeacherId != request.TeacherId)
             throw new ForbiddenException("Telafi dersini yalnızca kendi öğretmen hesabınızla planlayabilirsiniz.");
 
@@ -167,11 +182,12 @@ public static class MakeupCredits
         db.Lessons.Add(makeupLesson);
 
         credit.Use(makeupLesson.Id, clock.UtcNow);
+        await GuardianLessonRequestCloser.CloseForCreditAsync(db, credit.Id, clock.UtcNow);
 
         // Takvim değiştiren her use-case gibi audit'e düşer: yanlış öğrenciye/saate açılan bir
         // telafide "kim, ne zaman, hangi hakla" sorusu başka iz aramadan yanıtlanabilmeli.
         db.AuditLogs.Add(AuditLog.Record(
-            AuthContext.GetUserId(principal),
+            actorUserId,
             "lesson.makeup_scheduled",
             nameof(Lesson),
             makeupLesson.Id,
@@ -196,13 +212,10 @@ public static class MakeupCredits
         }
 
         await LessonChangeNotice.NotifyMakeupScheduledAsync(
-            staffNotifier, db, clock, AuthContext.GetUserId(principal), request.TeacherId, credit.StudentId,
+            staffNotifier, db, clock, actorUserId, request.TeacherId, credit.StudentId,
             makeupLesson.StartAt, makeupLesson.Id);
 
-        await db.SaveChangesAsync();
-        await transaction.CommitAsync();
-        await staffNotifier.FlushEmailsAsync();
-        return Results.Ok(new UseResponse(credit.Id, makeupLesson.Id));
+        return makeupLesson;
     }
 
     // Telafi dersinin hangi günlere düşebileceği: kaynak dersin gününden sonra ve hakkın son

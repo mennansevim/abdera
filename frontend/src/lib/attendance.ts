@@ -222,9 +222,7 @@ export function usePreviousLessonNote(lessonId: string) {
   });
 }
 
-export type ChangeRequestStatus =
-  | "Pending" | "Approved" | "Rejected"
-  | "AlternativeProposed" | "ParentConfirmationPending" | "ParentAccepted" | "ParentRejected";
+export type ChangeRequestStatus = "Pending" | "Approved" | "Rejected";
 
 export interface ChangeRequest {
   id: string;

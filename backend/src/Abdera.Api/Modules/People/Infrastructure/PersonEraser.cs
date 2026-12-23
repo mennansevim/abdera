@@ -191,6 +191,11 @@ public static class PersonEraser
         CREATE TEMP TABLE _pay ON COMMIT DROP AS
             SELECT id FROM payments WHERE receivable_id IN (SELECT id FROM _rec);
 
+        -- Veli talebinin (iptal/telafi) yöneticiye düşen bildirimi talebin kendisini işaret eder.
+        DELETE FROM staff_notifications
+         WHERE reference_id IN (SELECT id FROM guardian_lesson_requests WHERE student_id = @student_id);
+        DELETE FROM guardian_lesson_requests WHERE student_id = @student_id;
+
         DELETE FROM payment_corrections WHERE payment_id IN (SELECT id FROM _pay);
         DELETE FROM payment_date_corrections WHERE payment_id IN (SELECT id FROM _pay);
         DELETE FROM payments WHERE id IN (SELECT id FROM _pay);
@@ -279,6 +284,7 @@ public static class PersonEraser
     private const string ReassignSql = """
         UPDATE enrollments SET teacher_id = @new_teacher_id, updated_at = now() WHERE teacher_id = @teacher_id;
         UPDATE lessons SET teacher_id = @new_teacher_id, updated_at = now() WHERE teacher_id = @teacher_id;
+        UPDATE guardian_lesson_requests SET teacher_id = @new_teacher_id, updated_at = now() WHERE teacher_id = @teacher_id;
         UPDATE skill_assessments SET teacher_id = @new_teacher_id WHERE teacher_id = @teacher_id;
         UPDATE lesson_notes SET teacher_id = @new_teacher_id WHERE teacher_id = @teacher_id;
         -- Devirde karne silinmez: kurs kaydıyla yeni öğretmene geçer. Yayınlanmış karnenin
@@ -302,6 +308,12 @@ public static class PersonEraser
             SELECT id FROM receivables WHERE enrollment_id IN (SELECT id FROM _tenr);
         CREATE TEMP TABLE _tpay ON COMMIT DROP AS
             SELECT id FROM payments WHERE receivable_id IN (SELECT id FROM _trec);
+
+        DELETE FROM staff_notifications
+         WHERE reference_id IN (SELECT id FROM guardian_lesson_requests
+                                 WHERE teacher_id = @teacher_id OR lesson_id IN (SELECT id FROM _tles));
+        DELETE FROM guardian_lesson_requests
+         WHERE teacher_id = @teacher_id OR lesson_id IN (SELECT id FROM _tles);
 
         DELETE FROM payment_corrections WHERE payment_id IN (SELECT id FROM _tpay);
         DELETE FROM payment_date_corrections WHERE payment_id IN (SELECT id FROM _tpay);

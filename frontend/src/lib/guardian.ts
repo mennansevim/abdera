@@ -194,3 +194,97 @@ export function useCreateGuardianPracticeEntry(studentId: string | undefined) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["guardian", "practice-journal", studentId] }),
   });
 }
+
+// Velinin okula açtığı ders iptali / telafi saati talebi (docs/10-decisions.md BI). Takvim ancak okul
+// onaylayınca değişir; bekleyen talep dersin üstünde ayrıca gösterilir.
+export type GuardianRequestStatus = "Pending" | "Approved" | "Rejected" | "Withdrawn" | "Closed";
+
+export interface GuardianLessonRequest {
+  id: string;
+  studentId: string;
+  kind: "Cancel" | "Makeup";
+  lessonId: string | null;
+  makeupCreditId: string | null;
+  startAt: string;
+  endAt: string;
+  teacherName: string;
+  instrumentName: string;
+  earnsMakeupCredit: boolean | null;
+  note: string | null;
+  status: GuardianRequestStatus;
+  decisionNote: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+}
+
+export interface GuardianLessonRequests {
+  // Telafi hakkı için derse en az kaç saat kala haber verilmesi gerektiği (okulun kuralı, sunucudan).
+  noticeHours: number;
+  requests: GuardianLessonRequest[];
+}
+
+export function useGuardianLessonRequests() {
+  const queryClient = useQueryClient();
+  return useQuery({
+    queryKey: ["guardian", "lesson-requests"],
+    queryFn: async () => {
+      const previous = queryClient.getQueryData<GuardianLessonRequests>(["guardian", "lesson-requests"]);
+      const next = await api.get<GuardianLessonRequests>("/api/guardian/me/lesson-requests");
+      // Okul yanıtladıysa takvim ve telafi hakkı da değişmiştir. Önce onlar tazelenir; yoksa
+      // "Onaylandı" yazarken iptal edilen ders hâlâ planlı, telafi hakkı "Yok" görünürdü.
+      const stillPending = new Set(next.requests.filter((request) => request.status === "Pending").map((request) => request.id));
+      if (previous?.requests.some((request) => request.status === "Pending" && !stillPending.has(request.id)))
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["guardian", "calendar"] }),
+          queryClient.invalidateQueries({ queryKey: ["guardian", "billing"] }),
+        ]);
+      return next;
+    },
+    // Okulun yanıtı açık ekrana kendiliğinden düşsün.
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
+  });
+}
+
+export interface GuardianMakeupSlots {
+  teacherName: string | null;
+  instrumentName: string | null;
+  durationMinutes: number;
+  // true: saat portaldan seçilemez, okul planlar.
+  schoolPlans: boolean;
+  slots: string[];
+}
+
+export function useGuardianMakeupSlots(creditId: string) {
+  return useQuery({
+    queryKey: ["guardian", "makeup-slots", creditId],
+    queryFn: () => api.get<GuardianMakeupSlots>(`/api/guardian/me/makeup-credits/${creditId}/slots`),
+    // Pencere her açılışta güncel saatleri göstersin.
+    staleTime: 0,
+  });
+}
+
+function useGuardianRequestMutation<T>(send: (input: T) => Promise<unknown>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: send,
+    // Pencere, talep listede görünene kadar açık kalır; talep takvimi değiştirmediği için gerisi beklenmez.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["guardian", "lesson-requests"] }),
+    // "Saat doldu" ya da "ders iptal edilmiş" yanıtı ekrandaki bilginin eskidiğini söyler.
+    onError: () => void queryClient.invalidateQueries({ queryKey: ["guardian"] }),
+  });
+}
+
+export function useRequestLessonCancel() {
+  return useGuardianRequestMutation(({ lessonId, note }: { lessonId: string; note: string }) =>
+    api.post(`/api/guardian/me/lessons/${lessonId}/cancel-request`, { note: note.trim() || null }));
+}
+
+export function useRequestMakeup() {
+  return useGuardianRequestMutation(({ creditId, startAt, note }: { creditId: string; startAt: string; note: string }) =>
+    api.post(`/api/guardian/me/makeup-credits/${creditId}/request`, { startAt, note: note.trim() || null }));
+}
+
+export function useWithdrawLessonRequest() {
+  return useGuardianRequestMutation((requestId: string) => api.post(`/api/guardian/me/lesson-requests/${requestId}/withdraw`));
+}

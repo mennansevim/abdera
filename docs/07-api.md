@@ -52,6 +52,9 @@ POST   /api/lessons/{lessonId}/change-requests  ✅ Teacher(kendi dersi)/Admin a
 GET    /api/change-requests                     ✅ eklendi - Admin onay kuyruğu (?status=); öğrenci, öğretmen, enstrüman ve dersin şu anki saati satırda
 POST   /api/change-requests/{requestId}/approve ✅ reschedule: eski ders RESCHEDULED, yeni NORMAL
 POST   /api/change-requests/{requestId}/reject  ✅
+GET    /api/guardian-lesson-requests            ✅ BI - Admin: bekleyen veli talepleri (`problem` doluysa onaylanamaz)
+POST   /api/guardian-lesson-requests/{id}/approve ✅ BI - iptal ya da telafi planı aynı transaction'da
+POST   /api/guardian-lesson-requests/{id}/reject  ✅ BI - gövde: {note?}
 POST   /api/lessons/{lessonId}/cancel           ✅ eklendi - doğrudan iptal, A2 kredi mantığı burada; grantMakeupCredit? ile telafi kararı açıkça verilir
 POST   /api/lessons/{lessonId}/restore          ✅ eklendi - iptali geri alır: ders kendi gününe döner (startAt? ile aynı gün başka saat), kullanılmamış telafi hakkı geri alınır - AZ
 PATCH  /api/lessons/{lessonId}                  ✅ Admin; öğrenci/öğretmen/tarih/süre/durum, sürümleme + audit
@@ -169,6 +172,11 @@ POST   /api/guardian/change-password             ✅ veli kendi şifresini deği
 GET    /api/guardian/me/students                 ✅ yalnızca bağlı öğrenciler
 GET    /api/guardian/me/students/{studentId}/calendar ✅ yalnızca bağlı öğrencinin takvimi
 POST   /api/guardian/me/lessons/{lessonId}/rsvp  ✅ yalnızca bağlı ders için veli RSVP'si
+GET    /api/guardian/me/lesson-requests          ✅ BI - {noticeHours, requests}: bekleyenler + son 30 günde sonuçlananlar
+POST   /api/guardian/me/lessons/{lessonId}/cancel-request ✅ BI - {note?}
+GET    /api/guardian/me/makeup-credits/{creditId}/slots   ✅ BI - seçilebilir telafi saatleri
+POST   /api/guardian/me/makeup-credits/{creditId}/request ✅ BI - {startAt, note?}
+POST   /api/guardian/me/lesson-requests/{id}/withdraw     ✅ BI
 GET    /api/guardian/me/billing                  ✅ yalnızca bağlı öğrencilerin salt-okunur aidat/telafi/IBAN görünümü + birebir dersin delikli kartı (`card`)
 GET    /api/guardian/me/messages                 ✅ yalnızca velinin giden WhatsApp bildirim geçmişi (son 50)
 

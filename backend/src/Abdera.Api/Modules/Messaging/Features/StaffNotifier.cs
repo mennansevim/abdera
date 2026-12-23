@@ -44,6 +44,11 @@ public interface IStaffNotifier
         Guid referenceId,
         bool resurface = false);
 
+    // Yalnızca yöneticilerin karara bağlayacağı iş (veli talebi, BI): ekran içi satır + e-posta tercihi
+    // açıksa e-posta. WhatsApp'a çıkmaz - personel şablonu "ders programı değişti" der, burada henüz
+    // değişen bir şey yoktur.
+    Task NotifyAdminsAsync(StaffNotificationType type, string title, string body, string referenceType, Guid referenceId);
+
     // Tekrarlayan hatırlatma (olay değil, süren bir eksik): aynı referans için satır yoksa
     // açar, varsa metnini günceller - böylece zil "3 dersin notu eksik" yerine her ders için
     // ayrı bir satır göstermez. resurfaceIfSurfacedBefore verilir ve hatırlatma en son o andan
@@ -226,6 +231,21 @@ public class StaffNotifier(
         }
 
         return added;
+    }
+
+    public async Task NotifyAdminsAsync(StaffNotificationType type, string title, string body, string referenceType, Guid referenceId)
+    {
+        var admins = await db.Users
+            .Where(user => user.IsActive && user.Role == UserRole.Admin)
+            .Select(user => new { user.Id, user.Email })
+            .ToListAsync();
+        foreach (var admin in admins)
+        {
+            db.StaffNotifications.Add(StaffNotification.Create(admin.Id, type, title, body, referenceType, referenceId, clock.UtcNow));
+            if (!string.IsNullOrWhiteSpace(admin.Email) &&
+                await StaffContacts.WantsEmailAsync(db, admin.Id, StaffAlertTopic.LessonChanges))
+                _pendingEmails.Add((admin.Email, $"Abdera · {title}", $"{title}\n\n{body}\n\nAbdera'da Talepler ekranından onaylayabilir ya da reddedebilirsin."));
+        }
     }
 
     public async Task<bool> RemindTeacherAsync(

@@ -46,6 +46,7 @@ public class AbderaDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<LessonGroup> LessonGroups => Set<LessonGroup>();
     public DbSet<Lesson> Lessons => Set<Lesson>();
     public DbSet<LessonChangeRequest> LessonChangeRequests => Set<LessonChangeRequest>();
+    public DbSet<GuardianLessonRequest> GuardianLessonRequests => Set<GuardianLessonRequest>();
 
     public DbSet<LessonRsvp> LessonRsvps => Set<LessonRsvp>();
     public DbSet<LessonAttendance> LessonAttendances => Set<LessonAttendance>();

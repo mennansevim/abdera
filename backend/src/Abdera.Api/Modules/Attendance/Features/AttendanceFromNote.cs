@@ -4,6 +4,7 @@ using Abdera.Api.Modules.Auth.Domain;
 using Abdera.Api.Modules.Messaging.Domain;
 using Abdera.Api.Modules.Messaging.Features;
 using Abdera.Api.Modules.Scheduling.Domain;
+using Abdera.Api.Modules.Scheduling.Features;
 using Abdera.Api.Shared;
 using Microsoft.EntityFrameworkCore;
 
@@ -32,6 +33,7 @@ public static class AttendanceFromNote
         var attendance = LessonAttendance.Create(lesson.Id, AttendanceStatus.Present, lesson.TeacherId, null, now);
         db.LessonAttendances.Add(attendance);
         lesson.Complete(now);
+        await GuardianLessonRequestCloser.CloseForLessonsAsync(db, [lesson.Id], now);
         db.AuditLogs.Add(AuditLog.Record(
             actorUserId, "lesson.attendance_marked_from_note", nameof(LessonAttendance), attendance.Id, now));
         await notifier.ClearReminderForAllAsync(

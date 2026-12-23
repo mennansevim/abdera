@@ -109,6 +109,9 @@ public static class UpdateLesson
             Status = lesson.Status.ToString(),
         });
 
+        // Velinin bekleyen iptal talebi bu satırın saatine aitti; ders iptal de olsa taşınsa da konusu kalmaz.
+        await GuardianLessonRequestCloser.CloseForLessonsAsync(db, [lesson.Id], clock.UtcNow);
+
         if (request.Status == LessonStatus.Cancelled)
         {
             lesson.Cancel(clock.UtcNow);

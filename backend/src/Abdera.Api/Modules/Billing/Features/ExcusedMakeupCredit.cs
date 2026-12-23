@@ -3,6 +3,7 @@ using Abdera.Api.Modules.Attendance.Domain;
 using Abdera.Api.Modules.Auth.Domain;
 using Abdera.Api.Modules.Billing.Domain;
 using Abdera.Api.Modules.Scheduling.Domain;
+using Abdera.Api.Modules.Scheduling.Features;
 using Abdera.Api.Shared;
 using Microsoft.EntityFrameworkCore;
 
@@ -72,6 +73,7 @@ public static class ExcusedMakeupCredit
         foreach (var credit in existing.Where(credit => credit.EarnedReason == MakeupCreditEarnedReason.Excused))
         {
             if (!credit.Revoke()) continue;
+            await GuardianLessonRequestCloser.CloseForCreditAsync(db, credit.Id, now);
             db.AuditLogs.Add(AuditLog.Record(
                 actorUserId, "makeup_credit.revoked", nameof(MakeupCredit), credit.Id, now,
                 JsonSerializer.Serialize(new { Status = MakeupCreditStatus.Available.ToString() }),

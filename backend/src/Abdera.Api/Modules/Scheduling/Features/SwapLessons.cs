@@ -126,6 +126,7 @@ public static class SwapLessons
         var secondReplacement = Lesson.CreateEditedCopy(
             second, second.StudentId, second.TeacherId, secondNewStart, secondNewEnd, clock.UtcNow);
         db.Lessons.AddRange(firstReplacement, secondReplacement);
+        await GuardianLessonRequestCloser.CloseForLessonsAsync(db, [first.Id, second.Id], clock.UtcNow);
 
         foreach (var (original, replacement, partner) in new[]
                  {

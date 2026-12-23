@@ -187,10 +187,22 @@ lesson_change_requests
   reason              text null
   proposed_start_at   timestamptz
   proposed_end_at     timestamptz
-  status              text     -- PENDING|APPROVED|REJECTED|ALTERNATIVE_PROPOSED|
-                                -- PARENT_CONFIRMATION_PENDING|PARENT_ACCEPTED|PARENT_REJECTED
+  status              text     -- PENDING|APPROVED|REJECTED
   created_at          timestamptz
   resolved_at         timestamptz null
+
+guardian_lesson_requests                       -- velinin iptal / telafi saati talebi (BI)
+  id                  uuid pk
+  guardian_id, student_id  uuid fk
+  kind                text     -- Cancel|Makeup
+  lesson_id           uuid null fk -> lessons(id)          -- yalnızca Cancel
+  makeup_credit_id    uuid null fk -> makeup_credits(id)   -- yalnızca Makeup
+  teacher_id, instrument_id, proposed_start_at, proposed_end_at  -- yalnızca Makeup
+  note, decision_note text null
+  status              text     -- Pending|Approved|Rejected|Withdrawn|Closed
+  UNIQUE (lesson_id) WHERE status = 'Pending'
+  UNIQUE (makeup_credit_id) WHERE status = 'Pending'
+  CHECK  tür ile dolu kolonlar uyumlu
 
 teacher_availability
   id             uuid pk

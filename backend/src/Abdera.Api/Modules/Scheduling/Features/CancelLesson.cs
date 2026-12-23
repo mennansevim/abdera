@@ -111,12 +111,21 @@ public static class CancelLesson
         return returned;
     }
 
+    // A2'nin süre kuralı tek yerde: portal "telafi hakkı doğar mı" bilgisini de buradan gösterir.
+    internal static int NoticeHours(IConfiguration config) => config.GetValue("Policy:MakeupNoticeHours", 24);
+
+    internal static bool IsNoticeEnough(DateTimeOffset lessonStartAt, DateTimeOffset noticeGivenAt, IConfiguration config) =>
+        (lessonStartAt - noticeGivenAt).TotalHours >= NoticeHours(config);
+
     // İptalin tek yeri: tekil iptal ve grup dersinin o günkü toplu iptali (LessonGroups.CancelDayAsync)
     // aynı kuralı (job iptali, telafi kararı, audit) buradan geçirir. SaveChanges çağıranın işi.
     // notifyStaff=false: toplu iptal öğrenci başına değil grup başına tek bildirim düşürür.
+    // noticeGivenAt: velinin haber verdiği an. Portaldan istenen iptal sonradan onaylanır; okulun geç
+    // yanıtlaması velinin 24 saat hakkını yakmasın diye süre onaydan değil talepten sayılır (BI).
     internal static async Task<bool> ApplyAsync(
         Lesson lesson, Request request, Guid? actorUserId, AbderaDbContext db, IClock clock, IConfiguration config,
-        INotificationScheduler scheduler, IStaffNotifier staffNotifier, bool notifyStaff)
+        INotificationScheduler scheduler, IStaffNotifier staffNotifier, bool notifyStaff,
+        DateTimeOffset? noticeGivenAt = null)
     {
         // Toplu iptal (grup günü) bir telafi dersine denk gelirse o da hakkını geri verir.
         if (lesson.Status == LessonStatus.Makeup)
@@ -131,16 +140,14 @@ public static class CancelLesson
         // docs/10-decisions.md A4: ders iptal olunca bekleyen hatırlatma da iptal edilir -
         // aksi halde veli gerçekleşmeyecek bir ders için hatırlatma alır.
         await scheduler.CancelPendingAsync("lesson", lesson.Id);
+        await GuardianLessonRequestCloser.CloseForLessonsAsync(db, [lesson.Id], now);
 
         // docs/10-decisions.md A2: okul kaynaklı iptal her zaman kredi doğurur (velinin
         // hatası değil); veli kaynaklı iptal yalnızca yeterli bildirim süresiyle doğurur.
-        var noticeHours = config.GetValue("Policy:MakeupNoticeHours", 24);
-        var hoursNotice = (lesson.StartAt - now).TotalHours;
-
         var policyCredit = request.CancelledBy switch
         {
             CancelledBy.School => true,
-            CancelledBy.Guardian => hoursNotice >= noticeHours,
+            CancelledBy.Guardian => IsNoticeEnough(lesson.StartAt, noticeGivenAt ?? now, config),
             _ => false,
         };
 
@@ -174,6 +181,7 @@ public static class CancelLesson
                 // verilmedi" sorusu başka tabloya gitmeden yanıtlanabilmeli.
                 PolicyMakeupCredit = policyCredit,
                 MakeupCreditOverridden = request.GrantMakeupCredit is { } chosen && chosen != policyCredit,
+                NoticeGivenAt = noticeGivenAt,
                 Reason = request.Reason,
             })));
 

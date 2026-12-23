@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { Icon, type IconName } from "@/components/icons";
 import { useApproveChangeRequest, usePendingChangeRequests, useRejectChangeRequest } from "@/lib/attendance";
 import { useBankTransactions } from "@/lib/banking";
+import { usePendingGuardianRequests } from "@/lib/guardian-requests";
 import { useDashboardToday, type UpcomingBirthday } from "@/lib/dashboard";
 import { buildInstrumentColorMap, INSTRUMENT_TONES } from "@/lib/lesson-colors";
 import { useNotifications } from "@/lib/messaging";
@@ -247,17 +248,19 @@ function WeeklySummary({ weekStart, lessons: allLessons, loading, error, retryin
 function AdminAttentionRail({ birthdays, open, onToggle }: { birthdays?: UpcomingBirthday[]; open: boolean; onToggle: () => void }) {
   const { data: requests, isLoading } = usePendingChangeRequests();
   const { data: bankItems, isLoading: bankLoading } = useBankTransactions("NeedsReview", 1, 3);
+  const { data: guardianRequests, isLoading: guardianRequestsLoading } = usePendingGuardianRequests();
   const approve = useApproveChangeRequest();
   const reject = useRejectChangeRequest();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actError, setActError] = useState<string | null>(null);
   const { data: attentionStudents, isLoading: attentionLoading } = useAttentionNeededStudents();
   const hasRequests = Boolean(requests?.length);
+  const hasGuardianRequests = Boolean(guardianRequests?.length);
   const hasBankItems = Boolean(bankItems?.items.length);
   const hasAttentionStudents = Boolean(attentionStudents?.length);
   const hasBirthdays = Boolean(birthdays?.length);
-  const railLoading = isLoading || bankLoading || attentionLoading || birthdays === undefined;
-  const allClear = !railLoading && !hasRequests && !hasBankItems && !hasAttentionStudents && !hasBirthdays;
+  const railLoading = isLoading || guardianRequestsLoading || bankLoading || attentionLoading || birthdays === undefined;
+  const allClear = !railLoading && !hasGuardianRequests && !hasRequests && !hasBankItems && !hasAttentionStudents && !hasBirthdays;
 
   async function act(id: string, action: "approve" | "reject") {
     setBusyId(id);
@@ -271,6 +274,7 @@ function AdminAttentionRail({ birthdays, open, onToggle }: { birthdays?: Upcomin
   // takvimin altında yatay durur; herhangi birine basmak paneli açar.
   const birthdaysToday = birthdays?.filter((item) => item.daysUntil === 0).length ?? 0;
   const sections = ([
+    { key: "guardian", icon: "calendar", label: "Veli talepleri", count: guardianRequests?.length ?? 0, badge: "bg-[var(--danger)]" },
     { key: "requests", icon: "swap", label: "Değişiklik talepleri", count: requests?.length ?? 0, badge: "bg-[var(--warning-strong)]" },
     { key: "bank", icon: "bank", label: "İncelenecek banka işlemleri", count: bankItems?.items.length ?? 0, badge: "bg-[var(--danger)]" },
     { key: "students", icon: "alert-triangle", label: "İlgi gerektirebilecek öğrenciler", count: attentionStudents?.length ?? 0, badge: "bg-[var(--danger)]" },
@@ -310,6 +314,24 @@ function AdminAttentionRail({ birthdays, open, onToggle }: { birthdays?: Upcomin
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--success-soft)] text-[var(--success-strong)]"><Icon name="check" className="h-4 w-4" /></span>
           <div><h2 className="text-sm font-bold">Bugün için her şey yolunda</h2><p className="text-meta">Bekleyen talep, banka işlemi veya öğrenci uyarısı yok.</p></div>
         </section>
+      )}
+
+      {hasGuardianRequests && (
+        <Panel flush title="Veli talepleri" meta={guardianRequests?.length} actions={<Link href="/dashboard/change-requests" className="text-[.75rem] font-bold text-[var(--brand)] hover:underline">Tümü</Link>}>
+          <ul className="divide-y divide-[var(--line)]">
+            {guardianRequests?.slice(0, 3).map((request) => (
+              <li key={request.id}>
+                <Link href="/dashboard/change-requests" className="pressable flex items-center justify-between gap-3 px-4 py-2 hover:bg-[var(--surface-muted)]">
+                  <span className="min-w-0">
+                    <span className="block truncate text-xs font-bold">{request.studentName}</span>
+                    <span className="block text-[.72rem] text-[var(--muted)]">{request.kind === "Cancel" ? "İptal" : "Telafi"} · {new Date(request.startAt).toLocaleString("tr-TR", { day: "numeric", month: "short", weekday: "short", hour: "2-digit", minute: "2-digit" })}</span>
+                  </span>
+                  <span className="shrink-0 text-[.75rem] font-bold text-[var(--brand)]">Yanıtla</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Panel>
       )}
 
       {hasRequests && (

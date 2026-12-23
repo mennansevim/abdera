@@ -22,6 +22,8 @@ public enum StaffNotificationType
     GuardianRsvp,
     // İptal edilen ders programa geri kondu - öğrenci derse geliyor (docs/10-decisions.md AZ).
     LessonRestored,
+    // Veli portaldan ders iptali ya da telafi saati istedi; yönetici karara bağlamalı (BI).
+    GuardianLessonRequest,
 }
 
 // docs/03-erd.md - Messaging > staff_notifications. WhatsApp tarafındaki NotificationJob

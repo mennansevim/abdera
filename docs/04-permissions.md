@@ -28,6 +28,8 @@ Kural: her izin **sunucu tarafında** zorlanır (endpoint/handler seviyesinde). 
 | Kendi programı ("Bugünkü Derslerim") | ✅ (herkesinkini görebilir) | ✅ yalnızca kendisi | ✅ yalnızca kendi öğrencisinin dersleri (`GET /api/guardian/me/students/{id}/calendar`) |
 | Ders değişikliği talebi açma | ✅ | ✅ kendi dersi için | ❌ |
 | Ders değişikliği onay/red | ✅ | ❌ | ❌ |
+| Portaldan ders iptali / telafi saati isteme (BI) | ❌ | ❌ | ✅ yalnızca kendi öğrencisi |
+| Veli talebini onaylama / reddetme (BI) | ✅ | ❌ (onayda bildirim alır) | ❌ |
 | Yoklama işaretleme | ❌ (gerekirse override edebilir, audit'e düşer) | ✅ yalnızca kendi dersi | ❌ |
 | Ders notu / ödev / yetenek puanı girme | ❌ (salt okuma) | ✅ yalnızca kendi öğrencisi | ❌ |
 | Ders notu silme | ❌ | ✅ yalnızca kendi yazdığı not (kalıcı, audit'e düşer) | ❌ |

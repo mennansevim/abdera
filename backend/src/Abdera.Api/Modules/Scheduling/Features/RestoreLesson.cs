@@ -146,7 +146,9 @@ public static class RestoreLesson
         }
 
         // Revoke yalnızca kullanılabilir hakkı geri alır; süresi dolmuş hak olduğu gibi kalır.
-        return credits.Count(credit => credit.Revoke()) > 0;
+        var revoked = credits.Where(credit => credit.Revoke()).ToList();
+        foreach (var credit in revoked) await GuardianLessonRequestCloser.CloseForCreditAsync(db, credit.Id, clock.UtcNow);
+        return revoked.Count > 0;
     }
 
     // İptalde hatırlatma job'ı Cancelled'a düştü; UNIQUE anahtar yenisine izin vermediği için aynı

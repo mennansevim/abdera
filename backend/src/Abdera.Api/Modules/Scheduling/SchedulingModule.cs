@@ -24,5 +24,7 @@ public static class SchedulingModule
         app.MapUpdateLesson();
         app.MapSwapLessons();
         app.MapOpenSlots();
+        app.MapGuardianLessonRequests();
+        app.MapGuardianLessonRequestDecisions();
     }
 }

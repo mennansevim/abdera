@@ -9,10 +9,13 @@ import { useGuardianLogout, useRequireGuardianAuth } from "@/lib/guardian-auth";
 import {
   useGuardianBilling,
   useGuardianCalendar,
+  useGuardianLessonRequests,
   useGuardianMessages,
   useGuardianPracticeJournal,
   useGuardianProgress,
   useGuardianStudents,
+  type GuardianLesson,
+  type GuardianMakeupCredit,
   type GuardianStudent,
 } from "@/lib/guardian";
 import { GuardianChangePasswordForm } from "./change-password-form";
@@ -21,6 +24,7 @@ import { CalendarView } from "./_views/calendar";
 import { HomeView } from "./_views/home";
 import { MessagesView } from "./_views/messages";
 import { ProgressView } from "./_views/progress";
+import { CancelRequestDialog, MakeupRequestDialog } from "./_views/requests";
 import { addDays, isOpenReceivable, schoolDay } from "./_views/shared";
 
 type ParentTab = "home" | "calendar" | "progress" | "billing" | "messages";
@@ -43,6 +47,9 @@ export default function ParentPage() {
   const { data: students, isLoading: studentsLoading } = useGuardianStudents();
   const billingQuery = useGuardianBilling();
   const messagesQuery = useGuardianMessages();
+  const requestsQuery = useGuardianLessonRequests();
+  const [cancelLesson, setCancelLesson] = useState<GuardianLesson | null>(null);
+  const [makeupCredit, setMakeupCredit] = useState<GuardianMakeupCredit | null>(null);
   const [tab, setTab] = useState<ParentTab>("home");
   const [studentIndex, setStudentIndex] = useState(0);
   const today = useNow();
@@ -122,16 +129,22 @@ export default function ParentPage() {
             messagesError={messagesQuery.isError}
             billing={billingQuery.data}
             billingError={billingQuery.isError}
+            requests={requestsQuery.data?.requests}
+            onRequestCancel={setCancelLesson}
+            onRequestMakeup={setMakeupCredit}
             studentId={studentId}
             today={today}
             onNavigate={setTab}
           />
         )}
-        {tab === "calendar" && <CalendarView lessons={calendarQuery.data} loading={calendarQuery.isLoading} error={calendarQuery.isError} refetch={calendarQuery.refetch} today={today} />}
+        {tab === "calendar" && <CalendarView lessons={calendarQuery.data} loading={calendarQuery.isLoading} error={calendarQuery.isError} refetch={calendarQuery.refetch} today={today} requests={requestsQuery.data?.requests} onRequestCancel={setCancelLesson} />}
         {tab === "progress" && <ProgressView studentId={studentId} progress={progressQuery.data} practiceJournal={journalQuery.data} loading={progressQuery.isLoading || journalQuery.isLoading} error={progressQuery.isError} refetch={progressQuery.refetch} />}
-        {tab === "billing" && <BillingView billing={billingQuery.data} loading={billingQuery.isLoading} error={billingQuery.isError} refetch={billingQuery.refetch} fetching={billingQuery.isFetching} studentId={studentId} />}
+        {tab === "billing" && <BillingView billing={billingQuery.data} loading={billingQuery.isLoading} error={billingQuery.isError} refetch={billingQuery.refetch} fetching={billingQuery.isFetching} studentId={studentId} requests={requestsQuery.data?.requests} onRequestMakeup={setMakeupCredit} />}
         {tab === "messages" && <MessagesView messages={messagesQuery.data} loading={messagesQuery.isLoading} error={messagesQuery.isError} refetch={messagesQuery.refetch} />}
       </main>
+
+      <CancelRequestDialog lesson={cancelLesson} noticeHours={requestsQuery.data?.noticeHours} today={today} onClose={() => setCancelLesson(null)} />
+      <MakeupRequestDialog credit={makeupCredit} onClose={() => setMakeupCredit(null)} />
 
       <ParentNavigation tab={tab} setTab={setTab} billingAlert={hasOpenBilling} />
 

@@ -3053,6 +3053,109 @@ namespace Abdera.Api.Modules.Auth.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Abdera.Api.Modules.Scheduling.Domain.GuardianLessonRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("DecidedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("decided_by");
+
+                    b.Property<string>("DecisionNote")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("decision_note");
+
+                    b.Property<Guid>("GuardianId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("guardian_id");
+
+                    b.Property<Guid?>("InstrumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("instrument_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid?>("LessonId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lesson_id");
+
+                    b.Property<Guid?>("MakeupCreditId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("makeup_credit_id");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("note");
+
+                    b.Property<DateTimeOffset?>("ProposedEndAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("proposed_end_at");
+
+                    b.Property<DateTimeOffset?>("ProposedStartAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("proposed_start_at");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("resolved_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("StudentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("student_id");
+
+                    b.Property<Guid?>("TeacherId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("teacher_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GuardianId");
+
+                    b.HasIndex("LessonId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_guardian_lesson_requests_one_pending_lesson")
+                        .HasFilter("status = 'Pending'");
+
+                    b.HasIndex("MakeupCreditId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_guardian_lesson_requests_one_pending_credit")
+                        .HasFilter("status = 'Pending'");
+
+                    b.HasIndex("Status");
+
+                    b.HasIndex("TeacherId");
+
+                    b.HasIndex("StudentId", "CreatedAt");
+
+                    b.ToTable("guardian_lesson_requests", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_guardian_lesson_requests_shape", "(kind = 'Cancel' AND lesson_id IS NOT NULL AND makeup_credit_id IS NULL AND proposed_start_at IS NULL AND proposed_end_at IS NULL)\nOR (kind = 'Makeup' AND lesson_id IS NULL AND makeup_credit_id IS NOT NULL AND teacher_id IS NOT NULL\n    AND instrument_id IS NOT NULL AND proposed_start_at IS NOT NULL AND proposed_end_at > proposed_start_at)");
+                        });
+                });
+
             modelBuilder.Entity("Abdera.Api.Modules.Scheduling.Domain.Lesson", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3824,6 +3927,36 @@ namespace Abdera.Api.Modules.Auth.Persistence.Migrations
                         .HasForeignKey("TeacherId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Abdera.Api.Modules.Scheduling.Domain.GuardianLessonRequest", b =>
+                {
+                    b.HasOne("Abdera.Api.Modules.People.Domain.Guardian", null)
+                        .WithMany()
+                        .HasForeignKey("GuardianId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Abdera.Api.Modules.Scheduling.Domain.Lesson", null)
+                        .WithMany()
+                        .HasForeignKey("LessonId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Abdera.Api.Modules.Billing.Domain.MakeupCredit", null)
+                        .WithMany()
+                        .HasForeignKey("MakeupCreditId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Abdera.Api.Modules.People.Domain.Student", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Abdera.Api.Modules.People.Domain.Teacher", null)
+                        .WithMany()
+                        .HasForeignKey("TeacherId")
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("Abdera.Api.Modules.Scheduling.Domain.LessonGroup", b =>

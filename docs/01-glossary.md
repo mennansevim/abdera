@@ -12,6 +12,7 @@ Kod, tablo ve tip adları İngilizce; kullanıcı arayüzü ve WhatsApp metinler
 | Ders serisi (tekrarlayan program) | `LessonSeries` | "Her Salı 18:00" |
 | Ders (somut oturum) | `Lesson` | `LessonSeries`'ten üretilen tek olay |
 | Ders değişikliği talebi | `LessonChangeRequest` | |
+| Veli talebi (iptal / telafi saati) | `GuardianLessonRequest` | Onaylanana kadar takvimi değiştirmez |
 | Telafi dersi | `MakeupLesson` | `Lesson.status = MAKEUP` |
 | Telafi hakkı / kredisi | `MakeupCredit` | Kullanılmamış hak; ders değil |
 | Öğretmen izni | `TeacherTimeOff` | Hastalık, tatil |

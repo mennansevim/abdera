@@ -31,19 +31,28 @@ stateDiagram-v2
     [*] --> PENDING: talep açıldı
     PENDING --> APPROVED: yönetici onayladı
     PENDING --> REJECTED: yönetici reddetti
-    PENDING --> ALTERNATIVE_PROPOSED: yönetici farklı saat önerdi
-    ALTERNATIVE_PROPOSED --> PARENT_CONFIRMATION_PENDING: veliye soruldu
-    PARENT_CONFIRMATION_PENDING --> PARENT_ACCEPTED
-    PARENT_CONFIRMATION_PENDING --> PARENT_REJECTED
-    PARENT_ACCEPTED --> APPROVED
-    PARENT_REJECTED --> PENDING: yönetici tekrar değerlendirir
     APPROVED --> [*]
     REJECTED --> [*]
 ```
 
-Kural: `PARENT_REJECTED` durumunda sistem **sessizce** takvimi tekrar değiştirmez — talep `PENDING`'e döner ve yönetici ekranında "dikkat" olarak görünür (master prompt gereksinimi, `docs/00-master-prompt.md` "Lesson change" akışı).
+Master prompt'taki `ALTERNATIVE_PROPOSED`/`PARENT_*` durumları hiç üretilmedi ve kaldırıldı (`docs/10-decisions.md` BI7).
 
-**Bilinçli eksik (denetim ARC-2, `docs/13-audit-fix-prompt.md`):** `ALTERNATIVE_PROPOSED`, `PARENT_CONFIRMATION_PENDING`, `PARENT_ACCEPTED`, `PARENT_REJECTED` yukarıdaki diyagramda tasarlanmış durumlardır ama bugün hiçbir use-case tarafından üretilmiyorlar (`LessonChangeRequestStatus` enum'unda tanımlı, kodda hiçbir yerde set edilmiyor) - bugünkü akış yalnızca `PENDING -> APPROVED/REJECTED`'i uyguluyor. Veliye alternatif saat önerme akışı Faz 7'ye kaldı; bu dört durum için ayrı bir kod değişikliği gerekmiyor, yalnızca gerçekten uygulanana kadar üretilmemeleri bilinçli.
+## GuardianLessonRequest
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: veli iptal ya da telafi saati istedi
+    PENDING --> APPROVED: yönetici onayladı (ders iptal olur / telafi dersi açılır)
+    PENDING --> REJECTED: yönetici reddetti (isteğe bağlı not)
+    PENDING --> WITHDRAWN: veli vazgeçti
+    PENDING --> CLOSED: ders ya da hak başka yoldan sonuçlandı
+    APPROVED --> [*]
+    REJECTED --> [*]
+    WITHDRAWN --> [*]
+    CLOSED --> [*]
+```
+
+Takvim yalnızca `APPROVED`'a geçişte, aynı transaction içinde değişir. Onay başarısız olursa (saat doldu) talep `PENDING` kalır.
 
 ## LessonRsvp.response
 

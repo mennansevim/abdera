@@ -63,7 +63,7 @@ Bu, "modülü fazın sırasına göre bütün olarak aç" kuralının bilinçli 
 auth       : users, audit_log
 people     : students, guardians, student_guardians, teachers,
              instruments, teacher_instruments, enrollments
-scheduling : lesson_series, lessons, lesson_change_requests,
+scheduling : lesson_series, lessons, lesson_change_requests, guardian_lesson_requests,
              teacher_availability, teacher_time_off, school_calendar_days
 attendance : lesson_rsvps, lesson_attendances
 billing    : tuition_rates, billing_settings, prepay_discount_tiers, receivables, payments, makeup_credits

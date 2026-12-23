@@ -1,18 +1,21 @@
 "use client";
 
 import { useMemo } from "react";
-import type { GuardianLesson } from "@/lib/guardian";
+import type { GuardianLesson, GuardianLessonRequest } from "@/lib/guardian";
+import { canRequestCancel, pendingRequestFor } from "./requests";
 import { EmptyCard, LoadError, Pill, SkeletonStack, ViewHeader, formatDayLabel, formatLongDay, formatTime, rsvpPill, schoolDay } from "./shared";
 
 // Eski ekran yalnızca bugünden başlayan 7 günü gün gün seçtiriyordu; veli "bir sonraki ders ne
 // zaman?" sorusu için gün gün dokunmak zorundaydı. Artık yüklenen 60 günün tamamı gün başlıklı
 // tek bir ajanda listesi - kaydırmak yeterli.
-export function CalendarView({ lessons, loading, error, refetch, today }: {
+export function CalendarView({ lessons, loading, error, refetch, today, requests, onRequestCancel }: {
   lessons: GuardianLesson[] | undefined;
   loading: boolean;
   error: boolean;
   refetch: () => unknown;
   today: Date;
+  requests: GuardianLessonRequest[] | undefined;
+  onRequestCancel: (lesson: GuardianLesson) => void;
 }) {
   const days = useMemo(() => {
     const groups = new Map<string, GuardianLesson[]>();
@@ -48,7 +51,15 @@ export function CalendarView({ lessons, loading, error, refetch, today }: {
                     : label}
                 </h2>
                 <div className="space-y-2">
-                  {dayLessons.map((lesson) => <LessonRow key={lesson.id} lesson={lesson} highlight={isToday} />)}
+                  {dayLessons.map((lesson) => (
+                    <LessonRow
+                      key={lesson.id}
+                      lesson={lesson}
+                      highlight={isToday}
+                      cancelRequested={!!pendingRequestFor(requests, { lessonId: lesson.id })}
+                      onRequestCancel={requests && canRequestCancel(lesson, today) ? () => onRequestCancel(lesson) : undefined}
+                    />
+                  ))}
                 </div>
               </section>
             );
@@ -59,7 +70,12 @@ export function CalendarView({ lessons, loading, error, refetch, today }: {
   );
 }
 
-function LessonRow({ lesson, highlight }: { lesson: GuardianLesson; highlight: boolean }) {
+function LessonRow({ lesson, highlight, cancelRequested, onRequestCancel }: {
+  lesson: GuardianLesson;
+  highlight: boolean;
+  cancelRequested: boolean;
+  onRequestCancel?: () => void;
+}) {
   const pill = rsvpPill(lesson);
   const cancelled = lesson.status === "Cancelled" || lesson.status === "Rescheduled";
   return (
@@ -73,7 +89,16 @@ function LessonRow({ lesson, highlight }: { lesson: GuardianLesson; highlight: b
         <p className={`truncate text-[.9375rem] font-bold ${cancelled ? "line-through" : ""}`}>{lesson.instrumentName}</p>
         <p className="truncate text-[.8125rem] text-[var(--muted)]">{lesson.teacherName}</p>
       </div>
-      {pill && <Pill tone={pill.tone} icon={pill.icon}>{pill.label}</Pill>}
+      <div className="flex shrink-0 flex-col items-end">
+        {cancelRequested
+          ? <Pill tone="amber" icon="clock">İptal istendi</Pill>
+          : pill && <Pill tone={pill.tone} icon={pill.icon}>{pill.label}</Pill>}
+        {!cancelRequested && onRequestCancel && (
+          <button type="button" onClick={onRequestCancel} aria-label={`${formatLongDay(lesson.startAt)} dersinin iptalini iste`} className="pressable -mr-2 min-h-11 rounded-xl px-2 text-[.8125rem] font-bold text-[var(--muted)]">
+            İptal iste
+          </button>
+        )}
+      </div>
     </article>
   );
 }

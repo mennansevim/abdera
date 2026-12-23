@@ -49,6 +49,43 @@ public static class OpenSlotFinder
             .ToList();
     }
 
+    // Belirli günlerdeki boş başlangıçlar - velinin telafi saati seçmesi (docs/10-decisions.md BI).
+    // Haftalık hesaptan farkı: ölçüt seri değil o günün gerçek dersleridir, yani iptal edilen dersin
+    // boşalttığı saat de seçilebilir. `busy` öğretmenin VE öğrencinin dolu aralıklarını taşır.
+    public static IReadOnlyList<(DateOnly Date, TimeOnly StartTime)> DatedFreeStarts(
+        IReadOnlyCollection<Window> windows,
+        IReadOnlyCollection<(DateOnly Date, TimeOnly StartTime, TimeOnly EndTime)> busy,
+        IReadOnlyCollection<Busy> weeklyBusy,
+        int durationMinutes, DateOnly from, DateOnly until, Func<DateOnly, bool> isDayBlocked)
+    {
+        if (durationMinutes <= 0)
+            throw new ArgumentException("Ders süresi pozitif olmalı.", nameof(durationMinutes));
+
+        var busyByDate = busy.ToLookup(b => b.Date);
+        var result = new List<(DateOnly, TimeOnly)>();
+        for (var date = from; date <= until; date = date.AddDays(1))
+        {
+            if (isDayBlocked(date)) continue;
+            var taken = busyByDate[date].Select(b => (Start: Minutes(b.StartTime), End: Minutes(b.EndTime)))
+                .Concat(weeklyBusy.Where(b => b.DayOfWeek == date.DayOfWeek)
+                    .Select(b => (Start: Minutes(b.StartTime), End: Minutes(b.StartTime) + b.DurationMinutes)))
+                .ToList();
+
+            var starts = new SortedSet<int>();
+            foreach (var window in windows.Where(w => w.DayOfWeek == date.DayOfWeek))
+            {
+                for (var start = Minutes(window.StartTime); start + durationMinutes <= Minutes(window.EndTime); start += StepMinutes)
+                {
+                    var end = start + durationMinutes;
+                    if (!taken.Any(t => start < t.End && t.Start < end)) starts.Add(start);
+                }
+            }
+            result.AddRange(starts.Select(start => (date, new TimeOnly(start / 60, start % 60))));
+        }
+
+        return result;
+    }
+
     // from dahil, en fazla `weeks` hafta ileriye bakar; o gün tatil/izin değilse ve o saatte
     // tek seferlik bir ders yoksa ilk tarih odur. Bulunamazsa null - pencere boyunca her hafta
     // bir engel var demektir. notBeforeOnFrom: `from` bugünse şu anki saat - saati geçmiş bir

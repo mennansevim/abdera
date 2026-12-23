@@ -115,4 +115,23 @@ public class OpenSlotFinderTests
         Assert.Equal(today,
             OpenSlotFinder.FirstOpenDate(slot, 45, today, 8, _ => false, [], notBeforeOnFrom: new TimeOnly(14, 0)));
     }
+
+    // Velinin telafi saati (BI): ölçüt haftalık seri değil, o günün gerçek dersleridir.
+    [Fact]
+    public void Dated_starts_skip_that_days_lessons_group_hours_and_blocked_days()
+    {
+        var monday = new DateOnly(2026, 10, 5);
+        var slots = OpenSlotFinder.DatedFreeStarts(
+            [new OpenSlotFinder.Window(DayOfWeek.Monday, new TimeOnly(10, 0), new TimeOnly(12, 0)),
+             new OpenSlotFinder.Window(DayOfWeek.Tuesday, new TimeOnly(10, 0), new TimeOnly(11, 30))],
+            [(monday, new TimeOnly(10, 0), new TimeOnly(10, 45))],
+            [new OpenSlotFinder.Busy(DayOfWeek.Tuesday, new TimeOnly(10, 0), 45)],
+            45, monday, monday.AddDays(8), date => date == monday.AddDays(7));
+
+        Assert.Equal(
+        [
+            (monday, new TimeOnly(10, 45)), (monday, new TimeOnly(11, 0)), (monday, new TimeOnly(11, 15)),
+            (monday.AddDays(1), new TimeOnly(10, 45)), (monday.AddDays(8), new TimeOnly(10, 45)),
+        ], slots);
+    }
 }

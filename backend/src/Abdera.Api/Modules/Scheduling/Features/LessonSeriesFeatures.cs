@@ -133,6 +133,7 @@ public static class LessonSeriesFeatures
             .Where(l => l.LessonSeriesId == seriesId && l.Status == LessonStatus.Normal)
             .Where(l => DateOnly.FromDateTime(l.StartAt.UtcDateTime) > request.EffectiveUntil)
             .ToListAsync();
+        await GuardianLessonRequestCloser.CloseForLessonsAsync(db, futureLessons.Select(l => l.Id).ToList(), clock.UtcNow);
         db.Lessons.RemoveRange(futureLessons);
         // Silinen derslere kurulmuş bekleyen hatırlatmalar da iptal edilir (CLAUDE.md
         // "ders değişince eski job iptali") - job satırının lessons'a FK'sı yok, kendiliğinden
@@ -294,6 +295,7 @@ public static class LessonSeriesFeatures
             .Where(l => l.LessonSeriesId == series.Id && l.Status == LessonStatus.Normal)
             .Where(l => DateOnly.FromDateTime(l.StartAt.UtcDateTime) >= effectiveFrom)
             .ToListAsync();
+        await GuardianLessonRequestCloser.CloseForLessonsAsync(db, staleLessons.Select(l => l.Id).ToList(), clock.UtcNow);
         db.Lessons.RemoveRange(staleLessons);
         // Kaldırılan derslere kurulmuş bekleyen hatırlatmalar da iptal edilir - CLAUDE.md
         // "ders değişince eski job iptali" invariant'ı. Aksi halde veliye artık var olmayan

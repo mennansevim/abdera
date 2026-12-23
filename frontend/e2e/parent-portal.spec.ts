@@ -9,6 +9,7 @@ const NOW = new Date("2026-12-16T13:10:00Z"); // İstanbul 16:10
 
 async function mockPortal(page: Page, { billingFails = false } = {}) {
   const posted: string[] = [];
+  const requests: Record<string, unknown>[] = [];
   const lesson = (id: string, startAt: string, endAt: string, status = "Normal") => ({
     id, startAt, endAt, status, instrumentName: "Piyano", teacherName: "Ayşe Öğretmen", rsvpResponse: "Unknown",
   });
@@ -42,9 +43,33 @@ async function mockPortal(page: Page, { billingFails = false } = {}) {
           ],
         }],
         // Hariç sınır: 7 Ocak 00:00 (İstanbul). Son kullanılabilir gün 6 Ocak.
-        makeupCredits: [{ id: "credit-1", studentId: "student-1", earnedReason: "Excused", earnedAt: "2026-12-16T09:00:00Z", expiresAt: "2027-01-06T21:00:00Z" }],
+        makeupCredits: [
+          { id: "credit-1", studentId: "student-1", earnedReason: "Excused", earnedAt: "2026-12-16T09:00:00Z", expiresAt: "2027-01-06T21:00:00Z" },
+          ...(requests.some((item) => item.kind === "Cancel" && item.status === "Approved")
+            ? [{ id: "credit-2", studentId: "student-1", earnedReason: "GuardianCancelled24H", earnedAt: "2026-12-16T13:00:00Z", expiresAt: "2027-02-14T21:00:00Z" }]
+            : []),
+        ],
         virtualIban: null,
       });
+    }
+    if (url.pathname === "/api/guardian/me/lesson-requests") return json({ noticeHours: 24, requests });
+    if (url.pathname.endsWith("/withdraw")) {
+      // Veli telafi talebinden vazgeçerken okul da iptali onaylamış olsun.
+      for (const item of requests) item.status = item.kind === "Cancel" ? "Approved" : "Withdrawn";
+      return json({});
+    }
+    if (url.pathname.endsWith("/slots"))
+      return json({ teacherName: "Ayşe Öğretmen", instrumentName: "Piyano", durationMinutes: 45, schoolPlans: false, slots: ["2026-12-18T21:30:00Z", "2026-12-21T12:00:00Z"] });
+    if (url.pathname.endsWith("/cancel-request") || url.pathname.endsWith("/request")) {
+      const cancel = url.pathname.endsWith("/cancel-request");
+      const startAt = cancel ? "2026-12-22T21:30:00Z" : (route.request().postDataJSON() as { startAt: string }).startAt;
+      posted.push(`${url.pathname} ${startAt}`);
+      requests.push({
+        id: `request-${requests.length}`, studentId: "student-1", kind: cancel ? "Cancel" : "Makeup", lessonId: cancel ? "late" : null,
+        makeupCreditId: cancel ? null : "credit-1", startAt, endAt: startAt, teacherName: "Ayşe Öğretmen", instrumentName: "Piyano",
+        earnsMakeupCredit: cancel ? true : null, note: null, status: "Pending", decisionNote: null, createdAt: NOW.toISOString(), resolvedAt: null,
+      });
+      return route.fulfill({ status: 201, json: requests.at(-1) });
     }
     if (url.pathname.endsWith("/rsvp")) posted.push(url.pathname);
     if (url.pathname.endsWith("/progress")) return json({ studentId: "student-1", presentCount: 0, absentCount: 0, excusedCount: 0, entries: [] });
@@ -92,4 +117,44 @@ test("a billing request that fails is not shown as no debt", async ({ page }) =>
   await expect(page.getByText("Yüklenemedi").first()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("Henüz aidat yok")).toHaveCount(0);
   await expect(page.getByText("Kullanılabilir hak yok")).toHaveCount(0);
+});
+
+// docs/10-decisions.md BI: talep göndermek dersi değiştirmez; bekleyen talep dersin üstünde görünür.
+test("a guardian asks to cancel a lesson and picks a makeup time in school hours", async ({ page }) => {
+  const posted = await mockPortal(page);
+  await page.goto("/parent");
+  await expect(page.getByText("Son gün 6 Ocak")).toBeVisible();
+  // Başlamış ders için iptal istenemez.
+  await expect(page.getByRole("button", { name: "Dersin iptalini iste" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Telafi dersi için saat seç" }).click();
+  const makeup = page.getByRole("dialog", { name: "Telafi saati seçin" });
+  await expect(makeup.getByRole("button", { name: "Önce saat seçin" })).toBeDisabled();
+  // New York'ta hâlâ 18 Aralık; okulda 19 Aralık 00:30.
+  await expect(makeup.getByRole("radio", { name: "00:30" })).toBeVisible();
+  await makeup.getByLabel("Gün").selectOption({ label: "21 Aralık Pazartesi" });
+  await makeup.getByRole("radio", { name: "15:00" }).click();
+  await makeup.getByRole("button", { name: "Telafi talebi gönder" }).click();
+  await expect(makeup).toHaveCount(0);
+  await expect(page.getByText("Yanıt bekleniyor")).toBeVisible();
+
+  await page.getByRole("button", { name: "Takvim", exact: true }).click();
+  await page.getByRole("button", { name: /23 Aralık.*dersinin iptalini iste/ }).click();
+  const cancel = page.getByRole("dialog", { name: "Dersin iptalini isteyin" });
+  await expect(cancel.getByText("Okul onaylarsa bu ders için telafi hakkınız olur.")).toBeVisible();
+  await cancel.getByRole("button", { name: "İptal talebi gönder" }).click();
+  await expect(page.getByText("İptal istendi")).toBeVisible();
+  await expect(page.getByText("00:30", { exact: true })).toBeVisible();
+  expect(posted).toEqual([
+    "/api/guardian/me/makeup-credits/credit-1/request 2026-12-21T12:00:00Z",
+    "/api/guardian/me/lessons/late/cancel-request 2026-12-22T21:30:00Z",
+  ]);
+
+  // Okul yanıtlayınca takvim ve telafi hakkı sayfa yenilenmeden değişir.
+  // Klavyeyle: geliştirme sunucusunda Next'in "N" düğmesi bu sekmenin üstünü örter.
+  await page.getByRole("button", { name: "Ana Sayfa", exact: true }).press("Enter");
+  await expect(page.getByText("1 ders", { exact: true })).toBeVisible();
+  await page.getByRole("listitem").filter({ hasText: "Telafi dersi" }).getByRole("button", { name: "Vazgeç" }).click();
+  await expect(page.getByText("Onaylandı", { exact: true })).toBeVisible();
+  await expect(page.getByText("2 ders", { exact: true })).toBeVisible();
 });

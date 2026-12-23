@@ -122,6 +122,7 @@ public static class ChangeRequests
         var newLesson = Lesson.CreateRescheduled(lesson, changeRequest.ProposedStartAt, changeRequest.ProposedEndAt, clock.UtcNow);
         db.Lessons.Add(newLesson);
         changeRequest.Approve(clock.UtcNow);
+        await GuardianLessonRequestCloser.CloseForLessonsAsync(db, [lesson.Id], clock.UtcNow);
 
         // docs/10-decisions.md A4: eski derse bağlı bekleyen hatırlatma iptal edilir, yeni
         // saate göre yenisi kurulur; ayrıca veliye "ders ertelendi" bilgisi anında gönderilir.

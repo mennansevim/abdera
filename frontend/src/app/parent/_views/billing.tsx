@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { Icon } from "@/components/icons";
 import { cardNote, PunchRow, statusOf, StatusPill } from "@/components/punch-card";
-import type { GuardianBilling, GuardianBillingEnrollment, GuardianReceivable } from "@/lib/guardian";
+import type { GuardianBilling, GuardianBillingEnrollment, GuardianLessonRequest, GuardianMakeupCredit, GuardianReceivable } from "@/lib/guardian";
+import { pendingRequestFor } from "./requests";
 import {
   EmptyCard,
   LoadError,
@@ -22,13 +23,15 @@ import {
 
 const PAID_PREVIEW = 4;
 
-export function BillingView({ billing, loading, error, refetch, fetching, studentId }: {
+export function BillingView({ billing, loading, error, refetch, fetching, studentId, requests, onRequestMakeup }: {
   billing: GuardianBilling | undefined;
   loading: boolean;
   error: boolean;
   refetch: () => Promise<unknown>;
   fetching: boolean;
   studentId: string | undefined;
+  requests: GuardianLessonRequest[] | undefined;
+  onRequestMakeup: (credit: GuardianMakeupCredit) => void;
 }) {
   const [showAllPaid, setShowAllPaid] = useState(false);
 
@@ -117,6 +120,9 @@ export function BillingView({ billing, loading, error, refetch, fetching, studen
                 <p className="text-sm font-bold">1 telafi dersi</p>
                 <p className="text-[.8125rem] text-[var(--muted)]">Son gün {formatLastDay(credit.expiresAt)}</p>
               </div>
+              {pendingRequestFor(requests, { creditId: credit.id })
+                ? <Pill tone="amber" icon="clock">Yanıt bekleniyor</Pill>
+                : requests && <button type="button" onClick={() => onRequestMakeup(credit)} className="pressable min-h-11 shrink-0 rounded-xl border border-[var(--line)] px-4 text-sm font-bold text-[var(--brand-strong)]">Saat seç</button>}
             </div>
           ))}
         </div>
