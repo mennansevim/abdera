@@ -6,6 +6,7 @@ import { AdminGate, PageHeader } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { formatBytes, useAudioClipUsage } from "@/lib/audio-clips";
 import { useBackupRuns, useSystemHealth, useTriggerBackup, type BackgroundJobStatus, type BackupRunStatus } from "@/lib/ops";
+import { SettingsBackLink } from "../settings/settings-pages";
 
 const STATUS_LABELS: Record<BackupRunStatus, string> = { Running: "sürüyor", Succeeded: "başarılı", Failed: "başarısız" };
 const STATUS_CLASS: Record<BackupRunStatus, string> = {
@@ -57,7 +58,12 @@ function BackupsPageContent() {
       <PageHeader
         title="Yedekleme"
         description="Günlük şifreli veritabanı yedeklemesi ve sistem sağlık durumu."
-        actions={health && <span className={`rounded-full px-3 py-1.5 text-xs font-bold ${HEALTH_CLASS[health.level]}`}>{HEALTH_LABELS[health.level]}</span>}
+        actions={
+          <>
+            {health && <span className={`rounded-full px-3 py-1.5 text-xs font-bold ${HEALTH_CLASS[health.level]}`}>{HEALTH_LABELS[health.level]}</span>}
+            <SettingsBackLink />
+          </>
+        }
       />
 
       {health && health.level !== "Healthy" && (

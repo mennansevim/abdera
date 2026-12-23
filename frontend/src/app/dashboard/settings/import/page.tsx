@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { FormMessage, PageHeader, SectionHeader } from "@/components/ui";
 import { Icon } from "@/components/icons";
@@ -11,6 +10,7 @@ import {
 } from "@/lib/imports";
 import { errorMessage } from "@/lib/api";
 import { useMe } from "@/lib/use-auth";
+import { SettingsBackLink } from "../settings-pages";
 
 // Excel'den içe aktarma (docs/10-decisions.md AF), yalnızca yönetici. Akış: boş şablonu indir,
 // doldur, yükle → önizleme (hiçbir şey kaydedilmez) → onayla. Yalnızca "Hazır" satırlar yazılır;
@@ -49,7 +49,7 @@ export default function ImportPage() {
       <PageHeader
         title="Excel ile aktar"
         description="Öğrencileri, velileri ve geçmiş ödemeleri toplu olarak al ya da tüm veriyi Excel'e indir."
-        actions={<Link href="/dashboard/settings" className="btn btn-quiet"><Icon name="arrow-left" className="h-4 w-4" />Ayarlar</Link>}
+        actions={<SettingsBackLink />}
       />
 
       <div className="grid gap-2 sm:grid-cols-2" role="tablist" aria-label="Ne içe aktarılacak">

@@ -9,6 +9,7 @@ import {
   type StaffAlertTopic,
   type TopicPreference,
 } from "@/lib/messaging";
+import { SettingsBackLink } from "../settings/settings-pages";
 
 // Bildirimlerim (docs/10-decisions.md AN): öğretmen ve yönetici hangi bildirimi WhatsApp'tan
 // (ve ders değişikliğinde e-postayla) alacağını seçer. Zil her zaman açık - o kayıt.
@@ -35,6 +36,7 @@ export default function MyNotificationsPage() {
       <PageHeader
         title="Bildirimlerim"
         description="Hangi bildirimleri WhatsApp'tan ya da e-postayla almak istediğini seç. Uygulamadaki zil her zaman açık kalır."
+        actions={<SettingsBackLink />}
       />
 
       {isLoading && <p className="text-meta px-1">Yükleniyor…</p>}

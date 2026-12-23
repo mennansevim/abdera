@@ -12,6 +12,7 @@ import {
 import { CURRENT_VERSION } from "@/lib/releases";
 import { useMe } from "@/lib/use-auth";
 import { navPagesFor } from "../app-header";
+import { SettingsBackLink } from "../settings/settings-pages";
 
 // Hata bildir (docs/10-decisions.md W). Öğretmen formu doldurur, teşekkür mesajını görür.
 // Gelen bildirimleri yalnızca yönetici görür; her biri doğrulanıp GitHub'da task'a dönüşür ya
@@ -43,6 +44,7 @@ function BugReportScreen() {
       <PageHeader
         title="Hata bildir"
         description="Bir şey çalışmıyorsa ya da aklına bir öneri geldiyse yaz; gerisini biz takip ederiz."
+        actions={<SettingsBackLink />}
       />
       {isAdmin && (
         <PageTabs<Tab>

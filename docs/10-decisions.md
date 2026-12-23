@@ -338,7 +338,7 @@ Kullanıcı isteği: "hata bildir sayfası oluştur, hangi sayfada olduğunu gir
 
 | # | Konu | Karar |
 |---|---|---|
-| W1 | Kim, nereden | Yönetici + öğretmen, sol menünün **Sistem** bölümündeki "Hata bildir" maddesinden (telefonda açılır menüde). Veli göremez. Link bulunulan sayfayı `?from=` ile taşır, form o sayfa seçili açılır; sayfa listesi menüden türer (`navPagesFor`). |
+| W1 | Kim, nereden | Yönetici + öğretmen, sol menünün **Sistem** bölümündeki "Hata bildir" maddesinden (telefonda açılır menüde). Veli göremez. Link bulunulan sayfayı `?from=` ile taşır, form o sayfa seçili açılır; sayfa listesi menüden türer (`navPagesFor`). (BD1: madde artık Ayarlar sayfasında.) |
 | W2 | Form | Tür (Bir şey çalışmıyor / Önerim var) + sayfa + açıklama (10–4000 karakter). Sürüm ve tarayıcı bilgisi otomatik eklenir. Ekran görüntüsü yok (kullanıcı: "anlatsın yeter"). |
 | W3 | Gönder-unut | Öğretmen kendi bildirimlerini ve durumlarını görmez (istisna: teyidini bekleyen çözülen bildirimleri, W6); liste ve durum güncellemesi yalnızca Admin (`GET/PATCH /api/bug-reports`). |
 | W4 | Triage | Bildirimler `bug_reports`'ta birikir. Claude "bekleyen bildirimleri incele" denince her birini kodda/canlıda doğrular: gerçek sorun → `bug`, makul istek → `enhancement` issue'su açılır ve bildirim `Triaged` + issue numarasıyla işaretlenir; değilse `Rejected` + gerekçe. Sunucudan GitHub API'ye otomatik issue açılmaz: doğrulama adımı insan/Claude'da kalsın, yeni token ve dış bağımlılık gerekmesin. |
@@ -741,3 +741,10 @@ Kullanıcı, yöneticinin kart ekran görüntüsüyle: "veli ekranı da böyle g
 | 10. test stratejisi | `docs/09-testing.md` |
 | 11. uygulama fazları | `README.md` (durum tablosu) + `docs/00-master-prompt.md` (Implementation Order) |
 | 12. riskler ve onay gerektiren kararlar | Bu dosya (A/B/D bölümleri) |
+
+## BD - Sistem menüsü Ayarlar'da (2026-12-23)
+
+Kullanıcı: "sistem kısmındaki menüyü ayarlar içine taşı".
+
+- **BD1** Menüdeki **Sistem** bölümü kalktı. Bildirimlerim, Excel ile aktar, Yedekleme ve Hata bildir artık Ayarlar sayfasının başındaki listeden açılır (Excel ile aktar ve Yedekleme yalnızca yöneticide). Sayfa adresleri değişmedi, her birinin başlığında Ayarlar'a dönüş düğmesi vardır. Ayarlar masaüstünde menünün altına sabitlenir, telefonda açılır menünün son maddesidir. Bulunulan sayfa `?from=` ile Ayarlar üzerinden Hata bildir'e taşınır (W1). Liste tek yerdedir: `settings/settings-pages.tsx`; "Hangi sayfada?" seçenekleri de oradan türer.
+- **BD2** Şifresini değiştirmesi istenen kullanıcı Ayarlar'da önce şifre formunu görür; sayfa listesi formun altına iner.

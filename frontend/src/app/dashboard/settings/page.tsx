@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useSyncExternalStore, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useState, useSyncExternalStore, type FormEvent } from "react";
+import { Icon } from "@/components/icons";
 import { AddButton, FormActions, FormMessage, Modal, PageHeader, SectionHeader } from "@/components/ui";
 import { TeacherAvailabilityDays } from "@/components/teacher-availability-days";
 import { ApiError } from "@/lib/api";
@@ -10,6 +12,7 @@ import { useInstruments, useInstrumentMaintenanceSettings, useRunDueMaintenanceR
 import { useMe } from "@/lib/use-auth";
 import { ChangePasswordForm } from "../change-password-form";
 import { DisplayNameForm } from "../display-name-form";
+import { BUG_REPORT_HREF, settingsPagesFor } from "./settings-pages";
 
 const FONT_SIZE_OPTIONS: Array<{ value: FontSizePreference; label: string; detail: string }> = [
   { value: "small", label: "Küçük", detail: "Daha kompakt" },
@@ -17,7 +20,12 @@ const FONT_SIZE_OPTIONS: Array<{ value: FontSizePreference; label: string; detai
   { value: "large", label: "Büyük", detail: "Daha rahat okuma" },
 ];
 
+// useSearchParams App Router'da bir Suspense sınırı ister.
 export default function SettingsPage() {
+  return <Suspense><SettingsScreen /></Suspense>;
+}
+
+function SettingsScreen() {
   const [saved, setSaved] = useState(false);
   const fontSize = useSyncExternalStore(
     (onStoreChange) => {
@@ -29,15 +37,39 @@ export default function SettingsPage() {
   );
   const { data: me, refetch } = useMe();
   const passwordChangeRequired = me?.mustChangePassword ?? false;
+  // Geçici şifreyle gelen kişi buraya yönlendirilir (login/page.tsx): form ilk ekranda dursun.
+  // Yer, ekran açılırken bir kez seçilir ki "Şifren güncellendi" yazısı kayıtla aşağı kaçmasın.
+  const [passwordFirst] = useState(passwordChangeRequired);
 
   function changeFontSize(value: FontSizePreference) {
     applyFontSizePreference(value);
     setSaved(false);
   }
 
+  const passwordSection = (
+    <section className="app-card overflow-hidden">
+      <div className="border-b border-[var(--line)] px-4 py-2.5">
+        <SectionHeader title="Şifre değiştir" description="Mevcut şifreni ve en az 8 karakterli yeni şifreni gir." />
+      </div>
+      <div className="p-4">
+        {passwordChangeRequired && (
+          <p className="mb-4 rounded-xl bg-[var(--warning-soft)] px-3 py-2.5 text-sm font-semibold text-[var(--warning-strong)]">
+            Güvenliğin için önce kalıcı bir şifre belirlemelisin.
+          </p>
+        )}
+        <ChangePasswordForm onDone={() => { setSaved(true); void refetch(); }} />
+        {saved && <p role="status" className="mt-4 rounded-xl bg-[var(--success-soft)] px-3 py-2.5 text-sm font-semibold text-[var(--success-strong)]">Şifren güncellendi.</p>}
+      </div>
+    </section>
+  );
+
   return (
     <div className="mx-auto max-w-4xl space-y-3">
-      <PageHeader title="Ayarlar" description="Hesap güvenliği, görünüm ve bildirim tercihleri." />
+      <PageHeader title="Ayarlar" description="Hesabın, görünüm, bildirimler ve sistem." />
+
+      {passwordFirst && passwordSection}
+
+      {me && <SettingsPageList isAdmin={me.role === "Admin"} />}
 
       {me && (
         <section className="app-card overflow-hidden">
@@ -50,20 +82,7 @@ export default function SettingsPage() {
         </section>
       )}
 
-      <section className="app-card overflow-hidden">
-        <div className="border-b border-[var(--line)] px-4 py-2.5">
-          <SectionHeader title="Şifre değiştir" description="Mevcut şifreni ve en az 8 karakterli yeni şifreni gir." />
-        </div>
-        <div className="p-4">
-          {passwordChangeRequired && (
-            <p className="mb-4 rounded-xl bg-[var(--warning-soft)] px-3 py-2.5 text-sm font-semibold text-[var(--warning-strong)]">
-              Güvenliğin için önce kalıcı bir şifre belirlemelisin.
-            </p>
-          )}
-          <ChangePasswordForm onDone={() => { setSaved(true); void refetch(); }} />
-          {saved && <p role="status" className="mt-4 rounded-xl bg-[var(--success-soft)] px-3 py-2.5 text-sm font-semibold text-[var(--success-strong)]">Şifren güncellendi.</p>}
-        </div>
-      </section>
+      {!passwordFirst && passwordSection}
 
       <section className="app-card overflow-hidden">
         <div className="border-b border-[var(--line)] px-4 py-2.5">
@@ -102,20 +121,34 @@ export default function SettingsPage() {
         </section>
       )}
 
-      <section className="app-card p-4">
-        <SectionHeader title="Mesaj Merkezi" description="Ders hatırlatmaları, WhatsApp şablonları ve gönderim tercihleri Mesaj Merkezi'nde yönetilir." />
-      </section>
-      {me?.role === "Admin" && (
-        <section className="app-card p-4">
-          <SectionHeader
-            title="Excel ile aktar"
-            description="Öğrencileri, velileri, kurs kayıtlarını ve geçmiş ödemeleri .xlsx dosyasından toplu olarak al ya da tüm veriyi Excel'e indir."
-            actions={<Link href="/dashboard/settings/import" className="btn btn-quiet">Aç</Link>}
-          />
-        </section>
-      )}
       {me?.role === "Admin" && <MaintenanceSettingsPanel />}
     </div>
+  );
+}
+
+// Menünün eski "Sistem" bölümü (docs/10-decisions.md BD1).
+function SettingsPageList({ isAdmin }: { isAdmin: boolean }) {
+  const fromPath = useSearchParams().get("from");
+  return (
+    <nav aria-label="Ayar sayfaları" className="app-card overflow-hidden">
+      <ul className="divide-y divide-[var(--line)]">
+        {settingsPagesFor(isAdmin).map((page) => (
+          <li key={page.href}>
+            <Link
+              href={page.href === BUG_REPORT_HREF && fromPath ? `${page.href}?from=${encodeURIComponent(fromPath)}` : page.href}
+              className="pressable flex min-h-14 items-center gap-3 px-4 py-2.5 hover:bg-[var(--surface-muted)]"
+            >
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--brand-soft)] text-[var(--brand-strong)]"><Icon name={page.icon} className="h-4 w-4" /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-bold">{page.label}</span>
+                <span className="text-meta block">{page.description}</span>
+              </span>
+              <Icon name="chevron" className="h-4 w-4 shrink-0 text-[var(--muted)]" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
 

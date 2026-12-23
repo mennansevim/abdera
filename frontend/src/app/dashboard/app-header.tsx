@@ -13,8 +13,9 @@ import { useNotifications } from "@/lib/messaging";
 import { CURRENT_VERSION } from "@/lib/releases";
 import { meDisplayName, meInitials, useLogout } from "@/lib/use-auth";
 import { useSessionState } from "@/lib/use-session-state";
+import { BUG_REPORT_HREF, isSettingsPath, SETTINGS_HREF, settingsPagesFor } from "./settings/settings-pages";
 
-type NavItem = { href: string; label: string; icon: IconName; alert?: boolean; section: "Günlük" | "Eğitim" | "Planlama" | "Finans" | "İletişim" | "Sistem" };
+type NavItem = { href: string; label: string; icon: IconName; alert?: boolean; section: "Günlük" | "Eğitim" | "Planlama" | "Finans" | "İletişim" | "Ayarlar" };
 
 const CORE_LINKS: NavItem[] = [
   { href: "/dashboard", label: "Bugün", icon: "home", section: "Günlük" },
@@ -34,7 +35,6 @@ const ADMIN_LINKS: NavItem[] = [
   { href: "/dashboard/banking", label: "Banka", icon: "bank", section: "Finans" },
   { href: "/dashboard/notifications", label: "Mesaj Merkezi", icon: "whatsapp", section: "İletişim" },
   { href: "/dashboard/guardians", label: "Veli girişleri", icon: "key", section: "İletişim" },
-  { href: "/dashboard/backups", label: "Yedekleme", icon: "database", section: "Sistem" },
   { href: "/dashboard/benchmark", label: "Performans", icon: "chart", section: "Eğitim" },
 ];
 
@@ -55,25 +55,30 @@ function useAdminAlerts(enabled: boolean): Record<string, boolean> {
 
 // Öğretmen kendi analizini görür; yönetici bir öğretmenin analizine Öğretmenler listesinden girer.
 const TEACHER_ANALYSIS_LINK: NavItem = { href: "/dashboard/teachers/analysis", label: "Analizim", icon: "target", section: "Eğitim" };
-const SETTINGS_LINK: NavItem = { href: "/dashboard/settings", label: "Ayarlar", icon: "settings", section: "Sistem" };
-// Bildirimlerim (docs/10-decisions.md AN): öğretmen ve yönetici kendi WhatsApp/e-posta tercihini yönetir.
-const MY_NOTIFICATIONS_LINK: NavItem = { href: "/dashboard/my-notifications", label: "Bildirimlerim", icon: "bell", section: "Sistem" };
-// Hata bildir (docs/10-decisions.md W): veli hariç herkesin menüsünde, Sistem bölümünde.
-// Veli /parent altında ayrı bir kabukta olduğu için bu menüyü hiç görmez.
-const BUG_REPORT_LINK: NavItem = { href: "/dashboard/bug-report", label: "Hata bildir", icon: "bug", section: "Sistem" };
+// Eski "Sistem" bölümü (Bildirimlerim, Yedekleme, Hata bildir) Ayarlar ekranının içinde
+// (docs/10-decisions.md BD1). Ayarlar tek başına kaldığı için bölüm başlığı yok; uzun yönetici
+// menüsü kaydırıldığında da görünsün diye listenin değil kenar menüsünün altında sabit durur.
+const SETTINGS_LINK: NavItem = { href: SETTINGS_HREF, label: "Ayarlar", icon: "settings", section: "Ayarlar" };
 
-// Hata bildir formunun "Hangi sayfada?" listesi menüden türer - ayrıca elle tutulan bir liste
-// olsaydı yeni sayfa eklendiğinde unutulurdu.
+// Öğretmenler sayfası öğretmen isim/branş dizini olsa da - kullanıcı isteği üzerine öğretmen
+// oturumundan tamamen kaldırıldı: bir öğretmenin okuldaki diğer öğretmenleri gezme ihtiyacı yok.
+function mainLinksFor(isAdmin: boolean): NavItem[] {
+  return isAdmin ? [...CORE_LINKS, ...ADMIN_LINKS] : [...CORE_LINKS.filter((link) => link.href !== "/dashboard/teachers"), TEACHER_ANALYSIS_LINK];
+}
+
+// Hata bildir formunun "Hangi sayfada?" listesi menüden ve Ayarlar'ın alt sayfalarından türer -
+// ayrıca elle tutulan bir liste olsaydı yeni sayfa eklendiğinde unutulurdu.
 export function navPagesFor(isAdmin: boolean): { href: string; label: string }[] {
-  return (isAdmin ? [...CORE_LINKS, ...ADMIN_LINKS, MY_NOTIFICATIONS_LINK, SETTINGS_LINK] : [...CORE_LINKS.filter((link) => link.href !== "/dashboard/teachers"), TEACHER_ANALYSIS_LINK, MY_NOTIFICATIONS_LINK, SETTINGS_LINK])
+  return [...mainLinksFor(isAdmin), ...settingsPagesFor(isAdmin).filter((page) => page.href !== BUG_REPORT_HREF), SETTINGS_LINK]
     .map(({ href, label }) => ({ href, label }));
 }
 // Yönetici menüsü ekrana sığmıyor: her gün açılanlar ile uyarı noktası taşıyan Banka ve Mesaj
 // Merkezi kaydırmadan görünsün diye üstte (docs/10-decisions.md BB).
-const SECTION_ORDER: NavItem["section"][] = ["Günlük", "Finans", "İletişim", "Eğitim", "Planlama", "Sistem"];
+const SECTION_ORDER: NavItem["section"][] = ["Günlük", "Finans", "İletişim", "Eğitim", "Planlama"];
 const sidebarStorageOptions = { decode: (value: string) => value === "true" };
 
 function isActive(pathname: string, href: string) {
+  if (href === SETTINGS_HREF) return isSettingsPath(pathname);
   return href === "/dashboard" ? pathname === href : pathname.startsWith(href);
 }
 
@@ -86,18 +91,13 @@ export function AppShell({ me, children }: { me: Me; children: React.ReactNode }
   const [sidebarCollapsed, setSidebarCollapsed] = useSessionState("abdera:sidebar-collapsed", false, sidebarStorageOptions);
   const isAdmin = me.role === "Admin";
   const alerts = useAdminAlerts(isAdmin);
-  // "Öğretmenler" sayfası öğretmen isim/branş dizini olsa da - kullanıcı isteği üzerine
-  // öğretmen oturumundan tamamen kaldırıldı: bir öğretmenin okuldaki diğer öğretmenleri
-  // gezme ihtiyacı yok, CORE_LINKS Admin'de değişmeden kalsın diye burada filtreleniyor.
-  const links = (isAdmin
-    ? [...CORE_LINKS, ...ADMIN_LINKS, MY_NOTIFICATIONS_LINK, SETTINGS_LINK, BUG_REPORT_LINK]
-    : [...CORE_LINKS.filter((link) => link.href !== "/dashboard/teachers"), TEACHER_ANALYSIS_LINK, MY_NOTIFICATIONS_LINK, SETTINGS_LINK, BUG_REPORT_LINK])
+  const links = mainLinksFor(isAdmin)
     .map((link) => (alerts[link.href] ? { ...link, alert: true } : link))
     .sort((a, b) => SECTION_ORDER.indexOf(a.section) - SECTION_ORDER.indexOf(b.section));
   const navItem = (href: string) => links.find((link) => link.href === href)!;
-  // Hata bildir linki bulunulan sayfayı taşır; form o sayfa seçili açılır.
-  const linkHref = (href: string) =>
-    href === BUG_REPORT_LINK.href && !pathname.startsWith(href) ? `${href}?from=${encodeURIComponent(pathname)}` : href;
+  // Ayarlar bağlantısı bulunulan sayfayı taşır, Ayarlar da onu Hata bildir'e geçirir: form,
+  // sorunun yaşandığı sayfa seçili açılır (W1).
+  const settingsHref = isSettingsPath(pathname) ? SETTINGS_HREF : `${SETTINGS_HREF}?from=${encodeURIComponent(pathname)}`;
   const mobilePrimary: NavItem[] = me.role === "Admin"
     // Yöneticinin gün içinde en çok açtığı dört ekran; Mesaj Merkezi "Daha Fazla"ya taşındı.
     ? [navItem("/dashboard"), navItem("/dashboard/calendar"), navItem("/dashboard/billing"), navItem("/dashboard/students")]
@@ -158,26 +158,13 @@ export function AppShell({ me, children }: { me: Me; children: React.ReactNode }
             {(index === 0 || links[index - 1]?.section !== link.section) && (sidebarCollapsed
               ? index > 0 && <span className="mx-2 my-1.5 h-px bg-white/20" aria-hidden="true" />
               : <span className="mb-0.5 mt-2 px-3 text-[.75rem] font-bold uppercase tracking-[.12em] text-white/55 first:mt-0">{link.section}</span>)}
-            <Link
-              href={linkHref(link.href)}
-              aria-current={isActive(pathname, link.href) ? "page" : undefined}
-              aria-label={sidebarCollapsed ? link.label : undefined}
-              title={sidebarCollapsed ? link.label : undefined}
-              className={`pressable group relative flex min-h-11 items-center gap-3 rounded-2xl text-sm font-bold ${sidebarCollapsed ? "justify-center px-0" : "px-3"} ${
-                isActive(pathname, link.href)
-                  ? "bg-white text-[var(--brand-strong)] shadow-[0_4px_14px_rgba(0,0,0,.12)]"
-                  : "text-white/85 hover:bg-white/10 hover:text-white"
-              }`}
-            >
-              <Icon name={link.icon} className="h-[1.1rem] w-[1.1rem] shrink-0" />
-              {!sidebarCollapsed && <span className="truncate">{link.label}</span>}
-              {link.alert && <span className={`h-2 w-2 rounded-full bg-[#ffe27a] ring-1 ring-black/10 ${sidebarCollapsed ? "absolute right-2 top-2" : "ml-auto"}`} aria-label="Dikkat gereken kayıtlar olabilir" />}
-            </Link>
+            <SidebarLink link={link} href={link.href} active={isActive(pathname, link.href)} collapsed={sidebarCollapsed} />
             </Fragment>
           ))}
         </nav>
-        <div className="mt-4 shrink-0 border-t border-white/25 pt-4">
-          <div className={`flex items-center rounded-xl py-2 ${sidebarCollapsed ? "flex-col gap-1.5 px-0" : "gap-2.5 px-2"}`}>
+        <div className="mt-3 shrink-0 border-t border-white/25 pt-3">
+          <SidebarLink link={SETTINGS_LINK} href={settingsHref} active={isSettingsPath(pathname)} collapsed={sidebarCollapsed} />
+          <div className={`mt-1 flex items-center rounded-xl py-2 ${sidebarCollapsed ? "flex-col gap-1.5 px-0" : "gap-2.5 px-2"}`}>
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/25 text-xs font-bold" title={sidebarCollapsed ? meDisplayName(me) : undefined}>
               {meInitials(me)}
             </span>
@@ -252,11 +239,12 @@ export function AppShell({ me, children }: { me: Me; children: React.ReactNode }
               {links.map((link, index) => (
                 <Fragment key={link.href}>
                 {(index === 0 || links[index - 1]?.section !== link.section) && <span className="mb-1 mt-3 block px-3 text-[.75rem] font-bold uppercase tracking-[.1em] text-[var(--muted)] first:mt-1">{link.section}</span>}
-                <Link href={linkHref(link.href)} onClick={() => setIsMenuOpen(false)} className={`pressable flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium ${isActive(pathname, link.href) ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]" : "text-[#5c4d3f] hover:bg-black/[.035]"}`}>
-                  <Icon name={link.icon} className="h-5 w-5" /><span>{link.label}</span>{link.alert && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[var(--danger)]" />}
-                </Link>
+                <DrawerLink link={link} href={link.href} active={isActive(pathname, link.href)} onNavigate={() => setIsMenuOpen(false)} />
                 </Fragment>
               ))}
+              <div className="mt-3 border-t border-[var(--line)] pt-2">
+                <DrawerLink link={SETTINGS_LINK} href={settingsHref} active={isSettingsPath(pathname)} onNavigate={() => setIsMenuOpen(false)} />
+              </div>
             </nav>
             <div className="border-t border-[var(--line)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
               <p className="truncate text-sm font-semibold">{meDisplayName(me)}</p>
@@ -272,6 +260,34 @@ export function AppShell({ me, children }: { me: Me; children: React.ReactNode }
         </div>
       )}
     </div>
+  );
+}
+
+function SidebarLink({ link, href, active, collapsed }: { link: NavItem; href: string; active: boolean; collapsed: boolean }) {
+  return (
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
+      aria-label={collapsed ? link.label : undefined}
+      title={collapsed ? link.label : undefined}
+      className={`pressable group relative flex min-h-11 items-center gap-3 rounded-2xl text-sm font-bold ${collapsed ? "justify-center px-0" : "px-3"} ${
+        active
+          ? "bg-white text-[var(--brand-strong)] shadow-[0_4px_14px_rgba(0,0,0,.12)]"
+          : "text-white/85 hover:bg-white/10 hover:text-white"
+      }`}
+    >
+      <Icon name={link.icon} className="h-[1.1rem] w-[1.1rem] shrink-0" />
+      {!collapsed && <span className="truncate">{link.label}</span>}
+      {link.alert && <span className={`h-2 w-2 rounded-full bg-[#ffe27a] ring-1 ring-black/10 ${collapsed ? "absolute right-2 top-2" : "ml-auto"}`} aria-label="Dikkat gereken kayıtlar olabilir" />}
+    </Link>
+  );
+}
+
+function DrawerLink({ link, href, active, onNavigate }: { link: NavItem; href: string; active: boolean; onNavigate: () => void }) {
+  return (
+    <Link href={href} onClick={onNavigate} aria-current={active ? "page" : undefined} className={`pressable flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium ${active ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]" : "text-[#5c4d3f] hover:bg-black/[.035]"}`}>
+      <Icon name={link.icon} className="h-5 w-5" /><span>{link.label}</span>{link.alert && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[var(--danger)]" />}
+    </Link>
   );
 }
 
