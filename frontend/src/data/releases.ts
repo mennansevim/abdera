@@ -22,6 +22,14 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "2026.12.23.4",
+    date: "2026-12-23",
+    items: [
+      { audience: "admin", text: "Ders günü hatırlatmasının saatini hafta içi ve hafta sonu için ayrı seçebilirsin: hafta içi 09:00-12:00, hafta sonu 08:00 veya 09:00 (Mesaj Merkezi > Otomasyon)." },
+      { audience: "admin", text: "\"Dersten önce\" hatırlatması artık 1, 2, 3 veya 4 saat önce gidebilir." },
+    ],
+  },
+  {
     version: "2026.12.23.3",
     date: "2026-12-23",
     items: [
