@@ -22,6 +22,13 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "2026.12.23.6",
+    date: "2026-12-23",
+    items: [
+      { audience: "admin", text: "Veliler artık Aidat ekranında birebir dersin delikli kartını senin gördüğün hâliyle görüyor: kaç ders işlendi, kaçıncı kart, ödeme durumu." },
+    ],
+  },
+  {
     version: "2026.12.23.5",
     date: "2026-12-23",
     items: [
