@@ -22,6 +22,14 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "2026.12.23.7",
+    date: "2026-12-23",
+    items: [
+      { audience: "all", text: "Menü sadeleşti: Bildirimlerim ve Hata bildir artık Ayarlar sayfasının başında. Ayarlar, menünün en altında." },
+      { audience: "admin", text: "Yedekleme ve Excel ile aktar da aynı listeden, Ayarlar'dan açılıyor." },
+    ],
+  },
+  {
     version: "2026.12.23.6",
     date: "2026-12-23",
     items: [
