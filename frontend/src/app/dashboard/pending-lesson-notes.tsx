@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Icon } from "@/components/icons";
 import { QuickNoteBar, type QuickNotePatch } from "@/components/quick-note-bar";
 import { ApiError } from "@/lib/api";
@@ -13,14 +13,40 @@ import { usePendingLessonNotes, type PendingLessonNote } from "@/lib/progress";
 // ekrandan kaldırıldı ("bildirimleri ana ekrandan kaldır"). Zildeki "n dersin yorumu bekliyor"
 // hatırlatması buraya (/dashboard/progress#yorum-bekleyen-dersler) getirir; not buradan yazılır
 // ve ders listeden düşer. Bekleyen ders yoksa kart hiç görünmez.
+const SECTION_ID = "yorum-bekleyen-dersler";
+
 export function PendingLessonNotes() {
   const { data } = usePendingLessonNotes();
   const [openId, setOpenId] = useState<string | null>(null);
   const items = data?.items ?? [];
+  const hasItems = items.length > 0;
+
+  // Bağlantıyla gelindiğinde tarayıcı çapaya kendisi inemiyor: kart da, üstündeki gelişim çizgisi
+  // de sonradan yüklenir ve kart aşağı kayar. İçerik yerleşene kadar kart görünürde tutulur;
+  // kullanıcı sayfaya dokunduğu anda ya da birkaç saniye sonra bırakılır.
+  useEffect(() => {
+    if (!hasItems) return;
+    const pin = () => {
+      if (window.location.hash === `#${SECTION_ID}`) document.getElementById(SECTION_ID)?.scrollIntoView({ block: "start" });
+    };
+    pin();
+    const observer = new ResizeObserver(pin);
+    observer.observe(document.body);
+    const userEvents = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    const release = () => {
+      observer.disconnect();
+      window.clearTimeout(timer);
+      userEvents.forEach((name) => window.removeEventListener(name, release));
+    };
+    const timer = window.setTimeout(release, 4000);
+    userEvents.forEach((name) => window.addEventListener(name, release, { passive: true }));
+    return release;
+  }, [hasItems]);
+
   if (!items.length) return null;
 
   return (
-    <section id="yorum-bekleyen-dersler" aria-labelledby="yorum-bekleyen-dersler-baslik" className="app-card mb-3 scroll-mt-4 overflow-hidden">
+    <section id={SECTION_ID} aria-labelledby="yorum-bekleyen-dersler-baslik" className="app-card mb-3 scroll-mt-4 overflow-hidden">
       <header className="flex items-start gap-3 border-b border-[var(--line)] p-3 sm:p-4">
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--warning-soft)] text-[var(--warning-strong)]"><Icon name="note" className="h-4 w-4" /></span>
         <div className="min-w-0">

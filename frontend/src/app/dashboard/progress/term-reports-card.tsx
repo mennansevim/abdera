@@ -1,9 +1,8 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { Icon } from "@/components/icons";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { TermReportFactsView } from "@/components/term-report-facts";
-import { FormMessage, Modal } from "@/components/ui";
+import { FormMessage, Modal, Panel } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import {
   TERM_REPORT_COMMENT_MAX_LENGTH,
@@ -18,58 +17,86 @@ import {
 // Dönem karnesi (issue #15, docs/10-decisions.md Z). Öğretmen kendi kurs kayıtlarının karnesini
 // buradan yazar ve yayınlar; yönetici tüm okulun ilerlemesini görür. Yorumu öğretmen yazar -
 // yapay zekâ taslağı yok (kullanıcı kararı). Yayınlanan karne yalnızca veli portalında görünür.
-export function TermReportsPanel({ isAdmin }: { isAdmin: boolean }) {
-  const [term, setTerm] = useState<string | null>(null);
-  const { data, isLoading, isError } = useTermReports(term);
-  const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState<TermReportRow | null>(null);
+//
+// Kart seçili öğrencinin bu dönemki karnesini gösterir; okulun tamamı (ve önceki dönem) "Tüm
+// karneler" penceresindedir. Eskiden okul geneli liste tek öğrencinin sayfasının ortasında
+// duruyordu (BD3).
+export function TermReportsCard({ studentId, isAdmin }: { studentId: string; isAdmin: boolean }) {
+  const { data, isLoading, isError } = useTermReports(null);
+  const [showAll, setShowAll] = useState(false);
+  const [listTerm, setListTerm] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ row: TermReportRow; term: string } | null>(null);
 
-  if (isLoading) return <div className="skeleton h-16 rounded-2xl" aria-label="Dönem karneleri yükleniyor" />;
+  if (isLoading) return <div className="skeleton h-28 rounded-2xl" aria-label="Dönem karneleri yükleniyor" />;
   if (isError || !data) return null;
-  if (!data.rows.length && !term) return null;
 
-  const total = data.rows.length;
-  const viewingPrevious = term !== null;
+  const rows = data.rows.filter((row) => row.studentId === studentId);
 
   return (
-    <section aria-labelledby="donem-karnesi-baslik" className="app-card overflow-clip">
-      <header className="flex flex-wrap items-center gap-3 p-3 sm:p-4">
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--brand-soft)] text-[var(--brand-strong)]"><Icon name="note" className="h-4 w-4" /></span>
-        <div className="min-w-0 flex-1">
-          <h2 id="donem-karnesi-baslik" className="text-sm font-bold">Dönem karnesi · {data.term.label}</h2>
-          <p className="text-meta mt-0.5">{data.publishedCount}/{total} yayınlandı{data.draftCount ? ` · ${data.draftCount} taslak` : ""} · veli portalında görünür</p>
+    <Panel flush title="Dönem karnesi" meta={data.term.label}
+      footer={
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-meta">Tüm öğrenciler: {data.publishedCount}/{data.rows.length} yayında{data.draftCount ? ` · ${data.draftCount} taslak` : ""}</span>
+          <button type="button" onClick={() => setShowAll(true)} className="pressable min-h-9 shrink-0 text-xs font-bold text-[var(--brand-strong)] pointer-coarse:min-h-11">Tüm karneler</button>
         </div>
-        <div className="flex items-center gap-2">
-          <button type="button" onClick={() => setTerm(viewingPrevious ? null : data.previousTerm.key)} className="btn btn-quiet text-xs">
-            {viewingPrevious ? "Bu döneme dön" : "Önceki dönem"}
-          </button>
-          <button type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open} className="btn btn-quiet text-xs">
-            {open ? "Gizle" : "Karneleri aç"}
-          </button>
-        </div>
-      </header>
-      {open && (
-        <ul className="divide-y divide-[var(--line)] border-t border-[var(--line)]">
-          {data.rows.map((row) => (
+      }
+    >
+      {rows.length ? (
+        <ul className="divide-y divide-[var(--line)]">
+          {rows.map((row) => (
             <li key={row.enrollmentId}>
-              <button type="button" onClick={() => setEditing(row)} className="pressable flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-[var(--surface-muted)] sm:px-4">
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-xs font-bold">{row.studentName} <span className="font-medium text-[var(--muted)]">· {row.instrumentName}</span></span>
-                  {isAdmin && <span className="text-meta block truncate">{row.teacherName}</span>}
-                </span>
-                <StatusPill status={row.status} />
-              </button>
+              <ReportRow row={row} title={row.instrumentName} subtitle={isAdmin ? row.teacherName : undefined} onOpen={() => setEditing({ row, term: data.term.key })} />
             </li>
           ))}
-          {!data.rows.length && <li className="text-meta px-4 py-6 text-center">Bu dönemde karne yazılacak kurs kaydı yok.</li>}
         </ul>
-      )}
+      ) : <p className="px-4 py-3 text-xs leading-relaxed text-[var(--muted)]">Bu dönem karne yazılacak kurs kaydı yok.</p>}
+
+      {/* Karne açılınca liste kapanır, karne kapanınca kaldığı yerden geri gelir. */}
+      <Modal open={showAll && !editing} title="Dönem karneleri" description="Yayınlanan karne veli portalında görünür." onClose={() => { setShowAll(false); setListTerm(null); }}>
+        <AllReports term={listTerm} onTerm={setListTerm} isAdmin={isAdmin} onOpen={(row, term) => setEditing({ row, term })} />
+      </Modal>
       {editing && (
-        <Modal open title={`${editing.studentName} · ${editing.instrumentName}`} onClose={() => setEditing(null)}>
-          <TermReportEditor enrollmentId={editing.enrollmentId} term={data.term.key} />
+        <Modal open title={`${editing.row.studentName} · ${editing.row.instrumentName}`} onClose={() => setEditing(null)}>
+          <TermReportEditor enrollmentId={editing.row.enrollmentId} term={editing.term} />
         </Modal>
       )}
-    </section>
+    </Panel>
+  );
+}
+
+function AllReports({ term, onTerm, isAdmin, onOpen }: { term: string | null; onTerm: (term: string | null) => void; isAdmin: boolean; onOpen: (row: TermReportRow, term: string) => void }) {
+  const { data, isLoading, isError } = useTermReports(term);
+  if (isLoading) return <div className="space-y-2"><div className="skeleton h-10 rounded-xl" /><div className="skeleton h-40 rounded-xl" /></div>;
+  if (isError || !data) return <FormMessage tone="error">Karneler yüklenemedi.</FormMessage>;
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-bold">{data.term.label} <span className="text-meta">· {data.publishedCount}/{data.rows.length} yayında{data.draftCount ? ` · ${data.draftCount} taslak` : ""}</span></p>
+        <button type="button" onClick={() => onTerm(term ? null : data.previousTerm.key)} className="btn btn-quiet text-xs">{term ? "Bu döneme dön" : "Önceki dönem"}</button>
+      </div>
+      {data.rows.length ? (
+        <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)]">
+          {data.rows.map((row) => (
+            <li key={row.enrollmentId}>
+              <ReportRow row={row} title={<>{row.studentName} <span className="font-medium text-[var(--muted)]">· {row.instrumentName}</span></>} subtitle={isAdmin ? row.teacherName : undefined} onOpen={() => onOpen(row, data.term.key)} />
+            </li>
+          ))}
+        </ul>
+      ) : <p className="text-meta py-6 text-center">Bu dönemde karne yazılacak kurs kaydı yok.</p>}
+    </div>
+  );
+}
+
+function ReportRow({ row, title, subtitle, onOpen }: { row: TermReportRow; title: ReactNode; subtitle?: string; onOpen: () => void }) {
+  return (
+    <button type="button" onClick={onOpen} className="pressable flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-[var(--surface-muted)]">
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-xs font-bold">{title}</span>
+        {subtitle && <span className="text-meta block truncate">{subtitle}</span>}
+      </span>
+      <StatusPill status={row.status} />
+    </button>
   );
 }
 

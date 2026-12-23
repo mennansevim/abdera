@@ -9,13 +9,6 @@ export interface PieceInsight {
   difficultyReason: string;
 }
 
-export interface ProgressAnalysis {
-  noteCount: number;
-  pieceCount: number;
-  practiceRate: number;
-  pieces: PieceInsight[];
-}
-
 function normalizedText(entry: ProgressEntry) {
   return [entry.practiced, entry.note, entry.homework, entry.nextGoal]
     .filter(Boolean)
@@ -47,7 +40,7 @@ function suggestPieceDifficulty(title: string, contexts: string[], appearances: 
   return { value, reason: appearances > 1 ? `${appearances} ders kaydındaki çalışma yoğunluğuna göre` : "Eser ve ders notu bağlamına göre" };
 }
 
-export function buildProgressAnalysis(entries: ProgressEntry[]): ProgressAnalysis {
+export function buildPieceInsights(entries: ProgressEntry[]): PieceInsight[] {
   const sorted = [...entries].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const pieces = new Map<string, { difficulties: number[]; appearances: number; latestAt: string; contexts: string[] }>();
 
@@ -61,7 +54,7 @@ export function buildProgressAnalysis(entries: ProgressEntry[]): ProgressAnalysi
     pieces.set(entry.pieceTitle, existing);
   }
 
-  const pieceInsights = [...pieces.entries()]
+  return [...pieces.entries()]
     .map(([title, value]) => {
       const teacherDifficulty = value.difficulties.length
         ? value.difficulties.reduce((sum, difficulty) => sum + difficulty, 0) / value.difficulties.length
@@ -79,13 +72,4 @@ export function buildProgressAnalysis(entries: ProgressEntry[]): ProgressAnalysi
       };
     })
     .sort((a, b) => b.latestAt.localeCompare(a.latestAt));
-
-  const practiceRate = sorted.length ? Math.round((sorted.filter((entry) => entry.practiced || entry.note).length / sorted.length) * 100) : 0;
-
-  return {
-    noteCount: sorted.length,
-    pieceCount: pieceInsights.length,
-    practiceRate,
-    pieces: pieceInsights,
-  };
 }
