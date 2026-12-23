@@ -287,8 +287,9 @@ public class MessagingDomainTests
 
     [Theory]
     [InlineData(1)]
-    [InlineData(20)]
+    [InlineData(30)]
     [InlineData(61)]
+    [InlineData(300)]
     [InlineData(0)]
     public void NotificationAutomationSettings_Update_rejects_minutes_outside_the_allowed_set(int minutes)
     {
@@ -298,10 +299,10 @@ public class MessagingDomainTests
     }
 
     [Theory]
-    [InlineData(15)]
-    [InlineData(30)]
-    [InlineData(45)]
     [InlineData(60)]
+    [InlineData(120)]
+    [InlineData(180)]
+    [InlineData(240)]
     public void NotificationAutomationSettings_Update_accepts_the_allowed_minute_values(int minutes)
     {
         var settings = NotificationAutomationSettings.CreateDefault(Now);

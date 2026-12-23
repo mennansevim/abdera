@@ -5,6 +5,7 @@ using Abdera.Api.Modules.Auth.Features;
 using Abdera.Api.Modules.Billing.Features;
 using Abdera.Api.Modules.Messaging.Domain;
 using Abdera.Api.Modules.Messaging.Features;
+using Abdera.Api.Modules.Messaging.Infrastructure;
 using Abdera.Api.Modules.Scheduling.Features;
 using Abdera.Api.Shared;
 using Microsoft.EntityFrameworkCore;
@@ -24,7 +25,7 @@ public class LessonReminderFlowTests(AbderaWebApplicationFactory factory) : ICla
 
     private static Task<HttpResponseMessage> SaveAsync(HttpClient admin, bool sameDay, bool beforeLesson, bool enabled = true) =>
         admin.PutAsJsonAsync("/api/notification-automation-settings", new AutomationSettings.UpdateRequest(
-            60, enabled, true, beforeLesson, sameDay, new TimeOnly(12, 0)));
+            60, enabled, true, beforeLesson, sameDay, new TimeOnly(12, 0), new TimeOnly(8, 0)));
 
     // En az iki gün sonraki ders: testin çalıştığı saat öğlen hatırlatmasını geçmişe düşürmesin.
     private static async Task<(Guid Id, DateTimeOffset StartAt)> FutureLessonAsync(AbderaDbContext db, Guid studentId)
@@ -71,6 +72,39 @@ public class LessonReminderFlowTests(AbderaWebApplicationFactory factory) : ICla
         var summary = await admin.GetFromJsonAsync<Notifications.SummaryResponse>("/api/notifications/summary", TestJson.Options);
         Assert.True(summary!.SameDayReminderEnabled);
         Assert.Equal(HttpStatusCode.BadRequest, (await SaveAsync(admin, sameDay: false, beforeLesson: false)).StatusCode);
+    }
+
+    // BA8: yeni sürüm açılırken hafta sonu dersi hâlâ 12:00'ye kurulu; ayar yeniden kaydedilmeden düzelir.
+    [Fact]
+    public async Task Startup_resync_moves_existing_weekend_reminders_once()
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        var admin = await CreateAdminClientAsync();
+        (await SaveAsync(admin, sameDay: true, beforeLesson: true)).EnsureSuccessStatusCode();
+        var seeded = await MessagingFlowTests.SeedLessonAsync(admin, "remweekend");
+        var (lessonId, startAt) = await FutureLessonAsync(db, seeded.StudentId);
+        var proposed = startAt.AddDays((6 - (int)startAt.AddHours(3).DayOfWeek + 7) % 7);
+        var request = (await (await admin.PostAsJsonAsync($"/api/lessons/{lessonId}/change-requests",
+            new ChangeRequests.CreateRequest("test", proposed, proposed.AddMinutes(45))))
+            .Content.ReadFromJsonAsync<ChangeRequests.ChangeRequestResponse>(TestJson.Options))!;
+        var saturdayId = (await (await admin.PostAsJsonAsync($"/api/change-requests/{request.Id}/approve", new { }))
+            .Content.ReadFromJsonAsync<ChangeRequests.ApproveResponse>(TestJson.Options))!.NewLessonId;
+        DateTimeOffset[] expected = [proposed.AddHours(-9), proposed.AddHours(-1)]; // 17:00 dersi: 08:00 ve 16:00
+        Assert.Equal(expected, (await RemindersAsync(db, saturdayId)).Select(j => j.ScheduledAt));
+
+        Task SetNoonAsync() => db.NotificationJobs
+            .Where(j => j.ReferenceId == saturdayId && j.Type == NotificationJobType.LessonReminderSameDay)
+            .ExecuteUpdateAsync(s => s.SetProperty(j => j.ScheduledAt, proposed.AddHours(-5)));
+
+        await SetNoonAsync();
+        await db.AuditLogs.Where(log => log.Action == LessonReminderResync.MarkerAction).ExecuteDeleteAsync();
+        await LessonReminderResync.RunOnceAsync(factory.Services);
+        Assert.Equal(expected, (await RemindersAsync(db, saturdayId)).Select(j => j.ScheduledAt));
+        Assert.Equal(1, await db.AuditLogs.CountAsync(log => log.Action == LessonReminderResync.MarkerAction));
+
+        await SetNoonAsync();
+        await LessonReminderResync.RunOnceAsync(factory.Services);
+        Assert.Equal(proposed.AddHours(-5), (await RemindersAsync(db, saturdayId))[0].ScheduledAt);
     }
 
     [Fact]

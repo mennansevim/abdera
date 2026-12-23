@@ -478,3 +478,12 @@ Varsayılanlar önceki davranışı korur. `notification_jobs.type` yeni bir de�
 (`LessonReminderSameDay`); şema ve UNIQUE anahtar değişmez. Dikkat: ders günü hatırlatması bir kez
 açıldıysa önceki sürüme dönüşte eski kod bu tipteki satırları okuyamaz (bildirim listesi ve gönderici
 hata verir). Geri dönmeden önce ekrandan kapatmak yetmez, satırların `type` değeri de ele alınmalıdır.
+
+**SplitWeekendLessonReminder** (BA8):
+
+```
+notification_automation_settings.weekend_reminder_time time NOT NULL DEFAULT '09:00'
+```
+
+Artık seçilemeyen eski değerler çekilir: dakika 60'a, hafta içi saati 12:00'ye (`Down()` bunları geri
+getirmez). Bekleyen hatırlatmaları migration değil, açılışta bir kez çalışan `LessonReminderResync` taşır.

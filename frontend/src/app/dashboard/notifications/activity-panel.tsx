@@ -96,8 +96,8 @@ export function ActivityPanel() {
 
 function reminderTiming(summary: NotificationSummary) {
   const times = [
-    summary.sameDayReminderEnabled && `ders günü (${summary.sameDayReminderTime.slice(0, 5)})`,
-    summary.beforeLessonReminderEnabled && `dersten ${summary.lessonReminderMinutesBefore} dakika önce`,
+    summary.sameDayReminderEnabled && `ders günü (hafta içi ${summary.sameDayReminderTime.slice(0, 5)}, hafta sonu ${summary.weekendReminderTime.slice(0, 5)})`,
+    summary.beforeLessonReminderEnabled && `dersten ${summary.lessonReminderMinutesBefore / 60} saat önce`,
   ].filter(Boolean);
   return times.join(", yanıt gelmezse ");
 }

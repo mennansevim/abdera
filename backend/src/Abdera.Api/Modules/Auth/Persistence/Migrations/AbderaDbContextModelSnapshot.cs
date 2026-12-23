@@ -1284,6 +1284,10 @@ namespace Abdera.Api.Modules.Auth.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("updated_by");
 
+                    b.Property<TimeOnly>("WeekendReminderTime")
+                        .HasColumnType("time without time zone")
+                        .HasColumnName("weekend_reminder_time");
+
                     b.HasKey("Id");
 
                     b.ToTable("notification_automation_settings", (string)null);

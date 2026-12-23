@@ -33,7 +33,7 @@ public static class Notifications
         int FailedCount, int OverdueCount, int SentLast7Days, int UpcomingNext7Days,
         DateTimeOffset? NextUpcomingAt, DateTimeOffset? LastUpcomingAt,
         int LessonReminderMinutesBefore, bool LessonRemindersEnabled, int LessonHorizonMonths,
-        bool BeforeLessonReminderEnabled, bool SameDayReminderEnabled, TimeOnly SameDayReminderTime);
+        bool BeforeLessonReminderEnabled, bool SameDayReminderEnabled, TimeOnly SameDayReminderTime, TimeOnly WeekendReminderTime);
 
     // Worker birkaç saniyede bir döner, sessiz saate düşen job'ı da ScheduledAt'i ileri alarak
     // öteler (NotificationDispatcher A6). Pending bir satır ancak hem vadesi bu paydan fazla
@@ -294,7 +294,8 @@ public static class Notifications
             LessonHorizonMonths: SeriesExtension.HorizonMonths(config),
             BeforeLessonReminderEnabled: settings.BeforeLessonReminderEnabled,
             SameDayReminderEnabled: settings.SameDayReminderEnabled,
-            SameDayReminderTime: settings.SameDayReminderTime));
+            SameDayReminderTime: settings.SameDayReminderTime,
+            WeekendReminderTime: settings.WeekendReminderTime));
     }
 
     private static async Task<IResult> RetryAsync(Guid jobId, AbderaDbContext db, IClock clock)

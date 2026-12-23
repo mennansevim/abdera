@@ -14,12 +14,13 @@ public static class AutomationSettings
 {
     public record AutomationSettingsResponse(
         int LessonReminderMinutesBefore, bool IsEnabled, bool AllowAttendingLateResponse, DateTimeOffset UpdatedAt,
-        bool BeforeLessonReminderEnabled, bool SameDayReminderEnabled, TimeOnly SameDayReminderTime);
+        bool BeforeLessonReminderEnabled, bool SameDayReminderEnabled, TimeOnly SameDayReminderTime, TimeOnly WeekendReminderTime);
 
     // Hatırlatma alanları gönderilmezse değişmez (docs/10-decisions.md BA).
     public record UpdateRequest(
         int LessonReminderMinutesBefore, bool IsEnabled, bool AllowAttendingLateResponse,
-        bool? BeforeLessonReminderEnabled = null, bool? SameDayReminderEnabled = null, TimeOnly? SameDayReminderTime = null);
+        bool? BeforeLessonReminderEnabled = null, bool? SameDayReminderEnabled = null, TimeOnly? SameDayReminderTime = null,
+        TimeOnly? WeekendReminderTime = null);
 
     public static void MapAutomationSettings(this IEndpointRouteBuilder app)
     {
@@ -48,7 +49,8 @@ public static class AutomationSettings
         var before = Snapshot(settings);
         settings.Update(
             request.LessonReminderMinutesBefore, request.IsEnabled, request.AllowAttendingLateResponse, actorId, now,
-            request.BeforeLessonReminderEnabled, request.SameDayReminderEnabled, request.SameDayReminderTime);
+            request.BeforeLessonReminderEnabled, request.SameDayReminderEnabled, request.SameDayReminderTime,
+            request.WeekendReminderTime);
         var after = Snapshot(settings);
 
         // Henüz gönderilmemiş hatırlatmalar yeni ayara eşitlenir; gönderilmiş olana dokunulmaz.
@@ -65,13 +67,16 @@ public static class AutomationSettings
     }
 
     private record AuditSnapshot(
-        int MinutesBefore, bool IsEnabled, bool AllowAttendingLate, bool BeforeLessonEnabled, bool SameDayEnabled, TimeOnly SameDayTime);
+        int MinutesBefore, bool IsEnabled, bool AllowAttendingLate, bool BeforeLessonEnabled, bool SameDayEnabled, TimeOnly SameDayTime,
+        TimeOnly WeekendTime);
 
     private static AuditSnapshot Snapshot(NotificationAutomationSettings settings) => new(
         settings.LessonReminderMinutesBefore, settings.IsEnabled, settings.AllowAttendingLateResponse,
-        settings.BeforeLessonReminderEnabled, settings.SameDayReminderEnabled, settings.SameDayReminderTime);
+        settings.BeforeLessonReminderEnabled, settings.SameDayReminderEnabled, settings.SameDayReminderTime,
+        settings.WeekendReminderTime);
 
     private static AutomationSettingsResponse ToResponse(NotificationAutomationSettings settings) => new(
         settings.LessonReminderMinutesBefore, settings.IsEnabled, settings.AllowAttendingLateResponse, settings.UpdatedAt,
-        settings.BeforeLessonReminderEnabled, settings.SameDayReminderEnabled, settings.SameDayReminderTime);
+        settings.BeforeLessonReminderEnabled, settings.SameDayReminderEnabled, settings.SameDayReminderTime,
+        settings.WeekendReminderTime);
 }

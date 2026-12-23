@@ -151,17 +151,20 @@ function InboundPanel() {
   );
 }
 
-// Sunucunun kabul ettiği aralık: 09:00-20:00 (NotificationAutomationSettings).
-const SAME_DAY_TIMES = Array.from({ length: 23 }, (_, index) => `${String(9 + Math.floor(index / 2)).padStart(2, "0")}:${index % 2 ? "30" : "00"}`);
+// Sunucunun kabul ettiği seçenekler (NotificationAutomationSettings, docs/10-decisions.md BA8).
+const WEEKDAY_TIMES = ["09:00", "10:00", "11:00", "12:00"];
+const WEEKEND_TIMES = ["08:00", "09:00"];
+const HOURS_BEFORE = [1, 2, 3, 4];
 
 function AutomationSettings() {
   const { data: settings, isLoading } = useAutomationSettings();
   const update = useUpdateAutomationSettings();
 
   const [beforeLesson, setBeforeLesson] = useState(true);
-  const [minutes, setMinutes] = useState("60");
+  const [hours, setHours] = useState("1");
   const [sameDay, setSameDay] = useState(false);
-  const [sameDayTime, setSameDayTime] = useState("12:00");
+  const [weekdayTime, setWeekdayTime] = useState("12:00");
+  const [weekendTime, setWeekendTime] = useState("09:00");
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadedOnce, setLoadedOnce] = useState(false);
@@ -170,9 +173,10 @@ function AutomationSettings() {
   // sonrasında admin form üzerinde düzenlerken sunucu yeniden fetch olursa üzerine yazmasın.
   if (settings && !loadedOnce) {
     setBeforeLesson(settings.isEnabled && settings.beforeLessonReminderEnabled);
-    setMinutes(String(settings.lessonReminderMinutesBefore));
+    setHours(String(settings.lessonReminderMinutesBefore / 60));
     setSameDay(settings.isEnabled && settings.sameDayReminderEnabled);
-    setSameDayTime(settings.sameDayReminderTime.slice(0, 5));
+    setWeekdayTime(settings.sameDayReminderTime.slice(0, 5));
+    setWeekendTime(settings.weekendReminderTime.slice(0, 5));
     setLoadedOnce(true);
   }
 
@@ -183,13 +187,14 @@ function AutomationSettings() {
     setSaved(false);
     try {
       await update.mutateAsync({
-        lessonReminderMinutesBefore: Number(minutes),
+        lessonReminderMinutesBefore: Number(hours) * 60,
         // Ayrı bir aç/kapa yok: iki kutu da boşsa hatırlatma gitmez (docs/10-decisions.md BA7).
         isEnabled: anySelected,
         allowAttendingLateResponse: true,
         beforeLessonReminderEnabled: beforeLesson,
         sameDayReminderEnabled: sameDay,
-        sameDayReminderTime: `${sameDayTime}:00`,
+        sameDayReminderTime: `${weekdayTime}:00`,
+        weekendReminderTime: `${weekendTime}:00`,
       });
       setSaved(true);
     } catch (err) {
@@ -197,8 +202,9 @@ function AutomationSettings() {
     }
   }
 
-  const timeRow = "flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl border border-[var(--line)] bg-white px-3 py-2";
+  const timeRow = "flex min-h-12 flex-wrap items-start justify-between gap-x-3 gap-y-2 rounded-xl border border-[var(--line)] bg-white px-3 py-2";
   const timeLabel = "flex min-h-11 items-center gap-2 text-sm font-semibold";
+  const timeChoice = "flex items-center justify-between gap-2 text-xs font-semibold text-[var(--muted)]";
   const checkbox = "h-5 w-5 shrink-0 accent-[var(--brand)]";
 
   return (
@@ -213,14 +219,23 @@ function AutomationSettings() {
         <div className="grid gap-2 lg:grid-cols-2">
           <div className={timeRow}>
             <label className={timeLabel}><input type="checkbox" className={checkbox} checked={sameDay} onChange={(event) => setSameDay(event.target.checked)} /> Ders günü</label>
-            <select aria-label="Ders günü saat" value={sameDayTime} onChange={(event) => setSameDayTime(event.target.value)} disabled={!sameDay} className="field w-auto text-sm">
-              {SAME_DAY_TIMES.map((time) => <option key={time} value={time}>{time}</option>)}
-            </select>
+            <div className="grid w-full gap-2 sm:flex sm:w-auto sm:gap-4">
+              <label className={timeChoice}>Hafta içi
+                <select value={weekdayTime} onChange={(event) => setWeekdayTime(event.target.value)} disabled={!sameDay} className="field w-auto text-sm">
+                  {WEEKDAY_TIMES.map((time) => <option key={time} value={time}>{time}</option>)}
+                </select>
+              </label>
+              <label className={timeChoice}>Hafta sonu
+                <select value={weekendTime} onChange={(event) => setWeekendTime(event.target.value)} disabled={!sameDay} className="field w-auto text-sm">
+                  {WEEKEND_TIMES.map((time) => <option key={time} value={time}>{time}</option>)}
+                </select>
+              </label>
+            </div>
           </div>
           <div className={timeRow}>
             <label className={timeLabel}><input type="checkbox" className={checkbox} checked={beforeLesson} onChange={(event) => setBeforeLesson(event.target.checked)} /> Dersten önce</label>
-            <select aria-label="Dersten kaç dakika önce" value={minutes} onChange={(event) => setMinutes(event.target.value)} disabled={!beforeLesson} className="field w-auto text-sm">
-              {["15", "30", "45", "60"].map((value) => <option key={value} value={value}>{value} dakika önce</option>)}
+            <select aria-label="Dersten kaç saat önce" value={hours} onChange={(event) => setHours(event.target.value)} disabled={!beforeLesson} className="field w-auto text-sm">
+              {HOURS_BEFORE.map((value) => <option key={value} value={value}>{value} saat önce</option>)}
             </select>
           </div>
         </div>
@@ -229,10 +244,11 @@ function AutomationSettings() {
             {!anySelected
               ? "Hiçbiri seçili değil: veliye ders hatırlatması gitmez."
               : sameDay && beforeLesson
-                ? `Veliye ders günü (${sameDayTime}) sorulur; yanıt vermezse dersten ${minutes} dakika önce bir kez daha hatırlatılır. İki mesajın arası 2 saatten az kalacaksa yalnızca dersten önceki gider.`
+                ? `Veliye ders günü sorulur: hafta içi ${weekdayTime}, hafta sonu ${weekendTime}. Yanıt vermezse dersten ${hours} saat önce bir kez daha hatırlatılır. İki mesajın arası 1 saatten az kalacaksa yalnızca dersten önceki gider.`
                 : sameDay
-                  ? `Veliye ders günü (${sameDayTime}) sorulur. Bu saate yetişmeyen derslerde (örneğin sabah dersi) hatırlatma dersten 1 saat önce gider.`
-                  : `Veliye dersten ${minutes} dakika önce sorulur.`}
+                  ? `Veliye ders günü sorulur: hafta içi ${weekdayTime}, hafta sonu ${weekendTime}. Bu saate yetişmeyen derslerde hatırlatma dersten 1 saat önce gider.`
+                  : `Veliye dersten ${hours} saat önce sorulur.`}
+            {beforeLesson && Number(hours) > 2 && " Sabah derslerinde mesaj 08:00'den önce gitmez."}
           </p>
         )}
       </fieldset>

@@ -201,6 +201,7 @@ export interface NotificationSummary {
   beforeLessonReminderEnabled: boolean;
   sameDayReminderEnabled: boolean;
   sameDayReminderTime: string;
+  weekendReminderTime: string;
   // Derslerin kaç ay ileriye kadar üretildiği (Scheduling:HorizonMonths) - bekleyen listesinin
   // neden uzun olduğunu anlatırken kullanılır.
   lessonHorizonMonths: number;
@@ -222,13 +223,15 @@ export function useRetryNotification() {
 }
 
 export interface NotificationAutomationSettings {
-  lessonReminderMinutesBefore: 15 | 30 | 45 | 60;
+  lessonReminderMinutesBefore: 60 | 120 | 180 | 240;
   isEnabled: boolean;
   allowAttendingLateResponse: boolean;
-  // İki hatırlatma ayrı ayrı açılır (docs/10-decisions.md BA). Saat "HH:mm:ss" gelir.
+  // İki hatırlatma ayrı ayrı açılır (docs/10-decisions.md BA). Saat "HH:mm:ss" gelir;
+  // sameDayReminderTime hafta içi, weekendReminderTime cumartesi-pazar derslerinin saati.
   beforeLessonReminderEnabled: boolean;
   sameDayReminderEnabled: boolean;
   sameDayReminderTime: string;
+  weekendReminderTime: string;
   updatedAt: string;
 }
 

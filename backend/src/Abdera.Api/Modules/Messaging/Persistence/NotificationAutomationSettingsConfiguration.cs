@@ -15,6 +15,7 @@ public class NotificationAutomationSettingsConfiguration : IEntityTypeConfigurat
         builder.Property(s => s.BeforeLessonReminderEnabled).HasColumnName("before_lesson_reminder_enabled");
         builder.Property(s => s.SameDayReminderEnabled).HasColumnName("same_day_reminder_enabled");
         builder.Property(s => s.SameDayReminderTime).HasColumnName("same_day_reminder_time");
+        builder.Property(s => s.WeekendReminderTime).HasColumnName("weekend_reminder_time");
         builder.Property(s => s.IsEnabled).HasColumnName("is_enabled");
         builder.Property(s => s.AllowAttendingLateResponse).HasColumnName("allow_attending_late_response");
         builder.Property(s => s.UpdatedBy).HasColumnName("updated_by");

@@ -1322,17 +1322,17 @@ public class MessagingFlowTests : IClassFixture<AbderaWebApplicationFactory>
         Assert.Equal(lesson.StartAt.AddMinutes(-60), jobBefore.ScheduledAt);
 
         var updateResponse = await admin.PutAsJsonAsync("/api/notification-automation-settings",
-            new AutomationSettings.UpdateRequest(LessonReminderMinutesBefore: 15, IsEnabled: true, AllowAttendingLateResponse: true));
+            new AutomationSettings.UpdateRequest(LessonReminderMinutesBefore: 120, IsEnabled: true, AllowAttendingLateResponse: true));
         Assert.Equal(HttpStatusCode.OK, updateResponse.StatusCode);
 
         var jobAfter = await db.NotificationJobs.AsNoTracking()
             .SingleAsync(j => j.Type == NotificationJobType.LessonReminder && j.ReferenceId == seeded.LessonId);
-        Assert.Equal(lesson.StartAt.AddMinutes(-15), jobAfter.ScheduledAt);
+        Assert.Equal(lesson.StartAt.AddMinutes(-120), jobAfter.ScheduledAt);
         Assert.Equal(NotificationJobStatus.Pending, jobAfter.Status);
 
         // Sıradaki ders üretimi de artık yeni süreyi kullanmalı (kalıcı ayar, tek seferlik değil).
         var secondSeriesResponse = await admin.PostAsJsonAsync("/api/lesson-series", new LessonSeriesFeatures.CreateRequest(
-            await AddSpareEnrollmentAsync(admin, seeded, 0), DayOfWeek.Friday, new TimeOnly(9, 0), 45, DateOnly.FromDateTime(DateTime.UtcNow), null));
+            await AddSpareEnrollmentAsync(admin, seeded, 0), DayOfWeek.Friday, new TimeOnly(12, 0), 45, DateOnly.FromDateTime(DateTime.UtcNow), null));
         Assert.Equal(HttpStatusCode.Created, secondSeriesResponse.StatusCode);
         var created = (await secondSeriesResponse.Content.ReadFromJsonAsync<LessonSeriesFeatures.CreateResponse>(TestJson.Options))!;
         var newLessonIds = await db.Lessons.AsNoTracking()
@@ -1341,7 +1341,7 @@ public class MessagingFlowTests : IClassFixture<AbderaWebApplicationFactory>
             .Where(j => j.Type == NotificationJobType.LessonReminder && newLessonIds.Contains(j.ReferenceId))
             .ToListAsync();
         var newLessons = await db.Lessons.AsNoTracking().Where(l => newLessonIds.Contains(l.Id)).ToDictionaryAsync(l => l.Id);
-        Assert.All(newJobs, job => Assert.Equal(newLessons[job.ReferenceId].StartAt.AddMinutes(-15), job.ScheduledAt));
+        Assert.All(newJobs, job => Assert.Equal(newLessons[job.ReferenceId].StartAt.AddMinutes(-120), job.ScheduledAt));
     }
 
     // Faz 3: otomasyon kapatılınca bekleyen hatırlatmalar iptal edilir, yeniden açılana kadar
@@ -1359,7 +1359,7 @@ public class MessagingFlowTests : IClassFixture<AbderaWebApplicationFactory>
         var seeded = await SeedLessonAsync(admin, "autooff");
 
         var disableResponse = await admin.PutAsJsonAsync("/api/notification-automation-settings",
-            new AutomationSettings.UpdateRequest(LessonReminderMinutesBefore: 30, IsEnabled: false, AllowAttendingLateResponse: true));
+            new AutomationSettings.UpdateRequest(LessonReminderMinutesBefore: 120, IsEnabled: false, AllowAttendingLateResponse: true));
         Assert.Equal(HttpStatusCode.OK, disableResponse.StatusCode);
 
         var seededLessonIds = await db.Lessons.AsNoTracking().Where(l => l.StudentId == seeded.StudentId).Select(l => l.Id).ToListAsync();
@@ -1381,7 +1381,7 @@ public class MessagingFlowTests : IClassFixture<AbderaWebApplicationFactory>
         // Yeniden açılınca yeni üretilen dersler tekrar hatırlatma job'ı almalı ve
         // ileri tarihli mevcut derslerin iptal edilmiş hatırlatmaları geri gelmeli (BA).
         var enableResponse = await admin.PutAsJsonAsync("/api/notification-automation-settings",
-            new AutomationSettings.UpdateRequest(LessonReminderMinutesBefore: 30, IsEnabled: true, AllowAttendingLateResponse: true));
+            new AutomationSettings.UpdateRequest(LessonReminderMinutesBefore: 120, IsEnabled: true, AllowAttendingLateResponse: true));
         Assert.Equal(HttpStatusCode.OK, enableResponse.StatusCode);
         var weekAhead = DateTimeOffset.UtcNow.AddDays(7);
         var futureLessonId = await db.Lessons.Where(l => newLessonIds.Contains(l.Id) && l.StartAt > weekAhead).Select(l => l.Id).FirstAsync();
