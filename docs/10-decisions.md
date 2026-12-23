@@ -725,6 +725,22 @@ Kullanıcı, yöneticinin kart ekran görüntüsüyle: "veli ekranı da böyle g
 - **BC2** Web'de çizim tek yerdedir: `components/punch-card.tsx`; yönetici ve veli aynı parçaları kullanır. Veli kartı salt okunur, "Ödeme al" yoktur.
 - **BC3** Mobilde yönetici listesi ve veli Aidat ekranı aynı `PunchCard`'ı çizer (para yuvası ve "n. kart" eklendi). Renkler mobil paletten gelir (AT11).
 
+## BD - Sistem menüsü Ayarlar'da, Gelişim ekranı yeniden düzenlendi (2026-12-23)
+
+Kullanıcı: "Gelişim ekranını refactor et", "sistem kısmındaki menüyü ayarlar içine taşı".
+
+- **BD1** Menüdeki **Sistem** bölümü kalktı. Bildirimlerim, Excel ile aktar, Yedekleme ve Hata bildir artık Ayarlar sayfasının başındaki listeden açılır (Excel ile aktar ve Yedekleme yalnızca yöneticide). Sayfa adresleri değişmedi, her birinin başlığında Ayarlar'a dönüş düğmesi vardır. Ayarlar masaüstünde menünün altına sabitlenir, telefonda açılır menünün son maddesidir. Bulunulan sayfa `?from=` ile Ayarlar üzerinden Hata bildir'e taşınır (W1). Liste tek yerdedir: `settings/settings-pages.tsx`; "Hangi sayfada?" seçenekleri de oradan türer.
+- **BD2** Şifresini değiştirmesi istenen kullanıcı Ayarlar'da önce şifre formunu görür; sayfa listesi formun altına iner.
+- **BD3** Gelişim ekranının sırası (AS5'in üstüne): öğrenci seçici ve "Yeni not" başlıkta; gelişim çizgisi, yanında puan ile güncel ödev ve hedef; 4 haftalık yorumlar; altta solda ders kayıtları, sağda eserler, bu öğrencinin dönem karnesi ve ses kayıtları. Tüm karneler ayrı pencerede açılır. "Süreklilik" yüzdesi kaldırıldı, neredeyse her öğrencide %100 çıkıyordu. "Son 4 ders"te her ders tek kutudur. Zildeki "yorum bekliyor" bağlantısı karta iner; "Yeni not" en son yapılan dersi seçili açar.
+
+## BE - Bugün ekranında kalan dersler (2026-12-23)
+
+Kullanıcı: "Bugün alt tarafı boş, tasarım olarak neler ekleyebiliriz ?", üç seçenekten "Kalan dersleri ekle".
+
+- **BE1** Yönetici ana ekranında hafta özetinin altında **Bugün kalan dersler** durur: saat, öğrenci, enstrüman, öğretmen ve velinin yanıtı. Takvimin kopyası değildir, saat ızgarası ve işlem düğmesi yoktur; satır dersi takvimde açar (`?lesson=`). Hafta özetinde başka haftaya geçilse de hep bugünü gösterir.
+- **BE2** Bitmiş, yoklaması alınmış, iptal edilmiş ve taşınmış dersler listelenmez; süren ders "Şu an" yazar. Sayılar hafta özetiyle aynı kurala uyar. Grup dersi tek satırdır. 8 satırdan uzunsa katlanır.
+- **BE3** "Yanıt yok" uyarı rengi taşımaz: hatırlatma derse yakın gider (BA), günün çoğunda yanıt olmaması olağandır.
+
 ## Master prompt'un "Required First Response" listesiyle eşleme
 
 | Master prompt maddesi | Karşılığı |
@@ -741,10 +757,3 @@ Kullanıcı, yöneticinin kart ekran görüntüsüyle: "veli ekranı da böyle g
 | 10. test stratejisi | `docs/09-testing.md` |
 | 11. uygulama fazları | `README.md` (durum tablosu) + `docs/00-master-prompt.md` (Implementation Order) |
 | 12. riskler ve onay gerektiren kararlar | Bu dosya (A/B/D bölümleri) |
-
-## BD - Sistem menüsü Ayarlar'da (2026-12-23)
-
-Kullanıcı: "sistem kısmındaki menüyü ayarlar içine taşı".
-
-- **BD1** Menüdeki **Sistem** bölümü kalktı. Bildirimlerim, Excel ile aktar, Yedekleme ve Hata bildir artık Ayarlar sayfasının başındaki listeden açılır (Excel ile aktar ve Yedekleme yalnızca yöneticide). Sayfa adresleri değişmedi, her birinin başlığında Ayarlar'a dönüş düğmesi vardır. Ayarlar masaüstünde menünün altına sabitlenir, telefonda açılır menünün son maddesidir. Bulunulan sayfa `?from=` ile Ayarlar üzerinden Hata bildir'e taşınır (W1). Liste tek yerdedir: `settings/settings-pages.tsx`; "Hangi sayfada?" seçenekleri de oradan türer.
-- **BD2** Şifresini değiştirmesi istenen kullanıcı Ayarlar'da önce şifre formunu görür; sayfa listesi formun altına iner.

@@ -15,6 +15,7 @@ import { useCalendar, type CalendarLesson } from "@/lib/scheduling";
 import { errorMessage, type Me } from "@/lib/api";
 import { meDisplayName, meInitials, useMe } from "@/lib/use-auth";
 import { Panel } from "@/components/ui";
+import { RemainingLessons } from "./remaining-lessons";
 import { TeacherTodayLessons } from "./teacher-today-lessons";
 import { TeacherWeekCard } from "./teacher-week-card";
 function weekStartFor(date: Date) {
@@ -62,7 +63,10 @@ function AdminDashboard({ me }: { me: Me }) {
       <SystemHealthBanner />
 
       <div className={`grid items-start gap-3 ${railOpen ? "xl:grid-cols-[minmax(0,1fr)_20rem]" : "xl:grid-cols-[minmax(0,1fr)_3.5rem]"}`}>
-        <WeeklySummary weekStart={weekStart} lessons={lessons ?? []} loading={lessonsLoading} error={lessonsError} retrying={lessonsFetching} onRetry={() => void refetchLessons()} onWeekChange={(offset) => setWeekStart(offset === 0 ? weekStartFor(new Date()) : addDays(weekStart, offset * 7))} />
+        <div className="min-w-0 space-y-3">
+          <WeeklySummary weekStart={weekStart} lessons={lessons ?? []} loading={lessonsLoading} error={lessonsError} retrying={lessonsFetching} onRetry={() => void refetchLessons()} onWeekChange={(offset) => setWeekStart(offset === 0 ? weekStartFor(new Date()) : addDays(weekStart, offset * 7))} />
+          <RemainingLessons />
+        </div>
         <AdminAttentionRail birthdays={today?.upcomingBirthdays} open={railOpen} onToggle={() => setRailOpen((value) => !value)} />
       </div>
     </>
