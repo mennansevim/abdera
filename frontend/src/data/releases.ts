@@ -22,6 +22,14 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "2026.12.23.11",
+    date: "2026-12-23",
+    items: [
+      { audience: "admin", text: "Veliler artık portaldan ders iptali ve telafi saati isteyebiliyor. Sen onaylayana kadar takvim değişmiyor; talepler Bugün ekranında, zilde ve Talepler'de görünüyor." },
+      { audience: "admin", text: "Her talepte, onaylarsan telafi hakkı doğup doğmayacağı yazıyor. 24 saat kuralı velinin talebi gönderdiği ana göre işliyor; reddederken veliye not yazabilirsin." },
+    ],
+  },
+  {
     version: "2026.12.23.10",
     date: "2026-12-23",
     items: [
