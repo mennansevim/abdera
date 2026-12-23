@@ -248,6 +248,9 @@ public static class Guardians
 
         var previousPhone = guardian.PhoneNumber;
         guardian.Update(request.FirstName, request.LastName, request.PhoneNumber, clock.UtcNow);
+        // Hatırlatmalar aylar öncesinden numarayla kurulur; taşınmazsa hepsi eski numarada kalır (BH1).
+        if (guardian.PhoneNumber != previousPhone)
+            await scheduler.MovePendingToNewNumberAsync(previousPhone, guardian.PhoneNumber);
 
         if (request.NotificationConsent is { } consent && consent != guardian.NotificationConsent &&
             AuthContext.IsAdmin(principal))
@@ -260,7 +263,8 @@ public static class Guardians
             }
             else
             {
-                // Bekleyen job'lar eski numaraya kurulmuş olabilir (numara aynı istekte değiştiyse).
+                // Numara aynı istekte değiştiyse taşınan job'lar henüz kaydedilmedi; sorgu eski
+                // numarayı görür, izlenen satırlar yine de iptal olur.
                 await scheduler.CancelPendingForRecipientAsync(previousPhone);
                 await scheduler.CancelPendingForRecipientAsync(guardian.PhoneNumber);
             }

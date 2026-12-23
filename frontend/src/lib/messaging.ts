@@ -11,8 +11,6 @@ export type NotificationJobType =
   | "LessonRescheduled"
   | "MakeupApproved"
   | "PaymentReminder"
-  | "Birthday"
-  | "PackageEnding"
   | "InstrumentMaintenance"
   | "LessonScheduleChanged"
   | "TeacherRsvpAlert"

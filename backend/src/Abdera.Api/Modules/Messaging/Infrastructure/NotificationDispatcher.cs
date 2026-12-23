@@ -18,6 +18,11 @@ public class NotificationDispatcher(IServiceScopeFactory scopeFactory, ILogger<N
 {
     private const int BatchSize = 20;
 
+    // Bu süredir PROCESSING'de duran job'ın gönderimi yarıda kalmıştır (uygulama kapandı, veritabanı
+    // koptu). Tek gönderici turun başında baktığı için kendi süren işini asla geri almaz; pay,
+    // deploy sırasında kısa süre yan yana duran iki kopya içindir.
+    private static readonly TimeSpan InterruptedAfter = TimeSpan.FromMinutes(15);
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         // Varsayılan 60s (master prompt: "runs approximately once per minute"). Test'lerin
@@ -40,7 +45,6 @@ public class NotificationDispatcher(IServiceScopeFactory scopeFactory, ILogger<N
             var db = scope.ServiceProvider.GetRequiredService<AbderaDbContext>();
             var clock = scope.ServiceProvider.GetRequiredService<IClock>();
             var config = scope.ServiceProvider.GetRequiredService<IConfiguration>();
-            var whatsAppClient = scope.ServiceProvider.GetRequiredService<IWhatsAppClient>();
 
             var now = clock.UtcNow;
             var quietStart = TimeOnly.Parse(config["Notifications:QuietHoursStart"] ?? "21:00");
@@ -51,10 +55,24 @@ public class NotificationDispatcher(IServiceScopeFactory scopeFactory, ILogger<N
             // FOR UPDATE SKIP LOCKED - iki worker aynı job'ı asla iki kez işlemez." Kilit,
             // yalnızca bu transaction içinde tutulur; gönderim (yavaş I/O) transaction DIŞINDA yapılır.
             var pendingStatus = NotificationJobStatus.Pending.ToString();
-            List<NotificationJob> claimedJobs;
+            var processingStatus = NotificationJobStatus.Processing.ToString();
+            var claimedJobIds = new List<Guid>();
 
             await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
             {
+                // Yarıda kalanlar önce kuyruğa döner (deneme hakkı bittiyse Failed olup görünür kalır);
+                // dersi geçmiş olanı aşağıdaki olağan kontrol iptal eder.
+                var interruptedBefore = now - InterruptedAfter;
+                var interruptedJobs = await db.NotificationJobs
+                    .FromSqlInterpolated($@"
+                        SELECT * FROM notification_jobs
+                        WHERE status = {processingStatus} AND updated_at < {interruptedBefore}
+                        FOR UPDATE SKIP LOCKED")
+                    .ToListAsync(cancellationToken);
+                foreach (var job in interruptedJobs)
+                    job.MarkFailed("Gönderim yarıda kaldı.", maxAttempts, now);
+                await db.SaveChangesAsync(cancellationToken);
+
                 var dueJobs = await db.NotificationJobs
                     .FromSqlInterpolated($@"
                         SELECT * FROM notification_jobs
@@ -64,7 +82,6 @@ public class NotificationDispatcher(IServiceScopeFactory scopeFactory, ILogger<N
                         FOR UPDATE SKIP LOCKED")
                     .ToListAsync(cancellationToken);
 
-                claimedJobs = new List<NotificationJob>();
                 foreach (var job in dueJobs)
                 {
                     // A6: sessiz saat yalnızca cron kaynaklı tiplere uygulanır; burada (gönderimden
@@ -81,21 +98,16 @@ public class NotificationDispatcher(IServiceScopeFactory scopeFactory, ILogger<N
                     }
 
                     job.Claim(now);
-                    claimedJobs.Add(job);
+                    claimedJobIds.Add(job.Id);
                 }
 
                 await db.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
             }
 
-            foreach (var job in claimedJobs)
+            foreach (var jobId in claimedJobIds)
             {
-                await SendOneAsync(job, db, clock, config, whatsAppClient, maxAttempts, logger, cancellationToken);
-            }
-
-            if (claimedJobs.Count > 0)
-            {
-                await db.SaveChangesAsync(cancellationToken);
+                await SendClaimedAsync(jobId, maxAttempts, cancellationToken);
             }
 
             await heartbeat.SucceededAsync(BackgroundJobs.NotificationDispatcher, cancellationToken);
@@ -105,6 +117,42 @@ public class NotificationDispatcher(IServiceScopeFactory scopeFactory, ILogger<N
             // Bir tur başarısız olursa uygulamayı düşürmez - bir sonraki tik'te tekrar dener.
             logger.LogError(ex, "Bildirim dağıtım turu başarısız oldu.");
             await heartbeat.FailedAsync(BackgroundJobs.NotificationDispatcher, ex, cancellationToken);
+        }
+    }
+
+    // Her job kendi context'inde gönderilip hemen kaydedilir: birinin hatası aynı turdaki diğer
+    // velilerin mesajını düşürmesin (2026-12-17'de dört hatırlatma böyle takılı kalmıştı).
+    private async Task SendClaimedAsync(Guid jobId, int maxAttempts, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var scope = scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AbderaDbContext>();
+            var clock = scope.ServiceProvider.GetRequiredService<IClock>();
+            var whatsAppClient = scope.ServiceProvider.GetRequiredService<IWhatsAppClient>();
+
+            var job = await db.NotificationJobs.SingleOrDefaultAsync(j => j.Id == jobId, cancellationToken);
+            // Tur sürerken ders iptal edildiyse job da iptal olmuştur.
+            if (job is not { Status: NotificationJobStatus.Processing }) return;
+
+            try
+            {
+                await SendOneAsync(job, db, clock, config, whatsAppClient, maxAttempts, logger, cancellationToken);
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                logger.LogError(ex, "Bildirim hazırlanırken beklenmeyen hata (job {JobId}).", jobId);
+                job.MarkFailed("Mesaj hazırlanırken beklenmeyen bir hata oluştu.", maxAttempts, clock.UtcNow);
+            }
+
+            // İptal edilemez: mesaj gittikten sonra kapanan uygulama sonucu yazmadan çıkarsa aynı
+            // mesaj ikinci kez gider.
+            await db.SaveChangesAsync(CancellationToken.None);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Sonuç yazılamadı; job PROCESSING'de kalır ve InterruptedAfter sonunda geri alınır.
+            logger.LogError(ex, "Bildirim sonucu kaydedilemedi (job {JobId}).", jobId);
         }
     }
 
@@ -120,33 +168,7 @@ public class NotificationDispatcher(IServiceScopeFactory scopeFactory, ILogger<N
             return;
         }
 
-        BuiltMessage? message;
-        try
-        {
-            message = await NotificationMessageBuilder.BuildAsync(job, db, clock, config);
-        }
-        catch (NotImplementedNotificationTypeException)
-        {
-            // ARC-2: "ilgili kayıt bulunamıyor" gibi yanıltıcı bir hata yerine panelde
-            // neden başarısız olduğu açıkça okunsun.
-            job.MarkFailed("Bu bildirim tipi henüz uygulanmadı (Faz 7).", maxAttempts, now);
-            return;
-        }
-
-        if (message is null)
-        {
-            // Personel mesajı kurulamıyorsa iş artık gereksizdir (yoklama arada girildi, ders iptal
-            // oldu, bildirim satırı silindi) - hata değil; Mesaj Merkezi'nin "başarısız" uyarısını yakmasın.
-            if (NotificationJobRecipients.IsStaff(job.Type))
-            {
-                job.Cancel(now);
-                return;
-            }
-
-            job.MarkFailed("İlgili kayıt (ders/aidat) artık bulunamıyor veya bu tip için mesaj oluşturulamadı.", maxAttempts, now);
-            return;
-        }
-
+        // Alıcı mesajdan önce doğrulanır: mesaj kurucu veliyi numarasından bulur, bulamazsa fırlatır.
         Guid? guardianId = null;
         if (NotificationJobRecipients.IsStaff(job.Type))
         {
@@ -180,6 +202,21 @@ public class NotificationDispatcher(IServiceScopeFactory scopeFactory, ILogger<N
             guardianId = guardian.Id;
         }
 
+        var message = await NotificationMessageBuilder.BuildAsync(job, db, clock, config);
+        if (message is null)
+        {
+            // Personel mesajı kurulamıyorsa iş artık gereksizdir (yoklama arada girildi, ders iptal
+            // oldu, bildirim satırı silindi) - hata değil; Mesaj Merkezi'nin "başarısız" uyarısını yakmasın.
+            if (NotificationJobRecipients.IsStaff(job.Type))
+            {
+                job.Cancel(now);
+                return;
+            }
+
+            job.MarkFailed("İlgili kayıt (ders/aidat) artık bulunamıyor veya bu tip için mesaj oluşturulamadı.", maxAttempts, now);
+            return;
+        }
+
         var template = await db.MessageTemplates.SingleOrDefaultAsync(t => t.Name == message.TemplateName && t.IsActive, cancellationToken);
         if (template is null)
         {
@@ -196,6 +233,8 @@ public class NotificationDispatcher(IServiceScopeFactory scopeFactory, ILogger<N
             return;
         }
 
+        // Gönderimden sonra hata verebilecek bir adım kalmasın: hata, gitmiş mesajı yeniden kuyruğa alırdı.
+        var body = template.Render(message.Parameters);
         var result = await whatsAppClient.SendTemplateAsync(job.RecipientPhoneNumber, template.Name, parameters, message.ButtonPayloads, cancellationToken);
         if (result.Success)
         {
@@ -203,7 +242,7 @@ public class NotificationDispatcher(IServiceScopeFactory scopeFactory, ILogger<N
             // whatsapp_messages velinin konuşma geçmişidir; öğretmene giden mesaj job satırında kalır.
             if (guardianId is { } recipientGuardianId)
                 db.WhatsAppMessages.Add(WhatsAppMessage.CreateOutbound(
-                    job.Id, recipientGuardianId, template.Id, template.Render(message.Parameters), result.ProviderMessageId, now));
+                    job.Id, recipientGuardianId, template.Id, body, result.ProviderMessageId, now));
         }
         else
         {

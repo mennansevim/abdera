@@ -32,12 +32,6 @@ public static class NotificationMessageBuilder
             NotificationJobType.TeacherRsvpAlert => await BuildTeacherRsvpAlertAsync(job, db, clock),
             NotificationJobType.StaffLessonChange => await BuildStaffLessonChangeAsync(job, db),
             NotificationJobType.StaffAttendanceCheck => await BuildStaffAttendanceCheckAsync(job, db, clock, config),
-            // ARC-2: Birthday/PackageEnding tanımlı ama hiçbir use-case tarafından
-            // üretilmiyor (Faz 7'ye kaldı) - sessizce null dönüp yanıltıcı bir "kayıt
-            // bulunamadı" hatasına düşmek yerine dispatcher'ın yakalayıp okunur bir
-            // LastError yazabileceği özel bir istisna fırlatılır.
-            NotificationJobType.Birthday or NotificationJobType.PackageEnding =>
-                throw new NotImplementedNotificationTypeException(job.Type),
             _ => null,
         };
     }

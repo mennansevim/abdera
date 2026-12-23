@@ -749,6 +749,34 @@ Kullanıcı: "ayarlar tasarımı smart şekilde revize et. Kullanışlı değil"
 - **BF2** Bildirimlerim ayrı sayfa değil, Ayarlar'ın içindeki Bildirimler kartıdır (BD1'in bu maddesini değiştirir). `/dashboard/my-notifications` Ayarlar'a yönlenir.
 - **BF3** Enstrüman bakımı listesi ve formu `/dashboard/settings/maintenance` sayfasına taşındı; Ayarlar'da yalnızca sıradaki bakım görünür.
 
+## BG - Bekleyen görevlerin kararları (2026-12-23)
+
+Kullanıcı açık görevlerin sorularını tek tek yanıtladı.
+
+**Yapıldı**
+- **BG1** (#50) Modül sınırı kuralı koda uyduruldu: modüller arası okuma serbest, yazma verinin sahibi olan modülde. Kod değişmedi, `CLAUDE.md` güncellendi.
+- **BG2** (#45) Doğum günü mesajı yapılmayacak, paket ders satılmıyor. Hiç üretilmeyen `Birthday` ve `PackageEnding` job tipleri kaldırıldı; ana ekrandaki doğum günü listesi kalır.
+- **BG3** (#34) Grup aidatlarını bir kez düzelten `GroupDuesRepriceBackfill` kaldırıldı. Canlıda uygulandığı `audit_log` işaretinden doğrulandı (2026-10-14); işaret satırı durur.
+
+**Yapılacak**
+- **BG4** (#42) Velinin iptali ve telafi isteği talep olarak düşer, okul onaylayınca kesinleşir. 24 saat kuralı ve telafi hakkı değişmez.
+- **BG5** (#44) Karne yayınlanınca rızalı veliye WhatsApp gider, sessiz saate uyar. Meta şablonu gerekir.
+- **BG6** (#41) KVKK ve fotoğraf/video izni tarihli, sürümlü kaydedilir. İzni olmayan öğrencinin fotoğrafında uyarı çıkar, yükleme engellenmez. Metni okul hazırlar.
+- **BG7** (#46) Gösteriye prova planı ve portaldan veli daveti/katılım sayısı eklenir.
+- **BG8** (#47) Öğrenciye sınav hedefi (tür, tarih, hedef eserler) eklenir; ücreti değiştirmez.
+- **BG9** (#51) `openapi-typescript` ve `vitest` dev bağımlılığı olarak onaylandı; elle yazılmış tipler kademeli taşınır.
+
+**Yapılmayacak:** aday takibi ve deneme dersi (#39), kurs dondurma (#40), takvim sayfasını bölme (#36). **Bekliyor:** makbuz (#43), oda çakışması (#48), enstrüman kiralama (#49), Müzik Yolculuğu (#52).
+
+## BH - Takılan mesajlar ve değişen veli numarası (2026-12-23)
+
+17 Aralık'ta dört ders hatırlatması `Processing`'de kaldı ve hiç gönderilmedi. Neden: hatırlatma aylar öncesinden numarayla kurulur; velinin numarası sonradan düzeltilince job eski numarada kalıyordu. Mesaj kurucu o numarada veli bulamayıp hata veriyor, sonuçlar tur sonunda topluca yazıldığı için aynı turdaki diğer velilerin mesajı da düşüyordu.
+
+- **BH1** Velinin numarası değişince bekleyen veli mesajları yeni numaraya geçer (`INotificationScheduler.MovePendingToNewNumberAsync`). Personel mesajlarına dokunulmaz: aynı numara bir öğretmenin de olabilir.
+- **BH2** Eski numarada kalmış hatırlatmalar açılışta bir kez taşınır (`LessonReminderResync`, yeni işaretle).
+- **BH3** Her mesaj ayrı gönderilir ve sonucu hemen kaydedilir; birinin hatası diğerlerini etkilemez, denemeler bitince Mesaj Merkezi'nde "başarısız" olarak görünür.
+- **BH4** 15 dakikadır `Processing`'de duran mesaj yarıda kalmış sayılır ve yeniden denenir; dersi geçmişse iptal edilir. Uygulama tam gönderim anında kapanırsa mesajın iki kez gitme ihtimali bilerek kabul edildi: hiç gitmemesinden iyidir.
+
 ## Master prompt'un "Required First Response" listesiyle eşleme
 
 | Master prompt maddesi | Karşılığı |

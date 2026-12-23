@@ -80,6 +80,16 @@ public class NotificationJob
         UpdatedAt = now;
     }
 
+    // Velinin numarası değişti: bekleyen mesaj yeni numaraya gider (docs/10-decisions.md BH1).
+    public void ChangeRecipient(string recipientPhoneNumber, DateTimeOffset now)
+    {
+        if (Status != NotificationJobStatus.Pending)
+            throw new ConflictException($"'{Status}' durumundaki bir job'ın alıcısı değiştirilemez.");
+
+        RecipientPhoneNumber = recipientPhoneNumber;
+        UpdatedAt = now;
+    }
+
     // docs/06-whatsapp.md A6: sessiz saat dışındaki job, bir sonraki pencere başına ötelenir.
     public void Reschedule(DateTimeOffset newScheduledAt, DateTimeOffset now)
     {

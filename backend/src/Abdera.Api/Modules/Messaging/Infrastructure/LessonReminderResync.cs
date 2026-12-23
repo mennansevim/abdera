@@ -7,13 +7,14 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Abdera.Api.Modules.Messaging.Infrastructure;
 
-// Tek seferlik (2026-12-23, docs/10-decisions.md BA8): hafta sonu saati ayrıldığında ders günü
-// hatırlatması canlıda açıktı ve aylar ilerisinin hafta sonu dersleri 12:00'ye kuruluydu. Ayar
-// yeniden kaydedilmeden de yeni saate geçsinler. Açılışta, gönderici başlamadan çalışır; bitince
+// Tek seferlik eşitleme: aylar öncesinden kurulmuş hatırlatmaları güncel ayara ve velinin güncel
+// numarasına getirir. İlk koşusu hafta sonu saati içindi (2026-12-23, docs/10-decisions.md BA8); yeni
+// işaretle bir kez daha koşar, çünkü numarası sonradan düzeltilen velilerin hatırlatmaları eski
+// numarada kalmıştı (BH2). Açılışta, gönderici başlamadan çalışır; bitince
 // audit_log'a işaret düşer ve bir daha çalışmaz (SiblingDuesRepriceBackfill ile aynı desen).
 public static class LessonReminderResync
 {
-    public const string MarkerAction = "maintenance.lesson_reminders_weekend_resync";
+    public const string MarkerAction = "maintenance.lesson_reminders_phone_resync";
 
     public static async Task RunOnceAsync(IServiceProvider services)
     {
@@ -34,12 +35,12 @@ public static class LessonReminderResync
                 afterJson: JsonSerializer.Serialize(new { changedReminders = changed })));
             await db.SaveChangesAsync();
 
-            logger.LogInformation("Ders hatırlatmaları yeni saatlere eşitlendi: {Count} kayıt.", changed);
+            logger.LogInformation("Ders hatırlatmaları eşitlendi: {Count} kayıt.", changed);
         }
         catch (Exception exception)
         {
             // Eşitleme açılışı düşürmemeli; işaret yazılmadığı için bir sonraki açılışta yeniden dener.
-            logger.LogError(exception, "Ders hatırlatmaları yeni saatlere eşitlenemedi.");
+            logger.LogError(exception, "Ders hatırlatmaları eşitlenemedi.");
         }
     }
 }

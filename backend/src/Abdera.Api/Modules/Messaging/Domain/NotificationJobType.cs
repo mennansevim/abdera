@@ -1,17 +1,13 @@
 namespace Abdera.Api.Modules.Messaging.Domain;
 
-// docs/03-erd.md - Messaging > notification_jobs.type. LessonReminder/LessonRescheduled/
-// MakeupApproved/PaymentReminder Phase 5'te tetikleniyor; Birthday/PackageEnding Phase 6'nın
-// cron kaynaklı işi (docs/00-master-prompt.md Phase 6) - enum değeri burada hazır bekliyor
-// ama henüz hiçbir use-case bunları üretmiyor.
+// docs/03-erd.md - Messaging > notification_jobs.type. Veritabanında adıyla saklanır. Buraya
+// yalnızca bir use-case'in gerçekten ürettiği tip eklenir (docs/10-decisions.md BG2).
 public enum NotificationJobType
 {
     LessonReminder,
     LessonRescheduled,
     MakeupApproved,
     PaymentReminder,
-    Birthday,
-    PackageEnding,
     InstrumentMaintenance,
     // Haftalık ders programı (lesson_series) yeni gün/saate taşındı. Referans YENİ seridir
     // (reference_type="lesson_series"): her taşıma yeni bir seri açtığı için doğal idempotency
@@ -44,8 +40,11 @@ public enum NotificationJobType
 // geçmişi) satırı yazılmaz.
 public static class NotificationJobRecipients
 {
-    public static bool IsStaff(NotificationJobType type) =>
-        type is NotificationJobType.TeacherRsvpAlert or NotificationJobType.StaffLessonChange or NotificationJobType.StaffAttendanceCheck;
+    // Dizi, veritabanı sorgusunda da kullanılabilsin diye.
+    public static readonly NotificationJobType[] StaffTypes =
+        [NotificationJobType.TeacherRsvpAlert, NotificationJobType.StaffLessonChange, NotificationJobType.StaffAttendanceCheck];
+
+    public static bool IsStaff(NotificationJobType type) => StaffTypes.Contains(type);
 }
 
 public enum NotificationJobStatus

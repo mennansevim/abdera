@@ -47,6 +47,12 @@ public interface INotificationScheduler
     Task CancelPendingForRecipientAsync(string phoneNumber);
 
     /// <summary>
+    /// BH1: velinin numarası değişince ona giden bekleyen job'lar yeni numaraya geçer. Personel
+    /// job'larına dokunulmaz - aynı numara bir öğretmenin de olabilir.
+    /// </summary>
+    Task MovePendingToNewNumberAsync(string previousPhoneNumber, string newPhoneNumber);
+
+    /// <summary>
     /// Bir dersin veli hatırlatmalarını (ders günü + dersten önce) ayara göre kurar - zamanın tek
     /// hesabı LessonReminderPlan'dır (BA). Ders kuran ya da taşıyan her yol bunu çağırır.
     /// </summary>
@@ -173,6 +179,19 @@ public class NotificationScheduler(AbderaDbContext db, IClock clock) : INotifica
         }
     }
 
+    public async Task MovePendingToNewNumberAsync(string previousPhoneNumber, string newPhoneNumber)
+    {
+        var pendingJobs = await db.NotificationJobs
+            .Where(j => j.RecipientPhoneNumber == previousPhoneNumber && j.Status == NotificationJobStatus.Pending &&
+                        !NotificationJobRecipients.StaffTypes.Contains(j.Type))
+            .ToListAsync();
+
+        foreach (var job in pendingJobs)
+        {
+            job.ChangeRecipient(newPhoneNumber, clock.UtcNow);
+        }
+    }
+
     public async Task ScheduleLessonRemindersAsync(Guid lessonId, DateTimeOffset startAt, Guid guardianId, bool restored = false)
     {
         var settings = await NotificationAutomationSettings.GetCurrentAsync(db);
@@ -254,6 +273,7 @@ public class NotificationScheduler(AbderaDbContext db, IClock clock) : INotifica
                     if (job?.Status == NotificationJobStatus.Pending)
                     {
                         if (job.ScheduledAt != sendAt) job.Reschedule(sendAt, now);
+                        if (job.RecipientPhoneNumber != guardian.PhoneNumber) job.ChangeRecipient(guardian.PhoneNumber, now);
                         continue;
                     }
 

@@ -8,8 +8,6 @@ public static class QuietHours
     public static readonly IReadOnlySet<NotificationJobType> CronTriggeredTypes = new HashSet<NotificationJobType>
     {
         NotificationJobType.PaymentReminder,
-        NotificationJobType.Birthday,
-        NotificationJobType.PackageEnding,
         NotificationJobType.InstrumentMaintenance,
         // Yoklama sorusu bir olay değil, süren bir eksiğin zamanlanmış hatırlatması (AN).
         NotificationJobType.StaffAttendanceCheck,
