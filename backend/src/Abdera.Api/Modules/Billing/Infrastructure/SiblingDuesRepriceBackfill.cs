@@ -17,7 +17,7 @@ namespace Abdera.Api.Modules.Billing.Infrastructure;
 // olan açık aidatı. Başka bir sebeple eskimiş satırlar (ör. sonradan değişen çoklu kurs durumu) bu
 // kararın konusu değil, kendiliğinden yeniden fiyatlanmaz.
 //
-// Açılışta bir kez çalışır (GroupDuesRepriceBackfill ile aynı desen): migration politikayı %4'e
+// Açılışta bir kez çalışır: migration politikayı %4'e
 // çektikten sonra çalışır, bitince audit_log'a işaret satırı düşer; işaret varsa bir daha çalışmaz.
 public static class SiblingDuesRepriceBackfill
 {

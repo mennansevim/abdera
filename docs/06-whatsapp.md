@@ -272,7 +272,7 @@ Sunucu, gelen payload'ı doğrulamadan hiçbir lesson/guardian eşlemesi yapmaz 
 
 ## Sessiz saat — A6
 
-`Notifications__QuietHoursStart/End` (varsayılan 21:00–09:00, `Europe/Istanbul`) yalnızca **zamanlanmış** (cron kaynaklı) job tiplerine uygulanır: `PAYMENT_REMINDER`, `BIRTHDAY`, `PACKAGE_ENDING`. `LESSON_REMINDER` dersten 1 saat önce gittiği için ders saatleri zaten okul saatleri içinde olduğundan bu kurala tabi değildir.
+`Notifications__QuietHoursStart/End` (varsayılan 21:00–09:00, `Europe/Istanbul`) yalnızca **zamanlanmış** (cron kaynaklı) job tiplerine uygulanır: `PAYMENT_REMINDER`. `LESSON_REMINDER` dersten 1 saat önce gittiği için ders saatleri zaten okul saatleri içinde olduğundan bu kurala tabi değildir.
 
 Pencere dışında `scheduled_at`'i gelen bir job, worker tarafından gönderilmeden önce kontrol edilir; pencere kapalıysa `scheduled_at` bir sonraki pencere başlangıcına ötelenir (job `PENDING` kalır, `sent_at` boş kalır).
 

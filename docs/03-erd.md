@@ -490,7 +490,7 @@ instrument_maintenance_settings
 notification_jobs
   id                     uuid pk
   type                   text     -- LESSON_REMINDER|LESSON_REMINDER_SAME_DAY|LESSON_RESCHEDULED|MAKEUP_APPROVED|
-                                   -- PAYMENT_REMINDER|BIRTHDAY|PACKAGE_ENDING
+                                   -- PAYMENT_REMINDER (tam liste: NotificationJobType)
   recipient_phone_number text
   reference_type         text     -- "lesson" | "receivable" | "student"...
   reference_id           uuid

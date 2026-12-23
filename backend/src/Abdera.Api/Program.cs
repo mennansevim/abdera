@@ -560,7 +560,6 @@ if (app.Environment.IsDevelopment())
 
 await DatabaseMigrator.RunAsync(app);
 await AdminBootstrapper.RunAsync(app);
-await GroupDuesRepriceBackfill.RunOnceAsync(app);
 await SiblingDuesRepriceBackfill.RunOnceAsync(app);
 await LessonReminderResync.RunOnceAsync(app.Services);
 await InactiveStudentScheduleBackfill.RunOnceAsync(app);
