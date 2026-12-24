@@ -75,7 +75,7 @@ public class AttendanceAndChangesFlowTests : IClassFixture<AbderaWebApplicationF
 
         await admin.PostAsJsonAsync($"/api/students/{student.Id}/guardians",
             new LinkGuardianToStudent.Request(guardian.Id, "anne", true));
-        // Bildirim onayı varsayılan kapalı (docs/10-decisions.md R1) - hatırlatma akışları açık veli ister.
+        // Hatırlatma akışları bildirim onayı açık veli ister.
         (await admin.PatchAsJsonAsync($"/api/guardians/{guardian.Id}",
             new Guardians.UpdateRequest(guardian.FirstName, guardian.LastName, $"0555{phoneDigits}", NotificationConsent: true)))
             .EnsureSuccessStatusCode();

@@ -267,7 +267,7 @@ function NewStudentForm() {
               )}
             </div>
           )}
-          <p className="text-meta mt-2 text-[var(--muted)]">{useExistingGuardian ? "Mevcut velinin giriş bilgileri aynı kalır." : "Veliye WhatsApp'tan panel adresini içeren bir karşılama mesajı bir kez gönderilir. Giriş şifresi otomatik üretilir ve kayıttan sonra ekranda gösterilir; veliye sen iletirsin. Sonraki bildirimler için velinin bildirim onayı açılmalı."}</p>
+          <p className="text-meta mt-2 text-[var(--muted)]">{useExistingGuardian ? "Mevcut velinin giriş bilgileri aynı kalır." : "Veliye WhatsApp'tan panel adresini içeren bir karşılama mesajı bir kez gönderilir. Giriş şifresi otomatik üretilir ve kayıttan sonra ekranda gösterilir; veliye sen iletirsin. Ders hatırlatması, ders değişikliği ve aidat bildirimleri açık başlar; istemeyen veli için künyesinden kapatabilirsin."}</p>
         </Step>
 
         {error && <FormMessage tone="error">{error}</FormMessage>}

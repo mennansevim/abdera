@@ -38,8 +38,8 @@ const sections: { title: string; body: string[] }[] = [
   {
     title: "WhatsApp bildirimleri",
     body: [
-      "Bildirimler Meta Platforms'un WhatsApp Business (Cloud API) hizmeti aracılığıyla, yalnızca bildirim almayı kabul eden velilere gönderilir. Tek istisna, öğrenci kaydı yapıldığında veliye gönderilen tek seferlik karşılama mesajıdır. Mesajın iletilmesi için telefon numarası ve mesaj içeriği Meta'ya aktarılır.",
-      "Bildirimleri durdurmak için okulun WhatsApp hattına \"dur\", \"iptal\" veya \"stop\" yazmanız yeterlidir. Bekleyen tüm bildirimler iptal edilir ve tek bir teyit mesajı gönderilir.",
+      "Bildirimler Meta Platforms'un WhatsApp Business (Cloud API) hizmeti aracılığıyla gönderilir. Öğrenci kaydı yapıldığında veliye bir karşılama mesajı iletilir ve ders ile aidat bildirimleri açık başlar; dilediğiniz zaman kapatabilirsiniz. Mesajın iletilmesi için telefon numarası ve mesaj içeriği Meta'ya aktarılır.",
+      "Bildirimleri durdurmak için okulun WhatsApp hattına \"dur\", \"iptal\" veya \"stop\" yazmanız ya da okula bildirmeniz yeterlidir. Bekleyen tüm bildirimler iptal edilir ve tek bir teyit mesajı gönderilir.",
     ],
   },
   {

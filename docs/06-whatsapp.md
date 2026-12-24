@@ -278,6 +278,8 @@ Pencere dışında `scheduled_at`'i gelen bir job, worker tarafından gönderilm
 
 ## Opt-out — A8
 
+Yeni velide bildirim açık başlar (`docs/10-decisions.md` BJ); kapatma yolları künyedeki kutu ve aşağıdaki akıştır.
+
 Gelen mesaj metninde `dur` / `iptal` / `stop` (case-insensitive) geçiyorsa:
 1. `Guardian.notification_consent = false`, `consent_updated_at = now()` (audit_log'a yazılır — rıza değişimi hassas işlemdir).
 2. O veliye ait bekleyen (`PENDING`) tüm `notification_jobs` → `CANCELLED`.

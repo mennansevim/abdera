@@ -386,8 +386,7 @@ function EditGuardianForm({ studentId, guardian, isAdmin, onClose }: { studentId
         <label className="form-label">Yakınlık<input placeholder="Anne / baba" maxLength={50} value={relationship} onChange={(event) => setRelationship(event.target.value)} className="field text-sm" /></label>
       </div>
 
-      {/* Varsayılan kapalı (docs/10-decisions.md R1): işaretlenmedikçe veliye hiçbir WhatsApp
-          mesajı gitmez. Veli "dur" yazarsa kendiliğinden kapanır. */}
+      {/* Yeni velide açık gelir (docs/10-decisions.md BJ). Veli "dur" yazarsa kendiliğinden kapanır. */}
       {isAdmin && (
         <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[var(--line)] bg-white p-3">
           <input
@@ -400,7 +399,7 @@ function EditGuardianForm({ studentId, guardian, isAdmin, onClose }: { studentId
             <span className="block text-sm font-bold">WhatsApp bildirimi alsın</span>
             <span className="text-meta mt-0.5 block leading-snug">
               İşaretliyken veliye ders hatırlatması, ders değişikliği ve aidat bildirimleri WhatsApp&apos;tan
-              gider. İşaretli değilse hiçbir mesaj gönderilmez; giriş kodu ve şifre de WhatsApp&apos;tan iletilmez.
+              gider. İşaretli değilse bildirim gönderilmez; velinin giriş ekranında kendi istediği kod yine gider.
             </span>
           </span>
         </label>

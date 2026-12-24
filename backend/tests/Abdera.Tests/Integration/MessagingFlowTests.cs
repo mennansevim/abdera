@@ -74,10 +74,6 @@ public class MessagingFlowTests : IClassFixture<AbderaWebApplicationFactory>
 
         await admin.PostAsJsonAsync($"/api/students/{student.Id}/guardians",
             new LinkGuardianToStudent.Request(guardian.Id, "anne", true));
-        // Bildirim onayı varsayılan kapalı (docs/10-decisions.md R1) - bu dosyanın akışları açık veli ister.
-        (await admin.PatchAsJsonAsync($"/api/guardians/{guardian.Id}",
-            new Guardians.UpdateRequest(guardian.FirstName, guardian.LastName, guardianPhone, NotificationConsent: true)))
-            .EnsureSuccessStatusCode();
 
         var enrollment = (await (await admin.PostAsJsonAsync($"/api/students/{student.Id}/enrollments",
                 new Enrollments.CreateRequest(teacher.Id, piano.Id, new DateOnly(2026, 8, 1))))
@@ -166,9 +162,11 @@ public class MessagingFlowTests : IClassFixture<AbderaWebApplicationFactory>
         await admin.PostAsJsonAsync($"/api/students/{student.Id}/guardians",
             new LinkGuardianToStudent.Request(guardian.Id, "anne", true));
 
-        // docs/10-decisions.md R1: yeni velinin bildirim onayı varsayılan kapalı - yönetici
-        // künyedeki kutuyu işaretlemedikçe hiçbir job açılmaz.
-        Assert.False(guardian.NotificationConsent);
+        // docs/10-decisions.md BJ: onay açık doğar; yönetici künyeden kapatınca hiçbir job açılmaz.
+        Assert.True(guardian.NotificationConsent);
+        (await admin.PatchAsJsonAsync($"/api/guardians/{guardian.Id}",
+            new Guardians.UpdateRequest("ConsentGuardian", "Soyad", "05559990011", NotificationConsent: false)))
+            .EnsureSuccessStatusCode();
 
         var enrollment = (await (await admin.PostAsJsonAsync($"/api/students/{student.Id}/enrollments",
                 new Enrollments.CreateRequest(teacher.Id, guitar.Id, new DateOnly(2026, 8, 1))))
@@ -1089,6 +1087,31 @@ public class MessagingFlowTests : IClassFixture<AbderaWebApplicationFactory>
         Assert.False(await db.WhatsAppMessages.AnyAsync(item =>
             item.GuardianId == seeded.GuardianId && item.Direction == MessageDirection.Outbound &&
             item.NotificationJobId == null && item.BodySnapshot.Contains("dersi")));
+    }
+
+    // BJ: ders programı veliden önce açılmışsa hatırlatmalar veli bağlanınca kurulur - onay açık
+    // doğduğu için yöneticinin kutuya dokunmasını beklemez.
+    [Fact]
+    public async Task Linking_a_new_guardian_schedules_reminders_for_lessons_already_in_the_calendar()
+    {
+        await using var db = await _factory.CreateDbContextAsync();
+        var admin = await CreateAdminClientAsync();
+        var seeded = await SeedLessonAsync(admin, "late-guardian");
+        // Velisiz öğrenci durumu: bağ ve o veliye kurulmuş job'lar yok.
+        await db.StudentGuardians.Where(link => link.StudentId == seeded.StudentId).ExecuteDeleteAsync();
+        await db.NotificationJobs.Where(j => j.ReferenceId == seeded.LessonId).ExecuteDeleteAsync();
+
+        var guardianPhone = $"0555{TestPhones.NextDigits()}";
+        var guardian = (await (await admin.PostAsJsonAsync("/api/guardians",
+                new Guardians.CreateRequest("Sonradan", "Veli", guardianPhone)))
+            .Content.ReadFromJsonAsync<Guardians.GuardianResponse>(TestJson.Options))!;
+        Assert.True(guardian.NotificationConsent);
+        (await admin.PostAsJsonAsync($"/api/students/{seeded.StudentId}/guardians",
+            new LinkGuardianToStudent.Request(guardian.Id, "baba", true))).EnsureSuccessStatusCode();
+
+        Assert.True(await db.NotificationJobs.AnyAsync(j =>
+            j.Type == NotificationJobType.LessonReminder && j.ReferenceId == seeded.LessonId &&
+            j.RecipientPhoneNumber == guardian.PhoneNumber && j.Status == NotificationJobStatus.Pending));
     }
 
     [Fact]

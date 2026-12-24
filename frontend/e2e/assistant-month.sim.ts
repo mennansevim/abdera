@@ -170,15 +170,18 @@ test("asistanla bir aylık işlem simülasyonu", async ({ page }) => {
   await op("O05", weekOf(startOfToday()), "Vadesi geçenlere toplu hatırlatma", "Yalnızca WhatsApp izni veren velilere ve henüz hatırlatılmamış aidatlara gider (Deniz'inki O03'te gitti); gönderilmeyenlerin nedeni söylenir", async () => {
     const overdue = (await openDues(page)).filter((due) => due.dueDate < dateKey(startOfToday()));
     let expected = 0;
+    let withoutConsent = 0;
     for (const due of overdue) {
       const [guardian] = await getJson<{ notificationConsent: boolean }[]>(page, `/api/students/${due.studentId}/guardians`);
+      if (guardian && !guardian.notificationConsent) withoutConsent += 1;
       if (guardian?.notificationConsent && due.studentName !== "Deniz Arslan") expected += 1;
     }
     const dialog = await chat(page, "Aidat günü gelenleri listele");
     await dialog.getByRole("button", { name: "Vadesi geçenlere hatırlatma" }).click();
     await dialog.getByRole("button", { name: `${overdue.length} hatırlatma gönder` }).click();
     await expect(dialog.getByText(`${expected}/${overdue.length} hatırlatma sıraya alındı.`, { exact: false })).toBeVisible();
-    await expect(dialog.getByText(/velinin WhatsApp bildirim izni yok/)).toBeVisible();
+    // Yeni velide izin açık doğar (BJ); bu neden yalnızca izni kapatılmış veli varsa görünür.
+    if (withoutConsent > 0) await expect(dialog.getByText(/velinin WhatsApp bildirim izni yok/)).toBeVisible();
     return `${expected}/${overdue.length} (izinli veli sayısına göre)`;
   });
 

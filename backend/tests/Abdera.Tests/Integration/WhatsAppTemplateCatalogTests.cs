@@ -121,7 +121,9 @@ public class WhatsAppTemplateCatalogTests : IClassFixture<AbderaWebApplicationFa
     {
         await using (var db = await _factory.CreateDbContextAsync())
         {
-            db.Guardians.Add(Abdera.Api.Modules.People.Domain.Guardian.Create("Optout", "Veli", "0533 444 55 66", DateTimeOffset.UtcNow));
+            var guardian = Abdera.Api.Modules.People.Domain.Guardian.Create("Optout", "Veli", "0533 444 55 66", DateTimeOffset.UtcNow);
+            guardian.SetNotificationConsent(false, DateTimeOffset.UtcNow);
+            db.Guardians.Add(guardian);
             await db.SaveChangesAsync();
         }
 

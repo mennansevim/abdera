@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Abdera.Api.Modules.Messaging.Infrastructure;
 
-// Velinin "WhatsApp bildirimi alsın" onayı (guardians.notification_consent, varsayılan kapalı)
+// Velinin "WhatsApp bildirimi alsın" onayı (guardians.notification_consent, yeni velide açık - BJ)
 // kapalıysa ona hiçbir mesaj gitmez - hatırlatma, bot yanıtı, şifre dahil (giriş kodu hariç, aşağıda).
 // Kural tek tek çağıran yerlerde değil burada, gönderimin geçtiği tek noktada zorlanır ki
 // yeni bir gönderim yolu eklendiğinde unutulamasın. Numarası hiçbir veliye ait olmayan alıcıya

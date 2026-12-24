@@ -281,7 +281,8 @@ public class GuardianPortalFlowTests : IClassFixture<AbderaWebApplicationFactory
         var guardian = (await (await admin.PostAsJsonAsync("/api/guardians",
                 new Guardians.CreateRequest("Karsilama", "Velisi", rawPhone)))
             .Content.ReadFromJsonAsync<Guardians.GuardianResponse>(TestJson.Options))!;
-        Assert.False(guardian.NotificationConsent);
+        (await admin.PatchAsJsonAsync($"/api/guardians/{guardian.Id}",
+            new Guardians.UpdateRequest("Karsilama", "Velisi", rawPhone, NotificationConsent: false))).EnsureSuccessStatusCode();
 
         // Karşılama borcu açıkken bile yalnızca karşılama şablonları geçer; hatırlatma ve serbest metin geçmez.
         await using (var gateDb = await _factory.CreateDbContextAsync())
@@ -476,7 +477,7 @@ public class GuardianPortalFlowTests : IClassFixture<AbderaWebApplicationFactory
     {
         var admin = await CreateAdminClientAsync();
         var seeded = await SeedLessonAsync(admin, "maintenance");
-        // Bildirim onayı varsayılan kapalı (docs/10-decisions.md R1); bakım hatırlatması yalnızca onaylı veliye.
+        // Bakım hatırlatması yalnızca bildirim onayı açık veliye gider.
         await using (var consentDb = await _factory.CreateDbContextAsync())
         {
             var guardian = await consentDb.Guardians.SingleAsync(item => item.Id == seeded.GuardianId);

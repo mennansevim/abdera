@@ -19,12 +19,12 @@ public class Guardian
     public string LastName { get; private set; } = null!;
     public string PhoneNumber { get; private set; } = null!;
     public bool WhatsappEnabled { get; private set; } = true;
-    // Varsayılan KAPALI: yönetici veli künyesindeki "WhatsApp bildirimi alsın" kutusunu
-    // işaretleyene kadar veliye hiçbir mesaj gitmez (ConsentGatedWhatsAppClient).
+    // Yeni veli AÇIK doğar (docs/10-decisions.md BJ). Yönetici künyedeki "WhatsApp bildirimi alsın"
+    // kutusundan, veli "dur" yazarak kapatır; kapalıyken mesaj gitmez (ConsentGatedWhatsAppClient).
+    // Kolonun DB varsayılanı bilerek false: uygulama dışından eklenen satıra mesaj gitmesin.
     public bool NotificationConsent { get; private set; }
     public DateTimeOffset ConsentUpdatedAt { get; private set; }
-    // R2: yeni veliye giriş bilgilerini ileten TEK karşılama mesajı onay kapalıyken de gider
-    // ("öğrenci ilk eklendiğinde veliye bildirim gitsin, sonra WhatsApp kapalı kalabilir").
+    // R2: yeni veliye panel adresini ileten TEK karşılama mesajı; onay bu arada kapatılmışsa da gider.
     // Yeni veli bu borçla doğar; mesaj başarıyla gönderilince kapanır ve bir daha açılmaz.
     // Migration öncesi veliler false'tur - onlara onaysız hiçbir mesaj gitmez (R1 sürer).
     public bool WelcomeMessagePending { get; private set; }
@@ -69,7 +69,7 @@ public class Guardian
             LastName = lastName.Trim(),
             PhoneNumber = PhoneNumberNormalizer.Normalize(rawPhoneNumber),
             WhatsappEnabled = true,
-            NotificationConsent = false,
+            NotificationConsent = true,
             ConsentUpdatedAt = now,
             WelcomeMessagePending = true,
             SecurityStamp = Guid.NewGuid(),

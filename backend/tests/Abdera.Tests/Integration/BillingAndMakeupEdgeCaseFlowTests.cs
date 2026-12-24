@@ -146,9 +146,9 @@ public class BillingAndMakeupEdgeCaseFlowTests : IClassFixture<AbderaWebApplicat
             "/api/guardians", new Guardians.CreateRequest("Veli", "Kenar", phone)));
         (await admin.PostAsJsonAsync($"/api/students/{studentId}/guardians",
             new LinkGuardianToStudent.Request(guardian.Id, "anne", true))).EnsureSuccessStatusCode();
-        if (consent)
+        if (!consent)
             (await admin.PatchAsJsonAsync($"/api/guardians/{guardian.Id}",
-                new Guardians.UpdateRequest("Veli", "Kenar", phone, NotificationConsent: true))).EnsureSuccessStatusCode();
+                new Guardians.UpdateRequest("Veli", "Kenar", phone, NotificationConsent: false))).EnsureSuccessStatusCode();
         var client = _factory.CreateClient();
         var otp = await ReadAsync<GuardianAuth.RequestOtpResponse>(
             await client.PostAsJsonAsync("/api/guardian/otp/request", new GuardianAuth.RequestOtpRequest(phone)));

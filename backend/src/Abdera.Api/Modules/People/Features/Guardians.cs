@@ -16,7 +16,7 @@ namespace Abdera.Api.Modules.People.Features;
 public static class Guardians
 {
     public record CreateRequest(string FirstName, string LastName, string PhoneNumber);
-    // NotificationConsent: künyedeki "WhatsApp bildirimi alsın" kutusu (varsayılan kapalı).
+    // NotificationConsent: künyedeki "WhatsApp bildirimi alsın" kutusu (yeni velide açık, BJ).
     // Students.UpdateRequest.SiblingDiscount ile aynı sözleşme: gönderilmezse alana dokunulmaz,
     // Admin değilse yok sayılır - öğretmenin iletişim bilgisi düzenlemesi onayı değiştirmesin.
     public record UpdateRequest(string FirstName, string LastName, string PhoneNumber, bool? NotificationConsent = null);
@@ -190,6 +190,7 @@ public static class Guardians
             // Hiçbir öğrenciye bağlı olmayan veli: öğrencisi silinmiş (eski silme akışı veliyi
             // bırakıyordu) ya da bağlanmadan yarım kalmış bir kayıt. Aynı numara aynı kişidir;
             // yeni bir satır açılamayacağı (UNIQUE phone_number) için bu kayıt yeniden kullanılır.
+            // Bildirim onayına dokunulmaz: veli daha önce "dur" demiş olabilir (BJ).
             existing.Update(request.FirstName, request.LastName, request.PhoneNumber, clock.UtcNow);
             await db.SaveChangesAsync();
             return Results.Ok(ToResponse(existing));

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Abdera.Api.Modules.Messaging.Features;
 using Abdera.Api.Modules.People.Domain;
 using Abdera.Api.Shared;
 using Microsoft.EntityFrameworkCore;
@@ -29,7 +30,8 @@ public static class LinkGuardianToStudent
     }
 
     private static async Task<IResult> HandleAsync(
-        Guid studentId, Request request, ClaimsPrincipal principal, AbderaDbContext db)
+        Guid studentId, Request request, ClaimsPrincipal principal, AbderaDbContext db,
+        INotificationScheduler scheduler)
     {
         await PeopleAuthorization.EnsureStudentAccessAsync(studentId, principal, db);
 
@@ -42,6 +44,12 @@ public static class LinkGuardianToStudent
 
         var link = StudentGuardian.Create(studentId, request.GuardianId, request.Relationship, request.IsPrimary);
         db.StudentGuardians.Add(link);
+        await db.SaveChangesAsync();
+
+        // Öğrencinin takvimdeki dersleri veliden önce açılmış olabilir. Yeni velinin onayı açık doğduğu
+        // için (BJ) hatırlatmaları kuracak bir "kutu açıldı" anı yoktur; burada kurulur. Bağ önce
+        // kaydedilir, çünkü birincil veli veritabanından okunur.
+        await scheduler.ScheduleUpcomingLessonRemindersAsync(request.GuardianId);
         await db.SaveChangesAsync();
 
         return Results.Created(

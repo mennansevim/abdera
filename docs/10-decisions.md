@@ -292,6 +292,8 @@ Kullanıcı isteği: "Veli yorumunu yapıcı metne çeviren yapay zekâ kısmın
 
 ## R — WhatsApp bildirimi veli başına açık seçim, varsayılan kapalı (2026-09-29)
 
+> Yeni velide varsayılan **BJ ile açık** oldu (2026-12-24). R'nin geri kalanı (kutu, tek zorlama noktası, audit) geçerli.
+
 | # | Konu | Karar |
 |---|---|---|
 | R1 | Veli onay kutusu | Kullanıcı isteği: "velilere mesaj gitmesin; veliler WhatsApp bildirimi almak istiyorum checkbox'ına sahip olsun, default false olsun, istediğim zaman açabilirim". Mevcut `guardians.notification_consent` bu kutu oldu: varsayılan `false`, künyeden yalnızca Admin değiştirir (`Guardians.UpdateRequest.NotificationConsent`, `bool?` - `SiblingDiscount` ile aynı sözleşme), her değişim `audit_log`'a yazılır, kapatınca bekleyen job'lar iptal edilir. Veli "dur" yazınca yine kapanır (A8). Mevcut tüm veliler migration ile kapalıya çekildi. |
@@ -788,6 +790,17 @@ BG4'ün uygulaması (#42). Talep göndermek takvimi değiştirmez; yönetici ona
 - **BI5** Ders ya da hak başka yoldan değişirse (iptal, taşıma, yer değiştirme, program değişikliği, yoklama, telafi planlama, hakkın geri alınması) bekleyen talep `Closed` olur (`GuardianLessonRequestCloser`). Taşınan derste talep yeni saate geçmez: veli o saati istememişti, isterse yeniden talep açar.
 - **BI6** Karar yalnızca yöneticinindir. Talep yöneticilere ekran içi bildirim ve (tercihe göre) e-posta olarak düşer; öğretmen onayla birlikte normal ders değişikliği bildirimini alır. İptal sonucunu veli portalda görür; WhatsApp için yeni bir Meta şablonu gerekir, eklenmedi. Onaylanan telafide mevcut `MakeupApproved` mesajı gider.
 - **BI7** Hiç üretilmeyen `LessonChangeRequestStatus` durumları (`AlternativeProposed`, `ParentConfirmationPending`, `ParentAccepted`, `ParentRejected`) kaldırıldı. Mobil uygulamada bu ekranlar yok.
+
+## BJ - Yeni velide WhatsApp bildirimi açık başlar (2026-12-24)
+
+Kullanıcı isteği: "wp mesajlarını default açalım, yeni kayıt olana mesaj gitsin otomatik". R1'in "varsayılan kapalı" kısmının yerine geçer.
+
+- **BJ1** Yeni veli (kayıt ekranı, "Veli ekle", Excel içe aktarma) `notification_consent = true` ile doğar (`Guardian.Create`). Künyedeki kutu ve "dur" yanıtı aynen kapatır.
+- **BJ2** Mevcut velilere dokunulmadı: aralarında "dur" yazarak kapatanlar var. Öğrencisi kalmamış bir veli kaydı aynı numarayla yeniden kullanılırsa onayı da olduğu gibi kalır.
+- **BJ3** Kolonun veritabanı varsayılanı `false` kaldı, migration yok: uygulama dışından eklenen satıra mesaj gitmez.
+- **BJ4** Veli bir öğrenciye bağlanınca öğrencinin takvimdeki dersleri için hatırlatma kurulur (`LinkGuardianToStudent` → `ScheduleUpcomingLessonRemindersAsync`). Önceden bunu yalnızca yöneticinin kutuyu açması yapıyordu.
+- **BJ5** Karşılama mesajı (R2) değişmedi: giriş şifresi üretilince bir kez gider, yani kayıt ekranında otomatiktir. "Veli ekle" ve Excel içe aktarma şifre üretmediği için karşılama göndermez.
+- **BJ6** Açık başlamak veliden onay alındığı anlamına gelmez; bilgilendirme ve izin okulun kayıt formunda alınmalıdır (D3). Gizlilik sayfası güncellendi.
 
 ## Master prompt'un "Required First Response" listesiyle eşleme
 
