@@ -796,7 +796,7 @@ BG4'ün uygulaması (#42). Talep göndermek takvimi değiştirmez; yönetici ona
 Kullanıcı isteği: "wp mesajlarını default açalım, yeni kayıt olana mesaj gitsin otomatik". R1'in "varsayılan kapalı" kısmının yerine geçer.
 
 - **BJ1** Yeni veli (kayıt ekranı, "Veli ekle", Excel içe aktarma) `notification_consent = true` ile doğar (`Guardian.Create`). Künyedeki kutu ve "dur" yanıtı aynen kapatır.
-- **BJ2** Mevcut velilere dokunulmadı: aralarında "dur" yazarak kapatanlar var. Öğrencisi kalmamış bir veli kaydı aynı numarayla yeniden kullanılırsa onayı da olduğu gibi kalır.
+- **BJ2** Kapalı duran mevcut veliler de açılır (kullanıcı, aynı gün: "mevcut velilerin de bildirimlerini aç, dur diyenler hariç"). Açılışta bir kez çalışan `GuardianConsentBackfill` yapar, gelecek derslerin hatırlatmalarını da kurar. "Dur" yazan ve yöneticinin künyeden kapattığı veli kapalı kalır. Öğrencisi kalmamış bir veli kaydı aynı numarayla yeniden kullanılırsa onayı da olduğu gibi kalır.
 - **BJ3** Kolonun veritabanı varsayılanı `false` kaldı, migration yok: uygulama dışından eklenen satıra mesaj gitmez.
 - **BJ4** Veli bir öğrenciye bağlanınca öğrencinin takvimdeki dersleri için hatırlatma kurulur (`LinkGuardianToStudent` → `ScheduleUpcomingLessonRemindersAsync`). Önceden bunu yalnızca yöneticinin kutuyu açması yapıyordu.
 - **BJ5** Karşılama mesajı (R2) değişmedi: giriş şifresi üretilince bir kez gider, yani kayıt ekranında otomatiktir. "Veli ekle" ve Excel içe aktarma şifre üretmediği için karşılama göndermez.

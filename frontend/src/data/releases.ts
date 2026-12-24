@@ -25,7 +25,8 @@ export const RELEASES: Release[] = [
     version: "2026.12.24",
     date: "2026-12-24",
     items: [
-      { audience: "admin", text: "Yeni eklenen velide WhatsApp bildirimleri artık açık başlıyor; ders ve aidat mesajları için kutuyu ayrıca işaretlemen gerekmiyor. İstemeyen veli için künyesinden kapatabilirsin; kayıtlı velilerin tercihi değişmedi." },
+      { audience: "admin", text: "Yeni eklenen velide WhatsApp bildirimleri artık açık başlıyor; ders ve aidat mesajları için kutuyu ayrıca işaretlemen gerekmiyor. İstemeyen veli için künyesinden kapatabilirsin." },
+      { audience: "admin", text: "Bildirimi kapalı kalmış mevcut velilerinki de açıldı. \"Dur\" yazan ya da senin künyeden kapattığın veliye dokunulmadı." },
       { audience: "admin", text: "Dersleri takvimde olan bir öğrenciye veli eklediğinde ders hatırlatmaları kendiliğinden kuruluyor." },
     ],
   },

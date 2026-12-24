@@ -10,6 +10,7 @@ using Abdera.Api.Modules.Messaging.Domain;
 using Abdera.Api.Modules.Messaging.Features;
 using Abdera.Api.Modules.Messaging.Infrastructure;
 using Abdera.Api.Modules.People.Features;
+using Abdera.Api.Modules.People.Infrastructure;
 using Abdera.Api.Modules.Scheduling.Features;
 using Abdera.Api.Shared;
 using Microsoft.AspNetCore.TestHost;
@@ -1112,6 +1113,47 @@ public class MessagingFlowTests : IClassFixture<AbderaWebApplicationFactory>
         Assert.True(await db.NotificationJobs.AnyAsync(j =>
             j.Type == NotificationJobType.LessonReminder && j.ReferenceId == seeded.LessonId &&
             j.RecipientPhoneNumber == guardian.PhoneNumber && j.Status == NotificationJobStatus.Pending));
+    }
+
+    // BJ2: kapalı duran mevcut veliler bir kez açılır; "dur" yazan ve yöneticinin kapattığı kapalı kalır.
+    [Fact]
+    public async Task Consent_backfill_opens_guardians_nobody_turned_off_and_schedules_their_reminders()
+    {
+        var admin = await CreateAdminClientAsync();
+        var untouched = await SeedLessonAsync(admin, "backfill-open");
+        var optedOut = await SeedLessonAsync(admin, "backfill-dur");
+        var closedByAdmin = await SeedLessonAsync(admin, "backfill-admin");
+
+        (await PostSignedWebhookAsync(BuildTextWebhook(
+            $"wamid.backfill-{Guid.NewGuid():N}", "90" + optedOut.GuardianPhone[1..], "dur"))).EnsureSuccessStatusCode();
+        (await admin.PatchAsJsonAsync($"/api/guardians/{closedByAdmin.GuardianId}",
+            new Guardians.UpdateRequest("Velibackfill-admin", "Soyad", closedByAdmin.GuardianPhone, NotificationConsent: false)))
+            .EnsureSuccessStatusCode();
+        await using (var setup = await _factory.CreateDbContextAsync())
+        {
+            // Eski varsayılanla kapalı doğmuş veli: kimse karar vermemiş, hatırlatması kurulmamış.
+            await setup.Guardians.Where(g => g.Id == untouched.GuardianId)
+                .ExecuteUpdateAsync(s => s.SetProperty(g => g.NotificationConsent, false));
+            await setup.NotificationJobs.Where(j => j.ReferenceId == untouched.LessonId).ExecuteDeleteAsync();
+        }
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var scoped = scope.ServiceProvider.GetRequiredService<AbderaDbContext>();
+            await GuardianConsentBackfill.OpenAllAsync(scoped,
+                scope.ServiceProvider.GetRequiredService<IClock>(), scope.ServiceProvider.GetRequiredService<INotificationScheduler>());
+            await scoped.SaveChangesAsync();
+        }
+
+        await using var db = await _factory.CreateDbContextAsync();
+        async Task<bool> ConsentOf(Guid id) => (await db.Guardians.AsNoTracking().SingleAsync(g => g.Id == id)).NotificationConsent;
+        Assert.True(await ConsentOf(untouched.GuardianId));
+        Assert.False(await ConsentOf(optedOut.GuardianId));
+        Assert.False(await ConsentOf(closedByAdmin.GuardianId));
+        Assert.True(await db.NotificationJobs.AnyAsync(j =>
+            j.ReferenceId == untouched.LessonId && j.Status == NotificationJobStatus.Pending));
+        Assert.True(await db.AuditLogs.AnyAsync(a =>
+            a.Action == "guardian.notification_consent_changed" && a.EntityId == untouched.GuardianId && a.ActorUserId == null));
     }
 
     [Fact]
