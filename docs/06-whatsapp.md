@@ -27,7 +27,7 @@ sequenceDiagram
 
 Hatırlatma zamanı Otomasyon ekranından seçilir (`docs/10-decisions.md` BA): ders günü sabit saat, hafta içi
 ve hafta sonu ayrı (`LessonReminderSameDay`) ve/veya dersten 1-4 saat önce (`LessonReminder`). İkisi de aynı şablonla
-gider; ikincisi yalnızca veli ilkine yanıt vermediyse gönderilir. Zamanı `LessonReminderPlan` hesaplar.
+gider; veli uygulamadan ya da WhatsApp'tan yanıt verdiyse ikisi de gönderilmez (BA9). Zamanı `LessonReminderPlan` hesaplar.
 
 ## Gelen RSVP — webhook akışı
 

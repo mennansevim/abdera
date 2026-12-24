@@ -156,9 +156,11 @@ public class LessonReminderFlowTests(AbderaWebApplicationFactory factory) : ICla
     [InlineData("silent", NotificationJobStatus.Sent)]
     // "Gelemiyoruz" denip iptal edilen ders geri kondu: o yanıt artık geçerli değil.
     [InlineData("stale", NotificationJobStatus.Sent)]
-    // Veli panelden önceden yanıtladı ama henüz hiç hatırlatma almadı: ilk hatırlatma yine gider.
-    [InlineData("first", NotificationJobStatus.Sent)]
-    public async Task Second_reminder_goes_only_when_the_guardian_has_not_answered(string scenario, NotificationJobStatus expected)
+    // BA9: veli uygulamadan önceden yanıtladı, ilk hatırlatma da gitmez.
+    [InlineData("portal-first", NotificationJobStatus.Cancelled)]
+    // Yanıtı yönetici girdiyse veli henüz bir şey görmemiştir: ilk hatırlatma gider.
+    [InlineData("admin-first", NotificationJobStatus.Sent)]
+    public async Task Reminder_goes_only_when_the_guardian_has_not_answered(string scenario, NotificationJobStatus expected)
     {
         await using var db = await factory.CreateDbContextAsync();
         var admin = await CreateAdminClientAsync();
@@ -167,13 +169,18 @@ public class LessonReminderFlowTests(AbderaWebApplicationFactory factory) : ICla
         var (lessonId, _) = await FutureLessonAsync(db, seeded.StudentId);
         var now = DateTimeOffset.UtcNow;
 
-        if (scenario != "first")
+        if (!scenario.EndsWith("-first"))
             await db.NotificationJobs.Where(j => j.ReferenceId == lessonId && j.Type == NotificationJobType.LessonReminderSameDay)
                 .ExecuteUpdateAsync(s => s.SetProperty(j => j.Status, NotificationJobStatus.Sent).SetProperty(j => j.SentAt, now));
         if (scenario != "silent")
         {
             var rsvp = LessonRsvp.Create(lessonId, seeded.GuardianId, now);
-            rsvp.Respond(RsvpResponse.NotAttending, RsvpSource.WhatsApp, now);
+            rsvp.Respond(RsvpResponse.NotAttending, scenario switch
+            {
+                "portal-first" => RsvpSource.GuardianWeb,
+                "admin-first" => RsvpSource.Admin,
+                _ => RsvpSource.WhatsApp,
+            }, now);
             db.LessonRsvps.Add(rsvp);
             await db.SaveChangesAsync();
         }

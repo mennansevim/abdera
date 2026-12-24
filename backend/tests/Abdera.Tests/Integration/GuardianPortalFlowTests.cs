@@ -1,14 +1,17 @@
 using System.Net;
 using System.Net.Http.Json;
 using Abdera.Api.Modules.Attendance.Domain;
+using Abdera.Api.Modules.Auth.Domain;
 using Abdera.Api.Modules.Auth.Features;
 using Abdera.Api.Modules.Banking.Domain;
 using Abdera.Api.Modules.Messaging.Domain;
+using Abdera.Api.Modules.Messaging.Features;
 using Abdera.Api.Modules.People.Domain;
 using Abdera.Api.Modules.People.Features;
 using Abdera.Api.Modules.Progress.Domain;
 using Abdera.Api.Modules.Progress.Features;
 using Abdera.Api.Modules.Scheduling.Features;
+using Abdera.Api.Shared;
 using Microsoft.EntityFrameworkCore;
 using Abdera.Api.Modules.Messaging.Infrastructure;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -311,6 +314,17 @@ public class GuardianPortalFlowTests : IClassFixture<AbderaWebApplicationFactory
             Assert.False(stored.NotificationConsent);
             Assert.Equal(1, await db.AuditLogs.CountAsync(a =>
                 a.Action == "guardian.welcome_message_sent" && a.EntityId == guardian.Id));
+
+            // BK: gönderim Mesaj Merkezi'nde gönderilenler arasında, veli adıyla görünür.
+            var recent = (await (await admin.GetAsync("/api/notifications?view=Recent&pageSize=100"))
+                .Content.ReadFromJsonAsync<PagedResponse<Notifications.NotificationJobResponse>>(TestJson.Options))!;
+            var row = Assert.Single(recent.Items, item => item.ReferenceId == guardian.Id);
+            Assert.Equal(NotificationJobType.GuardianWelcome, row.Type);
+            Assert.Equal(NotificationJobStatus.Sent, row.Status);
+            Assert.Equal("Karsilama Velisi", row.GuardianName);
+            var message = await db.WhatsAppMessages.AsNoTracking().SingleAsync(m => m.NotificationJobId == row.Id);
+            Assert.StartsWith("Merhaba Karsilama,", message.BodySnapshot);
+            Assert.NotNull(message.ProviderMessageId);
         }
 
         // Borç kapandı: ikinci sıfırlamada karşılama mesajı yeniden denenmez.
@@ -328,6 +342,53 @@ public class GuardianPortalFlowTests : IClassFixture<AbderaWebApplicationFactory
             Assert.False((await closedGate.SendTemplateAsync(
                 guardian.PhoneNumber, WhatsAppTemplateNames.GuardianWelcome, new Dictionary<string, string>())).Success);
         }
+    }
+
+    // BK3: kayıt tutulmadan gitmiş karşılamalar eldeki izlerden yazılır; giriş kodu karşılama sayılmaz,
+    // izi olmayan veliye satır uydurulmaz, ikinci çalıştırma tekrar yazmaz.
+    [Fact]
+    public async Task Welcome_backfill_records_only_past_sends_with_evidence_and_only_once()
+    {
+        var admin = await CreateAdminClientAsync();
+        async Task<Guardians.GuardianResponse> CreateAsync(string name) =>
+            (await (await admin.PostAsJsonAsync("/api/guardians", new Guardians.CreateRequest(name, "Eski", TestPhones.Next())))
+                .Content.ReadFromJsonAsync<Guardians.GuardianResponse>(TestJson.Options))!;
+        var delivered = await CreateAsync("Teslim");
+        var audited = await CreateAsync("Denetim");
+        var otpOnly = await CreateAsync("Kod");
+        var sentAt = new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+        var wamid = $"wamid.{Guid.NewGuid():N}";
+
+        await using var db = await _factory.CreateDbContextAsync();
+        void AddStatus(string id, string phone, string status, string? category, DateTimeOffset at) =>
+            db.WhatsAppWebhookEvents.Add(WhatsAppWebhookEvent.Receive($"evt-{Guid.NewGuid():N}", "unknown",
+                System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    entry = new[] { new { changes = new[] { new { value = new { statuses = new[]
+                        { new { id, status, recipient_id = phone.TrimStart('+'), pricing = category is null ? null : new { category } } } } } } } },
+                }), at));
+        Guid[] ids = [delivered.Id, audited.Id, otpOnly.Id];
+        await db.Guardians.Where(g => ids.Contains(g.Id)).ExecuteUpdateAsync(s => s.SetProperty(g => g.WelcomeMessagePending, false));
+        foreach (var id in ids)
+            db.AuditLogs.Add(AuditLog.Record(null, "guardian.password_reset", nameof(Guardian), id, sentAt));
+        AddStatus($"wamid.otp-{Guid.NewGuid():N}", delivered.PhoneNumber, "delivered", "authentication", sentAt.AddSeconds(2));
+        AddStatus(wamid, delivered.PhoneNumber, "sent", "utility", sentAt.AddSeconds(9));
+        AddStatus(wamid, delivered.PhoneNumber, "read", null, sentAt.AddSeconds(20));
+        AddStatus($"wamid.otp-{Guid.NewGuid():N}", otpOnly.PhoneNumber, "delivered", "authentication", sentAt.AddSeconds(5));
+        db.AuditLogs.Add(AuditLog.Record(null, "guardian.welcome_message_sent", nameof(Guardian), audited.Id, sentAt));
+        await db.SaveChangesAsync();
+
+        await GuardianWelcomeBackfill.RecordPastSendsAsync(db);
+        await db.SaveChangesAsync();
+        Assert.Equal(0, await GuardianWelcomeBackfill.RecordPastSendsAsync(db));
+
+        var recent = (await (await admin.GetAsync("/api/notifications?view=Recent&pageSize=100"))
+            .Content.ReadFromJsonAsync<PagedResponse<Notifications.NotificationJobResponse>>(TestJson.Options))!;
+        var deliveredRow = Assert.Single(recent.Items, item => item.ReferenceId == delivered.Id);
+        Assert.Equal("read", deliveredRow.DeliveryStatus);
+        Assert.Equal(sentAt, deliveredRow.SentAt);
+        Assert.Null(Assert.Single(recent.Items, item => item.ReferenceId == audited.Id).DeliveryStatus);
+        Assert.DoesNotContain(recent.Items, item => item.ReferenceId == otpOnly.Id);
     }
 
     [Fact]

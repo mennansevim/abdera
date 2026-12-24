@@ -15,7 +15,7 @@ namespace Abdera.Api.Modules.Messaging.Infrastructure;
 // Tek istisna (docs/10-decisions.md R2): yeni kaydedilen veliye giden karşılama mesajı
 // (welcome_student: panel adresi, şifre içermez). Yalnızca bu şablon ve yalnızca velinin karşılama borcu
 // (guardians.welcome_message_pending) açıkken geçer; borcu kapatmak çağıranın işidir
-// (Guardians.ResetPasswordAsync). İstisna burada durur ki "onaysız ne gidebilir" sorusunun
+// (GuardianWelcomeDebt). İstisna burada durur ki "onaysız ne gidebilir" sorusunun
 // yanıtı tek dosyada kalsın - yeni bir istisna eklemeden önce onay al.
 //
 // İkinci istisna (docs/10-decisions.md AK, AN, kullanıcı isteği): personel bildirimleri - veli yanıtı,

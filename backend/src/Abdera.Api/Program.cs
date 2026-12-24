@@ -564,6 +564,7 @@ await SiblingDuesRepriceBackfill.RunOnceAsync(app);
 await LessonReminderResync.RunOnceAsync(app.Services);
 await InactiveStudentScheduleBackfill.RunOnceAsync(app);
 await GuardianConsentBackfill.RunOnceAsync(app);
+await GuardianWelcomeBackfill.RunOnceAsync(app);
 
 app.Run();
 

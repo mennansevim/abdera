@@ -17,6 +17,8 @@ namespace Abdera.Tests.Integration;
 public class ThrowingWhatsAppClient : IWhatsAppClient
 {
     public static readonly HashSet<string> ThrowFor = [];
+    // Sağlayıcının reddettiği numaralar (istisna değil, başarısız sonuç).
+    public static readonly HashSet<string> RejectFor = [];
 
     public Task<WhatsAppSendResult> SendTemplateAsync(
         string toPhoneNumber, string templateName, IReadOnlyDictionary<string, string> parameters,
@@ -25,6 +27,10 @@ public class ThrowingWhatsAppClient : IWhatsAppClient
         lock (ThrowFor)
         {
             if (ThrowFor.Contains(toPhoneNumber)) throw new InvalidOperationException("test hatası");
+        }
+        lock (RejectFor)
+        {
+            if (RejectFor.Contains(toPhoneNumber)) return Task.FromResult(new WhatsAppSendResult(false, null, "HTTP 400"));
         }
         return Task.FromResult(new WhatsAppSendResult(true, $"fake-{Guid.NewGuid()}", null));
     }
@@ -188,5 +194,66 @@ public class NotificationDispatchRecoveryTests(ThrowingWhatsAppWebApplicationFac
         Assert.Equal(reminder.RecipientPhoneNumber, after.RecipientPhoneNumber);
         Assert.Equal(reminder.ScheduledAt, after.ScheduledAt);
         Assert.Equal(NotificationJobStatus.Pending, after.Status);
+    }
+
+    private static async Task<Guardians.GuardianResponse> CreateGuardianWithoutConsentAsync(HttpClient admin)
+    {
+        var phone = TestPhones.Next();
+        var guardian = (await (await admin.PostAsJsonAsync("/api/guardians", new Guardians.CreateRequest("Karşılama", "Velisi", phone)))
+            .Content.ReadFromJsonAsync<Guardians.GuardianResponse>(TestJson.Options))!;
+        (await admin.PatchAsJsonAsync($"/api/guardians/{guardian.Id}",
+            new Guardians.UpdateRequest("Karşılama", "Velisi", phone, NotificationConsent: false))).EnsureSuccessStatusCode();
+        return guardian;
+    }
+
+    private static Task<NotificationJob> WelcomeJobAsync(AbderaDbContext db, Guid guardianId) =>
+        db.NotificationJobs.AsNoTracking().SingleAsync(j => j.Type == NotificationJobType.GuardianWelcome && j.ReferenceId == guardianId);
+
+    // BK: gitmeyen karşılama da Mesaj Merkezi'nde görünür; ikinci şifre üretimi aynı satırı tamamlar.
+    [Fact]
+    public async Task Failed_welcome_is_recorded_and_the_next_password_completes_the_same_row()
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        var admin = await CreateAdminClientAsync();
+        var guardian = await CreateGuardianWithoutConsentAsync(admin);
+
+        lock (ThrowingWhatsAppClient.RejectFor) ThrowingWhatsAppClient.RejectFor.Add(guardian.PhoneNumber);
+        (await admin.PostAsync($"/api/guardians/{guardian.Id}/reset-password", null)).EnsureSuccessStatusCode();
+        var failed = await WelcomeJobAsync(db, guardian.Id);
+        Assert.Equal(NotificationJobStatus.Failed, failed.Status);
+        Assert.Equal("HTTP 400", failed.LastError);
+        Assert.False(await db.WhatsAppMessages.AnyAsync(m => m.GuardianId == guardian.Id));
+        Assert.True((await db.Guardians.AsNoTracking().SingleAsync(g => g.Id == guardian.Id)).WelcomeMessagePending);
+
+        lock (ThrowingWhatsAppClient.RejectFor) ThrowingWhatsAppClient.RejectFor.Remove(guardian.PhoneNumber);
+        (await admin.PostAsync($"/api/guardians/{guardian.Id}/reset-password", null)).EnsureSuccessStatusCode();
+        var sent = await WelcomeJobAsync(db, guardian.Id);
+        Assert.Equal(failed.Id, sent.Id);
+        Assert.Equal(NotificationJobStatus.Sent, sent.Status);
+        Assert.Null(sent.LastError);
+    }
+
+    // BK: "Yeniden dene" onayı kapalı velide de çalışır, borcu kapatır; borç kapandıysa ikinci mesaj gitmez.
+    [Fact]
+    public async Task Retrying_a_failed_welcome_sends_it_once_even_without_consent()
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        var admin = await CreateAdminClientAsync();
+        var guardian = await CreateGuardianWithoutConsentAsync(admin);
+
+        lock (ThrowingWhatsAppClient.RejectFor) ThrowingWhatsAppClient.RejectFor.Add(guardian.PhoneNumber);
+        (await admin.PostAsync($"/api/guardians/{guardian.Id}/reset-password", null)).EnsureSuccessStatusCode();
+        lock (ThrowingWhatsAppClient.RejectFor) ThrowingWhatsAppClient.RejectFor.Remove(guardian.PhoneNumber);
+
+        var jobId = (await WelcomeJobAsync(db, guardian.Id)).Id;
+        (await admin.PostAsync($"/api/notifications/{jobId}/retry", null)).EnsureSuccessStatusCode();
+        await WaitAsync(db, jobId, j => j.Status == NotificationJobStatus.Sent);
+        Assert.False((await db.Guardians.AsNoTracking().SingleAsync(g => g.Id == guardian.Id)).WelcomeMessagePending);
+        Assert.Equal(1, await db.AuditLogs.CountAsync(a => a.Action == "guardian.welcome_message_sent" && a.EntityId == guardian.Id));
+
+        await db.NotificationJobs.Where(j => j.Id == jobId)
+            .ExecuteUpdateAsync(s => s.SetProperty(j => j.Status, NotificationJobStatus.Pending));
+        await WaitAsync(db, jobId, j => j.Status == NotificationJobStatus.Cancelled);
+        Assert.Equal(1, await db.WhatsAppMessages.CountAsync(m => m.GuardianId == guardian.Id));
     }
 }

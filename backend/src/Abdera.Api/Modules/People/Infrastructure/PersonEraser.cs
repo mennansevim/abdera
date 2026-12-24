@@ -267,6 +267,9 @@ public static class PersonEraser
         DELETE FROM notification_jobs
          WHERE status = 'Pending'
            AND recipient_phone_number IN (SELECT phone_number FROM guardians WHERE id IN (SELECT id FROM _gua));
+        -- Karşılama mesajı satırı veliyi işaret eder (BK); gönderilmiş olsa da onunla gider.
+        DELETE FROM notification_jobs
+         WHERE reference_type = 'guardian' AND reference_id IN (SELECT id FROM _gua);
         DELETE FROM guardian_login_codes WHERE guardian_id IN (SELECT id FROM _gua);
         DELETE FROM instrument_maintenance_reminders WHERE guardian_id IN (SELECT id FROM _gua);
         DELETE FROM lesson_rsvps WHERE guardian_id IN (SELECT id FROM _gua);

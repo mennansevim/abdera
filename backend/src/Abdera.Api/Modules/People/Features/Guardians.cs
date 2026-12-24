@@ -43,7 +43,7 @@ public static class Guardians
     // AV: şifre durumundan ayrı ikinci eksen - veli portalı/uygulamayı kullanıyor mu.
     public enum AccessStatus
     {
-        // Hiç giriş kaydı yok (AV öncesi girişler geriye dönük doldurulamadıysa da burada).
+        // Ne giriş kaydı ne de açık oturumla görülme var.
         NeverLoggedIn,
         // Giriş yaptı ve son 30 günde portalı/uygulamayı açtı.
         Active,
@@ -54,9 +54,11 @@ public static class Guardians
     // Aktif sayılma penceresi - hesabın tek yeri AccessStatusOf.
     public static readonly TimeSpan ActiveWindow = TimeSpan.FromDays(30);
 
+    // Son görülme yalnızca açık veli oturumunda yazılır, yani girişin kanıtıdır: girişler kaydedilmeye
+    // başlamadan (AV5) girip oturumu açık kalan velinin ilk giriş tarihi yoktur ama girmiştir.
     public static AccessStatus AccessStatusOf(DateTimeOffset? firstLoginAt, DateTimeOffset? lastSeenAt, DateTimeOffset now) =>
-        firstLoginAt is null ? AccessStatus.NeverLoggedIn
-        : (lastSeenAt ?? firstLoginAt.Value) >= now - ActiveWindow ? AccessStatus.Active
+        (lastSeenAt ?? firstLoginAt) is not { } lastUse ? AccessStatus.NeverLoggedIn
+        : lastUse >= now - ActiveWindow ? AccessStatus.Active
         : AccessStatus.Dormant;
 
     public record GuardianLoginResponse(
@@ -315,21 +317,10 @@ public static class Guardians
         WhatsAppSendResult? welcomeResult = null;
         if (guardian.WelcomeMessagePending)
         {
-            welcomeResult = await whatsAppClient.SendTemplateAsync(
-                guardian.PhoneNumber, WhatsAppTemplateNames.GuardianWelcome,
-                new Dictionary<string, string> { ["guardian_name"] = guardian.FirstName });
-        }
-
-        if (welcomeResult is { Success: true })
-        {
-            var now = clock.UtcNow;
-            guardian.MarkWelcomeMessageDelivered(now);
-            if (!guardian.NotificationConsent)
-            {
-                db.AuditLogs.Add(AuditLog.Record(
-                    AuthContext.GetUserId(principal), "guardian.welcome_message_sent", nameof(Guardian), guardian.Id, now,
-                    afterJson: JsonSerializer.Serialize(new { notificationConsent = false, template = WhatsAppTemplateNames.GuardianWelcome })));
-            }
+            // Sonuç (gitti ya da gitmedi) Mesaj Merkezi'ne de düşer; borçla aynı SaveChanges'te yazılır.
+            welcomeResult = await GuardianWelcomeSender.SendAsync(guardian, db, clock, whatsAppClient);
+            if (welcomeResult.Success)
+                GuardianWelcomeDebt.Close(db, guardian, AuthContext.GetUserId(principal), clock.UtcNow);
             await db.SaveChangesAsync();
         }
 

@@ -107,6 +107,11 @@ public class PeopleDomainTests
     {
         Assert.Equal(Abdera.Api.Modules.People.Features.Guardians.AccessStatus.NeverLoggedIn,
             Abdera.Api.Modules.People.Features.Guardians.AccessStatusOf(null, null, Now));
+        // Giriş kaydı yok ama açık oturumla görülmüş: girmiştir (AV7).
+        Assert.Equal(Abdera.Api.Modules.People.Features.Guardians.AccessStatus.Active,
+            Abdera.Api.Modules.People.Features.Guardians.AccessStatusOf(null, Now.AddDays(-5), Now));
+        Assert.Equal(Abdera.Api.Modules.People.Features.Guardians.AccessStatus.Dormant,
+            Abdera.Api.Modules.People.Features.Guardians.AccessStatusOf(null, Now.AddDays(-31), Now));
         Assert.Equal(Abdera.Api.Modules.People.Features.Guardians.AccessStatus.Active,
             Abdera.Api.Modules.People.Features.Guardians.AccessStatusOf(Now.AddDays(-90), Now.AddDays(-29), Now));
         Assert.Equal(Abdera.Api.Modules.People.Features.Guardians.AccessStatus.Dormant,

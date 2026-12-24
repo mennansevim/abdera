@@ -4,6 +4,7 @@ using Abdera.Api.Modules.Messaging.Features;
 using Abdera.Api.Modules.Ops.Domain;
 using Abdera.Api.Modules.Ops.Infrastructure;
 using Abdera.Api.Modules.People.Domain;
+using Abdera.Api.Modules.People.Features;
 using Abdera.Api.Modules.Scheduling.Domain;
 using Abdera.Api.Shared;
 using Microsoft.EntityFrameworkCore;
@@ -162,7 +163,7 @@ public class NotificationDispatcher(IServiceScopeFactory scopeFactory, ILogger<N
     {
         var now = clock.UtcNow;
         if (await IsForLessonNoLongerAheadAsync(job, db, now, cancellationToken) ||
-            await IsAnsweredFollowUpAsync(job, db, cancellationToken))
+            await IsAlreadyAnsweredAsync(job, db, cancellationToken))
         {
             job.Cancel(now);
             return;
@@ -170,6 +171,7 @@ public class NotificationDispatcher(IServiceScopeFactory scopeFactory, ILogger<N
 
         // Alıcı mesajdan önce doğrulanır: mesaj kurucu veliyi numarasından bulur, bulamazsa fırlatır.
         Guid? guardianId = null;
+        Guardian? welcomedGuardian = null;
         if (NotificationJobRecipients.IsStaff(job.Type))
         {
             // Personele giden job (AK, AN): numara job açıldıktan sonra silindiyse/değiştiyse, kişi
@@ -191,7 +193,9 @@ public class NotificationDispatcher(IServiceScopeFactory scopeFactory, ILogger<N
                 return;
             }
 
-            if (!guardian.NotificationConsent)
+            // Karşılama mesajı borç açıkken onaysız da gider (R2); borç kapandıysa ikinci kez gitmez.
+            var isWelcome = job.Type == NotificationJobType.GuardianWelcome;
+            if (isWelcome ? !guardian.WelcomeMessagePending : !guardian.NotificationConsent)
             {
                 // Onay kapalıyken bekleyen job'lar zaten iptal edilir (Guardians.UpdateAsync, opt-out);
                 // buraya düşen bir job'ı yeniden denemek anlamsız - retry'ları tüketmeden iptal et.
@@ -200,6 +204,7 @@ public class NotificationDispatcher(IServiceScopeFactory scopeFactory, ILogger<N
             }
 
             guardianId = guardian.Id;
+            if (isWelcome) welcomedGuardian = guardian;
         }
 
         var message = await NotificationMessageBuilder.BuildAsync(job, db, clock, config);
@@ -243,6 +248,7 @@ public class NotificationDispatcher(IServiceScopeFactory scopeFactory, ILogger<N
             if (guardianId is { } recipientGuardianId)
                 db.WhatsAppMessages.Add(WhatsAppMessage.CreateOutbound(
                     job.Id, recipientGuardianId, template.Id, body, result.ProviderMessageId, now));
+            if (welcomedGuardian is not null) GuardianWelcomeDebt.Close(db, welcomedGuardian, actorUserId: null, now);
         }
         else
         {
@@ -268,10 +274,11 @@ public class NotificationDispatcher(IServiceScopeFactory scopeFactory, ILogger<N
                (lesson.StartAt <= now || lesson.Status is not (LessonStatus.Normal or LessonStatus.Makeup));
     }
 
-    // BA: ikinci hatırlatma yalnızca veli yanıt vermediyse gider. Bu dersin diğer hatırlatması
-    // gönderilmişse ve veli yanıtladıysa aynı soru tekrar sorulmaz. Dersin son değişikliğinden önceki
-    // yanıt sayılmaz: "gelemiyoruz" denip iptal edilen ders geri konduysa o yanıt eskidir.
-    private static async Task<bool> IsAnsweredFollowUpAsync(
+    // BA2, BA9: hatırlatma katılımı sorar; veli uygulamadan (portal) ya da WhatsApp'tan kendisi yanıtladıysa
+    // hiçbiri gitmez. Yöneticinin veli adına girdiği yanıtı veli görmemiştir: o yalnızca ikinci
+    // hatırlatmayı durdurur. Dersin son değişikliğinden önceki yanıt sayılmaz: "gelemiyoruz" denip
+    // iptal edilen ders geri konduysa o yanıt eskidir.
+    private static async Task<bool> IsAlreadyAnsweredAsync(
         NotificationJob job, AbderaDbContext db, CancellationToken cancellationToken)
     {
         if (!LessonReminderPlan.IsLessonReminder(job.Type)) return false;
@@ -280,10 +287,10 @@ public class NotificationDispatcher(IServiceScopeFactory scopeFactory, ILogger<N
             other.Id != job.Id && LessonReminderPlan.Types.Contains(other.Type) &&
             other.ReferenceType == job.ReferenceType && other.ReferenceId == job.ReferenceId &&
             other.Status == NotificationJobStatus.Sent, cancellationToken);
-        if (!alreadyReminded) return false;
 
         return await db.LessonRsvps
-            .Where(rsvp => rsvp.LessonId == job.ReferenceId && rsvp.Response != RsvpResponse.Unknown)
+            .Where(rsvp => rsvp.LessonId == job.ReferenceId && rsvp.Response != RsvpResponse.Unknown &&
+                           (alreadyReminded || rsvp.Source != RsvpSource.Admin))
             .Join(db.Guardians.Where(guardian => guardian.PhoneNumber == job.RecipientPhoneNumber),
                 rsvp => rsvp.GuardianId, guardian => guardian.Id, (rsvp, _) => rsvp)
             .Join(db.Lessons, rsvp => rsvp.LessonId, lesson => lesson.Id, (rsvp, lesson) => new { rsvp.RespondedAt, lesson.UpdatedAt })

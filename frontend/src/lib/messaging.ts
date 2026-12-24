@@ -15,7 +15,8 @@ export type NotificationJobType =
   | "LessonScheduleChanged"
   | "TeacherRsvpAlert"
   | "StaffLessonChange"
-  | "StaffAttendanceCheck";
+  | "StaffAttendanceCheck"
+  | "GuardianWelcome";
 
 export type NotificationJobStatus = "Pending" | "Processing" | "Sent" | "Failed" | "Cancelled";
 

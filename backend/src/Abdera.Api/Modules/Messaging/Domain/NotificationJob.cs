@@ -54,6 +54,22 @@ public class NotificationJob
         UpdatedAt = now;
     }
 
+    // Kuyruğa girmeden gönderilmiş mesajın sonucu (karşılama mesajı, BK). Hiçbir an Pending olmaz,
+    // yoksa dispatcher aynı mesajı ikinci kez gönderirdi. error null ise mesaj gitmiştir.
+    public void RecordDirectSend(string recipientPhoneNumber, string? error, DateTimeOffset now)
+    {
+        if (Status == NotificationJobStatus.Processing)
+            throw new ConflictException("Gönderilmekte olan bir job'ın sonucu dışarıdan yazılamaz.");
+
+        RecipientPhoneNumber = recipientPhoneNumber;
+        ScheduledAt = now;
+        AttemptCount++;
+        Status = error is null ? NotificationJobStatus.Sent : NotificationJobStatus.Failed;
+        LastError = error;
+        SentAt = error is null ? now : null;
+        UpdatedAt = now;
+    }
+
     public void MarkSent(DateTimeOffset now)
     {
         Status = NotificationJobStatus.Sent;

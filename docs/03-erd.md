@@ -504,7 +504,7 @@ notification_jobs
   type                   text     -- LESSON_REMINDER|LESSON_REMINDER_SAME_DAY|LESSON_RESCHEDULED|MAKEUP_APPROVED|
                                    -- PAYMENT_REMINDER (tam liste: NotificationJobType)
   recipient_phone_number text
-  reference_type         text     -- "lesson" | "receivable" | "student"...
+  reference_type         text     -- "lesson" | "receivable" | "student" | "guardian" (karşılama, BK)...
   reference_id           uuid
   scheduled_at           timestamptz
   status                 text     -- PENDING|PROCESSING|SENT|FAILED|CANCELLED

@@ -33,6 +33,11 @@ public enum NotificationJobType
     // "dersten N dakika önce"dir. Ayrı tip olduğu için A5 anahtarı ders başına ikisine de izin verir.
     // İçerik ve şablon LessonReminder ile aynıdır.
     LessonReminderSameDay,
+    // Yeni velinin karşılama mesajı (docs/10-decisions.md R2, BK). Kuyruktan değil, giriş şifresi
+    // üretilirken doğrudan gönderilir (GuardianWelcomeSender); satır sonucu Mesaj Merkezi'nde
+    // göstermek içindir. Referans velidir (reference_type="guardian"): veli başına tek satır.
+    // Kuyruğa yalnızca başarısız satırda "Yeniden dene" ile girer.
+    GuardianWelcome,
 }
 
 // Alıcısı veli olmayan job tipleri. Dispatcher bunlarda veli/rıza aramaz, alıcının aktif bir

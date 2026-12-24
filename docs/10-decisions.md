@@ -648,9 +648,10 @@ Kullanıcı isteği: "veli girişlerini görebilelim, aktif kullanıcı statüs�
 - **AV1** `guardians` üç kolon kazandı: `first_login_at`, `last_login_at`, `last_seen_at` (`timestamptz`, boş olabilir). Yeni tablo açılmadı - `PersonEraser` değişmez.
 - **AV2** Giriş = şifreyle (`/api/guardian/login`) ya da WhatsApp koduyla (`/otp/verify`) başarılı oturum: `Guardian.RecordLogin`. Şifre değişikliğinin oturumu yenilemesi giriş sayılmaz, bu yüzden `SignInGuardianAsync` içinde değil giriş uçlarında çağrılır. `updated_at`'e dokunmaz (künye değişmedi).
 - **AV3** Oturum 30 gün kalıcı olduğundan son giriş kullanımı göstermez: portal/uygulama her açılışta `/api/guardian/me` çağırır, `last_seen_at` orada en fazla 15 dakikada bir yazılır (koşullu `ExecuteUpdate`, ikinci açılış satır yazmaz).
-- **AV4** Kullanım durumu şifre durumundan ayrı eksen: **Hiç girmedi** (`first_login_at` boş) → ilk girişte **Aktif** → 30 gün görünmezse **30+ gündür girmedi**. Hesabın tek yeri `Guardians.AccessStatusOf`; ön yüz hesap yapmaz.
+- **AV4** Kullanım durumu şifre durumundan ayrı eksen: **Hiç girmedi** (`first_login_at` ve `last_seen_at` boş, AV7) → ilk girişte **Aktif** → 30 gün görünmezse **30+ gündür girmedi**. Hesabın tek yeri `Guardians.AccessStatusOf`; ön yüz hesap yapmaz.
 - **AV5** Geçmiş girişler kaydedilmemişti. Migration elde kanıtı olanları doldurur: kullanılmış WhatsApp kodu (`guardian_login_codes.consumed_at`) ve velinin kendi şifre değişikliği (`audit_log`). Yalnızca şifreyle girip iz bırakmamış veli "Hiç girmedi" görünür; ilk girişinde düzelir.
 - **AV6** Ekran: özet şeridi (Toplam · Aktif · Hiç girmedi · 30+ gündür girmedi, tıklanınca filtre), şifre filtresi, "Son görülme / Ada göre" sıralama. Hiç girmemiş velide ana eylem "Bilgileri gönder" (aynı tek şifre gösterme yolu, AA); "Yeni şifre ver" satır menüsünde.
+- **AV7** (2026-12-24, kullanıcı bildirimi) `last_seen_at` doluysa veli girmiştir: yalnızca açık oturumda yazılır. AV5'teki veliler oturumları açık kaldığı için "Hiç girmedi · 5 gün önce görüldü" görünüyordu. `AccessStatusOf` artık son görülmeyi de giriş sayar; bilinmeyen ilk giriş tarihi uydurulmaz, boş kalır.
 
 ## AW - Satış öncesi denetim: aidat, telafi ve veli ekranı düzeltmeleri (2026-12-16)
 
@@ -703,13 +704,14 @@ Saha bildirimi: veli sabah iptal etti, öğretmen "İptal et + telafi" dedi, son
 Saha isteği: "60 dk önceden giden bildirim öğlen gitsin". Kullanıcı: "yarın diye bildirim gitmeyecek zaten, gün içinde bildirim gitmeli. belki cevap vermezse 1 saat önce tekrar".
 
 - **BA1** Otomasyon ekranında iki ayrı kutu: **Ders günü** (sabit saat) ve **Dersten önce** - seçenekler BA8'de. Biri ya da ikisi seçilir; otomasyon açıkken ikisi birden kapalı olamaz. Varsayılan eskisi gibi yalnızca dersten önce. Ayar okul geneli; veli başına tercih yok. Bir gün önce hatırlatma yok (şablon "dersi bugün" der).
-- **BA2** İkinci hatırlatma yalnızca veli yanıt vermediyse gider: dersin öbür hatırlatması gönderilmişse ve veli yanıtladıysa job gönderim anında `Cancelled` olur (`NotificationDispatcher.IsAnsweredFollowUpAsync`). Dersin son değişikliğinden önceki yanıt sayılmaz (iptal edilip geri konan ders). Hiç hatırlatma gitmemişse ilk hatırlatma yanıta bakmaz.
+- **BA2** İkinci hatırlatma yalnızca veli yanıt vermediyse gider: dersin öbür hatırlatması gönderilmişse ve veli yanıtladıysa job gönderim anında `Cancelled` olur (`NotificationDispatcher.IsAlreadyAnsweredAsync`). Dersin son değişikliğinden önceki yanıt sayılmaz (iptal edilip geri konan ders). İlk hatırlatma için BA9.
 - **BA3** Zamanın tek hesabı `LessonReminderPlan`. İki mesajın arası 1 saatten azsa (BA8'e kadar 2 saatti) yalnızca dersten önceki gider. Yalnızca ders günü seçiliyken o saat derse 1 saatten yakınsa ya da geçtiyse hatırlatma dersten 1 saat önceye alınır - hiçbir ders hatırlatmasız kalmaz. Ders kuran/taşıyan her yol `INotificationScheduler.ScheduleLessonRemindersAsync` çağırır.
 - **BA4** Ders günü hatırlatması ayrı bir job tipidir (`LessonReminderSameDay`), `UNIQUE (type, reference_type, reference_id)` değişmedi. Şablon aynı: `lesson_reminder_rsvp`, yeni Meta onayı gerekmez.
 - **BA5** Ayar kaydedilince ileri tarihli tüm derslerin bekleyen hatırlatmaları yeni ayara eşitlenir (`SyncLessonRemindersAsync`). Otomasyonu kapatıp açmak da artık mevcut derslerin hatırlatmasını geri kurar; önceden yalnızca yeni üretilen dersler alıyordu.
 - **BA6** Telafi dersi planlanınca da hatırlatma kurulur; önceden yalnızca "telafi onaylandı" gidiyordu.
 - **BA7** (2026-12-23, kullanıcı: "bunu kaldır gereksiz, otomatik göndere de gerek yok") "Otomatik gönder" ve "Çoktan seçmeli cevaplar" ekrandan kalktı. İki zaman kutusu da boşsa otomasyon kapalı kaydedilir (`isEnabled = false`), hatırlatma gitmez. Üç yanıt düğmesi her zaman gider; API alanları (`isEnabled`, `allowAttendingLateResponse`) durur.
 - **BA8** (2026-12-23, kullanıcı: "hafta içi haftasonu olarak ayıralım") Ders günü saati ikiye ayrıldı, çünkü ilk ders hafta içi 14:00, hafta sonu 10:00: hafta içi 09:00/10:00/11:00/12:00 (`same_day_reminder_time`), hafta sonu 08:00/09:00 (`weekend_reminder_time`, varsayılan 09:00). Dersten önce 1/2/3/4 saat. Mesaj 08:00'den önce gitmez (10:00 dersinde "4 saat önce" 08:00 olur); seçilen an geçmişse (bugün eklenen/taşınan ders) dersten 1 saat önceye alınır. Aradaki en az süre 1 saate indi ki hafta sonu 08:00 + 1 saat önce, 10:00 dersinde iki mesaj verebilsin. Canlıda ders günü hatırlatması açık olduğu için mevcut dersler açılışta bir kez yeni saate eşitlenir (`LessonReminderResync`).
+- **BA9** (2026-12-24, kullanıcı: "uygulamadan geliyorum gelmiyorum bilgisini işaretleyene wp bildirimi ayrıca gitmesin") Veli yanıtı kendisi verdiyse (portal/uygulama ya da WhatsApp) ilk hatırlatma da gitmez; job gönderim anında `Cancelled` olur. Yöneticinin girdiği yanıt yalnızca ikinci hatırlatmayı durdurur.
 
 ## BB - Sekme, liste ve menü görünümü (2026-12-23)
 
@@ -801,6 +803,14 @@ Kullanıcı isteği: "wp mesajlarını default açalım, yeni kayıt olana mesaj
 - **BJ4** Veli bir öğrenciye bağlanınca öğrencinin takvimdeki dersleri için hatırlatma kurulur (`LinkGuardianToStudent` → `ScheduleUpcomingLessonRemindersAsync`). Önceden bunu yalnızca yöneticinin kutuyu açması yapıyordu.
 - **BJ5** Karşılama mesajı (R2) değişmedi: giriş şifresi üretilince bir kez gider, yani kayıt ekranında otomatiktir. "Veli ekle" ve Excel içe aktarma şifre üretmediği için karşılama göndermez.
 - **BJ6** Açık başlamak veliden onay alındığı anlamına gelmez; bilgilendirme ve izin okulun kayıt formunda alınmalıdır (D3). Gizlilik sayfası güncellendi.
+
+## BK - Karşılama mesajı Mesaj Merkezi'nde görünür (2026-12-24)
+
+Kullanıcı isteği: "karşılama mesajı gidip gitmediğine nasıl bakabiliriz? Mesaj merkezinde de görmeliyim". Mesaj kuyruktan değil doğrudan gönderildiği için hiçbir ekranda izi yoktu.
+
+- **BK1** Gönderim yine anlıktır (yönetici sonucu şifreyle aynı ekranda görür); sonucu `GuardianWelcomeSender` `notification_jobs`'a (`GuardianWelcome`, `reference_type = "guardian"`, veli başına tek satır) ve `whatsapp_messages`'a yazar. Teslim/okundu bilgisi diğer mesajlardaki gibi webhook'tan gelir. Mesaj velinin portaldaki mesaj listesinde de görünür.
+- **BK2** Gitmeyen karşılama da `Failed` olarak görünür. "Yeniden dene" kuyruktan gönderir; onay kapalı olsa da yalnızca karşılama borcu açıkken geçer (R2). Borcu kapatmanın tek yeri `GuardianWelcomeDebt`.
+- **BK3** Daha önce gitmiş karşılamalar açılışta bir kez `GuardianWelcomeBackfill` ile yazılır: şifre üretiminden sonraki 60 saniyede o numaraya giden kayıtsız ilk mesaj ya da `guardian.welcome_message_sent` audit satırı. Kanıtı olmayan veliye satır açılmaz, mesaj gönderilmez.
 
 ## Master prompt'un "Required First Response" listesiyle eşleme
 

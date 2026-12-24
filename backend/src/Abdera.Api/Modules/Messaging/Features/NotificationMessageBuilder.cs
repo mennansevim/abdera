@@ -32,9 +32,19 @@ public static class NotificationMessageBuilder
             NotificationJobType.TeacherRsvpAlert => await BuildTeacherRsvpAlertAsync(job, db, clock),
             NotificationJobType.StaffLessonChange => await BuildStaffLessonChangeAsync(job, db),
             NotificationJobType.StaffAttendanceCheck => await BuildStaffAttendanceCheckAsync(job, db, clock, config),
+            NotificationJobType.GuardianWelcome => await BuildWelcomeMessageAsync(job, db),
             _ => null,
         };
     }
+
+    private static async Task<BuiltMessage?> BuildWelcomeMessageAsync(NotificationJob job, AbderaDbContext db)
+    {
+        var guardian = await db.Guardians.SingleOrDefaultAsync(g => g.Id == job.ReferenceId);
+        return guardian is null ? null : BuildWelcome(guardian.FirstName);
+    }
+
+    public static BuiltMessage BuildWelcome(string guardianFirstName) =>
+        new(WhatsAppTemplateNames.GuardianWelcome, new Dictionary<string, string> { ["guardian_name"] = guardianFirstName });
 
     // Öğretmene giden veli yanıtı (AK). Yanıt job açıldığı andaki değil GÖNDERİM anındaki
     // durumdur: veli bir dakika içinde fikir değiştirdiyse öğretmen son hali okur. Birden fazla

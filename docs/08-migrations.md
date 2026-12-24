@@ -494,3 +494,9 @@ getirmez). Bekleyen hatırlatmaları migration değil, açılışta bir kez çal
 tablosu, iki kısmi UNIQUE ve biçim CHECK'i. Mevcut tablolara dokunmaz. `Down()` tabloyu ve içindeki
 talepleri siler. Dikkat: `staff_notifications.type` yeni bir değer alır (`GuardianLessonRequest`); önceki
 sürüme dönüşte eski kod bu satırları okuyamaz, geri dönmeden önce silinmeleri gerekir.
+
+## Karşılama mesajı kaydı (BK)
+
+Migration yok. `notification_jobs.type` yeni bir değer alır (`GuardianWelcome`); eski gönderimleri açılışta bir
+kez çalışan `GuardianWelcomeBackfill` yazar. Dikkat: önceki sürüme dönüşte eski kod bu satırları okuyamaz
+(bildirim listesi hata verir), geri dönmeden önce silinmeleri gerekir.

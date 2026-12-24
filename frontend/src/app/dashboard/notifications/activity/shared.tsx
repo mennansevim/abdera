@@ -18,6 +18,7 @@ export const TYPE_LABELS: Record<NotificationJobType, string> = {
   TeacherRsvpAlert: "Öğretmene veli yanıtı",
   StaffLessonChange: "Personele ders değişikliği",
   StaffAttendanceCheck: "Personele yoklama sorusu",
+  GuardianWelcome: "Karşılama mesajı",
 };
 
 export const TYPE_SHORT: Record<NotificationJobType, string> = {
@@ -31,6 +32,7 @@ export const TYPE_SHORT: Record<NotificationJobType, string> = {
   TeacherRsvpAlert: "Veli yanıtı",
   StaffLessonChange: "Ders değişikliği",
   StaffAttendanceCheck: "Yoklama",
+  GuardianWelcome: "Karşılama",
 };
 
 // İş tipinden giden WhatsApp şablonu - NotificationMessageBuilder'daki eşleşmenin aynısı.
@@ -46,6 +48,7 @@ export const TYPE_TEMPLATE: Partial<Record<NotificationJobType, string>> = {
   TeacherRsvpAlert: "teacher_rsvp_alert",
   StaffLessonChange: "staff_lesson_change",
   StaffAttendanceCheck: "staff_attendance_check",
+  GuardianWelcome: "welcome_student",
 };
 
 // Sunucudaki Notifications.IsOverdue ile aynı: bekleyen satır ancak vakti bundan fazla geçmiş VE
