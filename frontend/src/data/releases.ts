@@ -22,6 +22,15 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "2026.12.24.2",
+    date: "2026-12-24",
+    items: [
+      { audience: "admin", text: "Yeni veliye giden karşılama mesajı artık Mesaj Merkezi'nde görünüyor: gönderildi mi, teslim edildi mi, okundu mu. Gitmediyse \"Yeniden dene\" ile gönderebilirsin. Önceden gönderilmiş olanlar da listeye eklendi." },
+      { audience: "admin", text: "Derse geleceğini ya da gelemeyeceğini uygulamadan bildiren veliye o ders için ayrıca WhatsApp hatırlatması gitmiyor." },
+      { audience: "admin", text: "Veli girişleri ekranında, uygulamaya girdiği hâlde \"Hiç girmedi\" görünen veliler düzeltildi." },
+    ],
+  },
+  {
     version: "2026.12.24",
     date: "2026-12-24",
     items: [
