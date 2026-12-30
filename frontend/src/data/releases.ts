@@ -22,6 +22,13 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "2026.12.30",
+    date: "2026-12-30",
+    items: [
+      { audience: "all", text: "Ders notu ve yorum yazarken kutu artık yazdıkça uzuyor; uzun metin alt satıra geçiyor ve yazdığının tamamını görüyorsun." },
+    ],
+  },
+  {
     version: "2026.12.24.2",
     date: "2026-12-24",
     items: [
