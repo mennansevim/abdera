@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { AutoGrowTextarea } from "./auto-grow-textarea";
 
 // docs/10-decisions.md AN11 - kullanıcı isteği: "öğrenci yorumunu zorunlu kıl, öğretmenler yorum
 // yazmak zorundalar kaydetmek için" (Geldi seçilince). Tek dokunuşla Geldi işlenen yerlerde (haftalık
@@ -29,7 +30,7 @@ export function PresentCommentForm({ studentName, pending, onSubmit, onCancel }:
     <div className="mt-2 space-y-2 rounded-xl border border-[color:var(--success)] bg-[var(--success-soft)]/40 p-2.5">
       <label className="block">
         <span className="text-meta mb-1 block font-bold">{studentName ? `${studentName} hakkında yorum` : "Öğrenci hakkında yorum"} <span className="font-medium">· zorunlu</span></span>
-        <textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} autoFocus placeholder="Dersteki ilerleme, dikkat edilmesi gerekenler…" className="field resize-y text-xs" />
+        <AutoGrowTextarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} autoFocus placeholder="Dersteki ilerleme, dikkat edilmesi gerekenler…" className="field text-xs" />
       </label>
       {error && <p role="alert" className="text-[.75rem] font-semibold text-[var(--danger-strong)]">{error}</p>}
       <div className="flex items-center gap-2">

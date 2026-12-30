@@ -192,7 +192,7 @@ function toggleSentence(text: string, sentence: string) {
 }
 
 function splitList(text: string) {
-  return text.split(",").map((item) => item.trim()).filter(Boolean);
+  return text.split(/[,\n]/).map((item) => item.trim()).filter(Boolean);
 }
 
 function sameText(a: string, b: string) {

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { ApiError } from "@/lib/api";
 import { useDeleteLessonNote, useRevokeParentComment, useSetParentComment, type ProgressEntry } from "@/lib/progress";
+import { AutoGrowTextarea } from "@/components/auto-grow-textarea";
 
 // Öğretmen gelişim ekranında yalnızca kendi notlarını görür (StudentProgress kapsamı), bu
 // yüzden her kayıtta silme gösterilebilir; sunucu ayrıca notun sahibini doğrular.
@@ -78,7 +79,7 @@ export function ParentCommentEditor({ entry, studentId }: { entry: ProgressEntry
     </div>
     {!open && entry.parentComment && <p className="line-clamp-3 whitespace-pre-line pl-4 text-sm leading-relaxed text-[var(--muted)]">{entry.parentComment}</p>}
     {open && <div className="mt-1 space-y-2">
-      <textarea value={comment} onChange={(event) => setCommentValue(event.target.value)} rows={3} className="field resize-y text-sm" placeholder="Ham notu veliye uygun, yapıcı bir yorum olarak düzenleyin." />
+      <AutoGrowTextarea value={comment} onChange={(event) => setCommentValue(event.target.value)} rows={3} className="field text-sm" placeholder="Ham notu veliye uygun, yapıcı bir yorum olarak düzenleyin." />
       <div className="sticky bottom-0 z-10 -mx-4 grid grid-cols-2 gap-2 border-t border-[var(--line)] bg-[var(--surface)] px-4 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-2 sm:static sm:mx-0 sm:flex sm:justify-end sm:border-0 sm:p-0">
         <button type="button" onClick={() => void save(false)} disabled={setComment.isPending || !comment.trim()} className="btn btn-quiet">Taslak kaydet</button>
         <button type="button" onClick={() => void save(true)} disabled={setComment.isPending || !comment.trim()} className="btn btn-primary">Onayla ve veliye aç</button>

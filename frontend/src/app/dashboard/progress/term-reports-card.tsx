@@ -13,6 +13,7 @@ import {
   useUnpublishTermReport,
   type TermReportRow,
 } from "@/lib/term-reports";
+import { AutoGrowTextarea } from "@/components/auto-grow-textarea";
 
 // Dönem karnesi (issue #15, docs/10-decisions.md Z). Öğretmen kendi kurs kayıtlarının karnesini
 // buradan yazar ve yayınlar; yönetici tüm okulun ilerlemesini görür. Yorumu öğretmen yazar -
@@ -194,8 +195,8 @@ function DraftForm({ initialComment, pending, saving, publishing, message, onSav
     <form onSubmit={handleSubmit} className="space-y-3">
       <label className="block">
         <span className="text-meta mb-1.5 block font-bold">Öğretmen yorumu <span className="font-medium">· veli bu metni görür</span></span>
-        <textarea value={comment} onChange={(event) => setComment(event.target.value)} rows={6} maxLength={TERM_REPORT_COMMENT_MAX_LENGTH}
-          placeholder="Bu dönem neler başardı, nerede zorlandı, gelecek dönem neye odaklanacağız…" className="field resize-y text-sm" />
+        <AutoGrowTextarea value={comment} onChange={(event) => setComment(event.target.value)} rows={6} maxLength={TERM_REPORT_COMMENT_MAX_LENGTH}
+          placeholder="Bu dönem neler başardı, nerede zorlandı, gelecek dönem neye odaklanacağız…" className="field text-sm" />
         <span className="text-meta mt-1 block text-right tabular-nums">{comment.length}/{TERM_REPORT_COMMENT_MAX_LENGTH}</span>
       </label>
       {message && <FormMessage tone={message.tone}>{message.text}</FormMessage>}

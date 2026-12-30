@@ -6,6 +6,7 @@ import { QuickNoteBar, type QuickNotePatch } from "@/components/quick-note-bar";
 import { ApiError } from "@/lib/api";
 import { useCreateLessonNote } from "@/lib/attendance";
 import { usePendingLessonNotes, type PendingLessonNote } from "@/lib/progress";
+import { AutoGrowTextarea } from "@/components/auto-grow-textarea";
 
 // Yorum bekleyen dersler: yoklaması "geldi" girilmiş ama notu yazılmamış, bitmiş dersler.
 // Kullanıcı isteği: "öğretmenlere tamamlanan dersler ile ilgili yorum girmelerini
@@ -130,10 +131,10 @@ function PendingLessonNoteForm({ lessonId }: { lessonId: string }) {
     <div className="space-y-3 border-t border-[var(--line)] bg-[var(--surface-muted)] p-3 sm:p-4">
       <QuickNoteBar lessonId={lessonId} draft={{ note, practiced, homework, nextGoal, rating }} onApply={applyQuick} />
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="sm:col-span-2"><span className="text-meta mb-1.5 block font-bold">Öğretmen notu <span className="font-medium">· yalnızca ekip görür</span></span><textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} placeholder="Dersteki ilerleme, dikkat edilmesi gerekenler…" className="field resize-y text-xs" /></label>
-        <label><span className="text-meta mb-1.5 block font-bold">Ne çalışıldı?</span><input value={practiced} onChange={(event) => setPracticed(event.target.value)} className="field text-xs" placeholder="Örn. Gam ve etüt" /></label>
-        <label><span className="text-meta mb-1.5 block font-bold">Ödev</span><input value={homework} onChange={(event) => setHomework(event.target.value)} className="field text-xs" placeholder="Bir sonraki derse kadar" /></label>
-        <label className="sm:col-span-2"><span className="text-meta mb-1.5 block font-bold">Sonraki hedef</span><input value={nextGoal} onChange={(event) => setNextGoal(event.target.value)} className="field text-xs" placeholder="Bir sonraki dersin odağı" /></label>
+        <label className="sm:col-span-2"><span className="text-meta mb-1.5 block font-bold">Öğretmen notu <span className="font-medium">· yalnızca ekip görür</span></span><AutoGrowTextarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} placeholder="Dersteki ilerleme, dikkat edilmesi gerekenler…" className="field text-xs" /></label>
+        <label><span className="text-meta mb-1.5 block font-bold">Ne çalışıldı?</span><AutoGrowTextarea rows={1} value={practiced} onChange={(event) => setPracticed(event.target.value)} className="field text-xs" placeholder="Örn. Gam ve etüt" /></label>
+        <label><span className="text-meta mb-1.5 block font-bold">Ödev</span><AutoGrowTextarea rows={1} value={homework} onChange={(event) => setHomework(event.target.value)} className="field text-xs" placeholder="Bir sonraki derse kadar" /></label>
+        <label className="sm:col-span-2"><span className="text-meta mb-1.5 block font-bold">Sonraki hedef</span><AutoGrowTextarea rows={1} value={nextGoal} onChange={(event) => setNextGoal(event.target.value)} className="field text-xs" placeholder="Bir sonraki dersin odağı" /></label>
       </div>
       {error && <p role="alert" className="rounded-xl bg-[var(--danger-soft)] p-3 text-xs font-semibold text-[var(--danger-strong)]">{error}</p>}
       <button type="button" onClick={handleSave} disabled={createNote.isPending} className="btn btn-primary">{createNote.isPending ? "Kaydediliyor…" : "Notu kaydet"}</button>

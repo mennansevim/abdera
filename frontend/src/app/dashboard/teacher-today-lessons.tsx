@@ -10,6 +10,7 @@ import { ATTENDANCE_LABELS, ATTENDANCE_OPENS_BEFORE_MINUTES, isAttendanceOpen, u
 import { buildInstrumentColorMap, INSTRUMENT_TONES, type InstrumentTone } from "@/lib/lesson-colors";
 import { useStudentGuardians, whatsAppChatUrl } from "@/lib/people";
 import { useCalendar, type CalendarLesson } from "@/lib/scheduling";
+import { AutoGrowTextarea } from "@/components/auto-grow-textarea";
 
 export function TeacherTodayLessons({ date = new Date() }: { date?: Date }) {
   const dateTime = date.getTime();
@@ -326,10 +327,10 @@ function LessonActions({ lesson, initialMode, onDone }: { lesson: CalendarLesson
           </div>}
           <QuickNoteBar lessonId={lesson.id} draft={{ note, practiced, homework, nextGoal, rating }} onApply={applyQuick} />
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="sm:col-span-2"><span className="text-meta mb-1.5 block font-bold">Öğretmen notu <span className="font-medium">· yalnızca ekip görür{status === "Present" ? " · Geldi için zorunlu" : ""}</span></span><textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} placeholder="Bugünkü ilerleme, dikkat edilmesi gerekenler…" className="field resize-y text-xs" /></label>
-            <label><span className="text-meta mb-1.5 block font-bold">Ne çalışıldı?</span><input value={practiced} onChange={(event) => setPracticed(event.target.value)} className="field text-xs" placeholder="Örn. Gam ve etüt" /></label>
-            <label><span className="text-meta mb-1.5 block font-bold">Ödev</span><input value={homework} onChange={(event) => setHomework(event.target.value)} className="field text-xs" placeholder="Bir sonraki derse kadar" /></label>
-            <label className="sm:col-span-2"><span className="text-meta mb-1.5 block font-bold">Sonraki hedef</span><input value={nextGoal} onChange={(event) => setNextGoal(event.target.value)} className="field text-xs" placeholder="Bir sonraki dersin odağı" /></label>
+            <label className="sm:col-span-2"><span className="text-meta mb-1.5 block font-bold">Öğretmen notu <span className="font-medium">· yalnızca ekip görür{status === "Present" ? " · Geldi için zorunlu" : ""}</span></span><AutoGrowTextarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} placeholder="Bugünkü ilerleme, dikkat edilmesi gerekenler…" className="field text-xs" /></label>
+            <label><span className="text-meta mb-1.5 block font-bold">Ne çalışıldı?</span><AutoGrowTextarea rows={1} value={practiced} onChange={(event) => setPracticed(event.target.value)} className="field text-xs" placeholder="Örn. Gam ve etüt" /></label>
+            <label><span className="text-meta mb-1.5 block font-bold">Ödev</span><AutoGrowTextarea rows={1} value={homework} onChange={(event) => setHomework(event.target.value)} className="field text-xs" placeholder="Bir sonraki derse kadar" /></label>
+            <label className="sm:col-span-2"><span className="text-meta mb-1.5 block font-bold">Sonraki hedef</span><AutoGrowTextarea rows={1} value={nextGoal} onChange={(event) => setNextGoal(event.target.value)} className="field text-xs" placeholder="Bir sonraki dersin odağı" /></label>
           </div>
           {error && <p role="alert" className="rounded-xl bg-[var(--danger-soft)] p-3 text-xs font-semibold text-[var(--danger-strong)]">{error}</p>}
           {showChangeForm && <ChangeRequestForm onSubmit={async (proposedStartAt, proposedEndAt, reason) => { await createChangeRequest.mutateAsync({ proposedStartAt, proposedEndAt, reason }); setShowChangeForm(false); }} />}
