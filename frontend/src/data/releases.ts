@@ -22,6 +22,15 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: "2027.01.01",
+    date: "2027-01-01",
+    items: [
+      { audience: "admin", text: "Yeni Yıl özeti ekranı okulun ya da bir öğrencinin yılını Instagram'da paylaşılacak karelere çeviriyor: ders, saat, üst üste gelinen ders, çalışılan parçalar. Dört şablon ve beş renkten seçip indirebilirsin." },
+      { audience: "admin", text: "Yıl özetinde \"Velilere aç\"a basınca her veli portalda yalnızca kendi çocuğunun özetini izler ve isterse kendisi paylaşır. Açmadan hiçbir veli görmez." },
+      { audience: "admin", text: "Kayıtlar yılın ortasında başladığı için 2026 özetindeki ders ve saat sayıları tüm yıla göre tahmin ediliyor; karelerde küçük yazıyla belirtiliyor." },
+    ],
+  },
+  {
     version: "2026.12.30",
     date: "2026-12-30",
     items: [
