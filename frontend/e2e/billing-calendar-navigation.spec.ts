@@ -38,6 +38,9 @@ test.describe.serial("Ödeme takvimi ve hafta navigasyonu", () => {
     const browserErrors: Error[] = [];
     page.on("pageerror", (error) => browserErrors.push(error));
     const name = await createBillingFixture(page);
+    // Aidat 2026-09'a açılıyor ve pencere içinde bulunulan yılın aylarıyla açılır: ekranın tarihi sabitlenmezse
+    // test yılbaşından sonra düşer.
+    await page.clock.setFixedTime(new Date("2026-12-15T12:00:00+03:00"));
 
     // Tek görünüm (AD18): birebir öğrencinin kartı geçmişi açar, oradan "Ayrıntılı ödeme" tam
     // pencereyi açar; grup dersi alt bölümde, adına dokununca doğrudan açılır.
@@ -56,7 +59,7 @@ test.describe.serial("Ödeme takvimi ve hafta navigasyonu", () => {
     await expect(dialog.getByText(/Hangi aylar\?|Geçiş öncesi aylar/)).toBeVisible();
 
     // Aralık + Ocak gibi yıl aşan peşin ödeme için pencere kendi yılını değiştirebilir.
-    const year = new Date().getFullYear();
+    const year = 2026;
     await dialog.getByRole("button", { name: "Sonraki yıl" }).click();
     await expect(dialog.getByText(String(year + 1), { exact: true })).toBeVisible();
     await dialog.getByRole("button", { name: "Önceki yıl" }).click();
