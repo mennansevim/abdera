@@ -812,6 +812,17 @@ Kullanıcı isteği: "karşılama mesajı gidip gitmediğine nasıl bakabiliriz?
 - **BK2** Gitmeyen karşılama da `Failed` olarak görünür. "Yeniden dene" kuyruktan gönderir; onay kapalı olsa da yalnızca karşılama borcu açıkken geçer (R2). Borcu kapatmanın tek yeri `GuardianWelcomeDebt`.
 - **BK3** Daha önce gitmiş karşılamalar açılışta bir kez `GuardianWelcomeBackfill` ile yazılır: şifre üretiminden sonraki 60 saniyede o numaraya giden kayıtsız ilk mesaj ya da `guardian.welcome_message_sent` audit satırı. Kanıtı olmayan veliye satır açılmaz, mesaj gönderilmez.
 
+## BL - Yıl özeti: okulun ve öğrencinin yılı paylaşılacak karelerde (2027-01-01)
+
+Kullanıcı isteği: "bu özelliği şimdi abdera branchine de ekle. orada veri olduğu için daha etkili olur. veli de izleyebilsin". Özellik miredo-music'te yazıldı (orada BX), buraya tek okula uyarlanarak alındı.
+
+- **BL1** Ekran `/dashboard/recap`, yalnızca yönetici: okul ya da öğrenci, takvim yılı ("2026") ya da eğitim dönemi ("2026-2027"). Dört şablon, beş renk. Sayıların tek hesap yeri `RecapCalculator` + `/api/recap/*`. Kaynak yoklamadır: yoklaması alınmamış ders sayılmaz.
+- **BL2** Karede yalnızca kutlanacak bilgi olur: gelinmeyen ders, düşük derece, borç, soyadı ve öğrenciler arası sıralama hiçbir uçta ve karede yer almaz. Okulun hesabında öğrenci karesi paylaşmadan önce veliden yayın izni alınır.
+- **BL3** Karenin üstünde okulun adı ve logosu, sağında küçük ve soluk "miredo.app" yazar (uygulamanın tanıtımı, kullanıcı kararı). Kaldırmak için `recap-image/route.tsx`'teki `PRODUCT_CREDIT` boşaltılır.
+- **BL4** Veli portalın Ana Sayfa'sında kendi çocuğunun özetini izler ve paylaşır. Yayın okulundur: yönetici "Velilere aç" diyene kadar hiçbir veli özet görmez, aynı anda tek dönem açıktır (`recap_settings`, tek satır, audit'li). Veli dönemi kendisi seçemez; o dönemde dersi olmayan çocuk için kart çıkmaz. Açılınca bildirim gitmez.
+- **BL5** Görseli `next/og` üretir (`frontend/src/app/recap-image`), yapay zekâ ve yeni bağımlılık yok. Rota veriyi isteği yapanın çereziyle API'den okur; yetkiyi API denetler. Web konteynerine `API_INTERNAL_URL` gerekir (`docker-compose.yml`).
+- **BL6** Telefon uygulamasında ekran yoktur, veliler portalı kullanır.
+
 ## Master prompt'un "Required First Response" listesiyle eşleme
 
 | Master prompt maddesi | Karşılığı |

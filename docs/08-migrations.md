@@ -500,3 +500,9 @@ sürüme dönüşte eski kod bu satırları okuyamaz, geri dönmeden önce silin
 Migration yok. `notification_jobs.type` yeni bir değer alır (`GuardianWelcome`); eski gönderimleri açılışta bir
 kez çalışan `GuardianWelcomeBackfill` yazar. Dikkat: önceki sürüme dönüşte eski kod bu satırları okuyamaz
 (bildirim listesi hata verir), geri dönmeden önce silinmeleri gerekir.
+
+## Yıl özetinin veliye açılması (BL4)
+
+**AddRecapSettings** (`Modules/Recap/Persistence/Migrations`): tek satırlık `recap_settings` tablosu (`guardian_period`
+varchar 9, boş geçilebilir). Satır yokken hiçbir veli özet görmez. Mevcut tablolara dokunmaz. `Down()` tabloyu siler,
+yalnızca bu seçim kaybolur.

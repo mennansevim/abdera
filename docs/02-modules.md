@@ -13,6 +13,7 @@ Modules/
 ├── Messaging/       bildirim işi, WhatsApp mesajı/webhook, şablon
 ├── Banking/         sanal IBAN, gelen havale eşleştirme         ← yeni (E1, Phase 6)
 ├── Profitability/   kârlılık özeti, fikirler, aylık AI yorumu    ← yeni (10-decisions V)
+├── Recap/           yıl özeti kareleri, veliye açılması (10-decisions BL)
 ├── Show/            yıl sonu gösterisi, program, sahne akışı (10-decisions I)
 ├── Ops/             yedekleme, sistem sağlığı, arka plan işi kaydı, hata bildirimi
 └── Dashboard/       salt-okunur sorgu modeli (kendi tablosu yok)

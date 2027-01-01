@@ -484,3 +484,7 @@ textarea.assistant-input:focus-visible { outline: none; }
 @media (prefers-reduced-motion: reduce) {
   .app-loader-wave, .app-loader-note { display: none; }
 }
+
+/* Yıl özeti oynatıcısının süre çubuğu (components/story-player.tsx). */
+.story-progress { animation: story-progress linear forwards; }
+@keyframes story-progress { from { width: 0; } to { width: 100%; } }

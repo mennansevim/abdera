@@ -30,6 +30,7 @@ Kural: her izin **sunucu tarafında** zorlanır (endpoint/handler seviyesinde). 
 | Ders değişikliği onay/red | ✅ | ❌ | ❌ |
 | Portaldan ders iptali / telafi saati isteme (BI) | ❌ | ❌ | ✅ yalnızca kendi öğrencisi |
 | Veli talebini onaylama / reddetme (BI) | ✅ | ❌ (onayda bildirim alır) | ❌ |
+| Yıl özeti (BL) | ✅ okul ve tüm öğrenciler, velilere açma | ❌ | ✅ yalnızca kendi öğrencisi, yalnızca okulun açtığı dönem |
 | Yoklama işaretleme | ❌ (gerekirse override edebilir, audit'e düşer) | ✅ yalnızca kendi dersi | ❌ |
 | Ders notu / ödev / yetenek puanı girme | ❌ (salt okuma) | ✅ yalnızca kendi öğrencisi | ❌ |
 | Ders notu silme | ❌ | ✅ yalnızca kendi yazdığı not (kalıcı, audit'e düşer) | ❌ |

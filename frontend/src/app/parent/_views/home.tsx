@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Icon, type IconName } from "@/components/icons";
 import { ApiError } from "@/lib/api";
 import { useRespondRsvp, type GuardianBilling, type GuardianLesson, type GuardianLessonRequest, type GuardianMakeupCredit, type GuardianMessage, type GuardianRsvpResponse } from "@/lib/guardian";
+import { RecapCard } from "./recap";
 import { RequestList, canRequestCancel, pendingRequestFor } from "./requests";
 import {
   EmptyCard,
@@ -83,6 +84,8 @@ export function HomeView({ lessons, lessonsLoading, lessonsError, refetchLessons
       ) : (
         <EmptyCard icon="calendar">Şu an planlanmış yaklaşan bir ders yok.</EmptyCard>
       )}
+
+      {studentId && <RecapCard key={studentId} studentId={studentId} />}
 
       <div className="mt-3 grid grid-cols-2 gap-3">
         {/* Yüklenmemiş bilgi "borç yok / hak yok" gibi görünmez. */}

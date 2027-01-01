@@ -29,6 +29,7 @@ const CORE_LINKS: NavItem[] = [
 ];
 
 const ADMIN_LINKS: NavItem[] = [
+  { href: "/dashboard/recap", label: "Yıl özeti", icon: "sparkles", section: "Planlama" },
   { href: "/dashboard/availability", label: "Müsaitlik", icon: "clock", section: "Planlama" },
   { href: "/dashboard/billing", label: "Aidatlar", icon: "wallet", section: "Günlük" },
   { href: "/dashboard/costs", label: "Gelir ve gider", icon: "cash-flow", section: "Finans" },

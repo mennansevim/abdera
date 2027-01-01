@@ -273,6 +273,7 @@ tuition_rates
   CHECK (effective_until IS NULL OR effective_until >= effective_from)
   UNIQUE (course_kind) WHERE effective_until IS NULL   -- tür başına tek açık tarife
 
+recap_settings                      -- tek satır (sabit id ...c1): guardian_period, velilere açık yıl özeti dönemi (BL4)
 billing_settings                    -- tek satır (singleton, sabit id ...b1)
   id                             uuid pk
   multi_course_discount_percent  numeric(5,2) default 5

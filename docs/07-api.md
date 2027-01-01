@@ -177,6 +177,8 @@ POST   /api/guardian/me/lessons/{lessonId}/cancel-request ✅ BI - {note?}
 GET    /api/guardian/me/makeup-credits/{creditId}/slots   ✅ BI - seçilebilir telafi saatleri
 POST   /api/guardian/me/makeup-credits/{creditId}/request ✅ BI - {startAt, note?}
 POST   /api/guardian/me/lesson-requests/{id}/withdraw     ✅ BI
+GET    /api/guardian/me/recap                    ✅ BL4 - {period, studentIds}: açık dönem ve o dönemde dersi olan çocuklar
+GET    /api/guardian/me/students/{studentId}/recap ✅ BL4 - çocuğun yıl özeti; okul açmadıysa 404
 GET    /api/guardian/me/billing                  ✅ yalnızca bağlı öğrencilerin salt-okunur aidat/telafi/IBAN görünümü + birebir dersin delikli kartı (`card`)
 GET    /api/guardian/me/messages                 ✅ yalnızca velinin giden WhatsApp bildirim geçmişi (son 50)
 
@@ -211,6 +213,10 @@ Rol bazlı davranış: `TEACHER` bu uç noktayı çağırdığında sayılar oku
 ## Show — yıl sonu gösterisi (I5–I9)
 
 ```
+GET    /api/recap/school?period=2026                 ✅ okulun yıl özeti (BL)                 Admin
+GET    /api/recap/students/{studentId}?period=2026   ✅ öğrencinin yıl özeti                  Admin
+GET    /api/recap/guardian-period                    ✅ {period}: velilere açık dönem, null kapalı  Admin
+PUT    /api/recap/guardian-period                    ✅ {period}: "2026" / "2026-2027" / null       Admin
 GET    /api/shows                                    ✅ özet liste (sıra/öğrenci/süre)      Teacher+Admin
 GET    /api/shows/{showId}                           ✅ tam program                          Teacher+Admin
 POST   /api/shows                                    ✅                                      Admin

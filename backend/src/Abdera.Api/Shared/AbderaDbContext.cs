@@ -7,6 +7,7 @@ using Abdera.Api.Modules.Ops.Domain;
 using Abdera.Api.Modules.People.Domain;
 using Abdera.Api.Modules.Profitability.Domain;
 using Abdera.Api.Modules.Progress.Domain;
+using Abdera.Api.Modules.Recap.Domain;
 using Abdera.Api.Modules.Scheduling.Domain;
 using Abdera.Api.Modules.Show.Domain;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
@@ -67,6 +68,7 @@ public class AbderaDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<MakeupCredit> MakeupCredits => Set<MakeupCredit>();
     public DbSet<TuitionRate> TuitionRates => Set<TuitionRate>();
     public DbSet<BillingSettings> BillingSettings => Set<BillingSettings>();
+    public DbSet<RecapSettings> RecapSettings => Set<RecapSettings>();
     public DbSet<PrepayDiscountTier> PrepayDiscountTiers => Set<PrepayDiscountTier>();
     public DbSet<Receivable> Receivables => Set<Receivable>();
     public DbSet<Payment> Payments => Set<Payment>();
