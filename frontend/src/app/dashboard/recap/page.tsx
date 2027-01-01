@@ -111,6 +111,11 @@ function Recap() {
               <p className="text-meta">Karede yalnızca ilk ad görünür. Okulun hesabında paylaşmadan önce velisinden yayın izni al.</p>
             </div>
           )}
+          {query.data?.period.estimatedFrom && chosen.length > 0 && (
+            <p className="text-meta mt-3">
+              Yoklama kayıtları {new Date(`${query.data.period.estimatedFrom}T00:00:00`).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" })} tarihinde başlıyor. Ders ve saat sayıları tüm yıla göre tahmin edildi, karelerde küçük yazıyla belirtilir. Diğer sayılar gerçek kayıttır.
+            </p>
+          )}
           {query.data?.period.inProgress && chosen.length > 0 && <p className="text-meta mt-3">Bu dönem bitmedi, sayılar bugüne kadar olan dersleri gösterir.</p>}
         </Panel>
 

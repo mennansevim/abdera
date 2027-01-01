@@ -12,8 +12,12 @@ using Abdera.Api.Modules.Show.Domain;
 namespace Abdera.Tests.Integration;
 
 // Yıl özeti gerçek oturum + PostgreSQL üzerinden (docs/10-decisions.md BL).
-public class RecapFlowTests(AbderaWebApplicationFactory factory) : IClassFixture<AbderaWebApplicationFactory>
+public class RecapFlowTests(AbderaWebApplicationFactory factory) : IClassFixture<AbderaWebApplicationFactory>, IAsyncLifetime
 {
+    // Okulun kaydı 2019'da başlar: aşağıdaki dönemlerde tahmin (BL7) devreye girmez.
+    public async Task InitializeAsync() => await SeedAsync(2019, "İlkyıl");
+    public Task DisposeAsync() => Task.CompletedTask;
+
     private static readonly TimeZoneInfo Istanbul = TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul");
 
     [Fact]
@@ -39,6 +43,7 @@ public class RecapFlowTests(AbderaWebApplicationFactory factory) : IClassFixture
         Assert.Equal(["Menuet"], recap.Pieces);
         Assert.Equal("Bahar Gösterisi", Assert.Single(recap.Shows).Title);
         Assert.False(recap.Period.InProgress);
+        Assert.Null(recap.Period.EstimatedFrom);
         Assert.DoesNotContain("Gizlisoyad", body);
         Assert.DoesNotContain("absent", body, StringComparison.OrdinalIgnoreCase);
     }
@@ -107,6 +112,18 @@ public class RecapFlowTests(AbderaWebApplicationFactory factory) : IClassFixture
         Assert.Equal(HttpStatusCode.NotFound, (await guardian.GetAsync(recapUrl)).StatusCode);
         await using var db = await factory.CreateDbContextAsync();
         Assert.Equal(3, db.AuditLogs.Count(log => log.Action == "recap.guardian_period_changed"));
+    }
+
+    // Kayıt 2019 Martında başladı: 2019'un sayıları yılın tamamına oranlanır, seri ve "Çok iyi" gerçek kalır.
+    [Fact]
+    public async Task Year_with_late_records_scales_lessons_and_minutes_only()
+    {
+        var seeded = await SeedAsync(2019, "Yarımyıl");
+        var recap = (await (await AdminAsync()).GetFromJsonAsync<Recap.StudentResponse>($"/api/recap/students/{seeded.StudentId}?period=2019", TestJson.Options))!;
+        // İlk ders 5 Mart: 365 / 302 gün. 4 ders → 5, 180 dakika → 218.
+        Assert.Equal(new DateOnly(2019, 3, 5), recap.Period.EstimatedFrom);
+        Assert.Equal((5, 218), (recap.Lessons, recap.Minutes));
+        Assert.Equal((2, 1), (recap.LongestStreak, recap.Excellent));
     }
 
     private async Task<HttpClient> GuardianAsync(string phone, Guid studentId)

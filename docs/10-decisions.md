@@ -822,6 +822,7 @@ Kullanıcı isteği: "bu özelliği şimdi abdera branchine de ekle. orada veri 
 - **BL4** Veli portalın Ana Sayfa'sında kendi çocuğunun özetini izler ve paylaşır. Yayın okulundur: yönetici "Velilere aç" diyene kadar hiçbir veli özet görmez, aynı anda tek dönem açıktır (`recap_settings`, tek satır, audit'li). Veli dönemi kendisi seçemez; o dönemde dersi olmayan çocuk için kart çıkmaz. Açılınca bildirim gitmez.
 - **BL5** Görseli `next/og` üretir (`frontend/src/app/recap-image`), yapay zekâ ve yeni bağımlılık yok. Rota veriyi isteği yapanın çereziyle API'den okur; yetkiyi API denetler. Web konteynerine `API_INTERNAL_URL` gerekir (`docker-compose.yml`).
 - **BL6** Telefon uygulamasında ekran yoktur, veliler portalı kullanır.
+- **BL7** Kayıtlar dönemin ortasında başladıysa ders, derse geliş, süre ve gün sayıları dönemin tamamına oranlanır (kullanıcı isteği: "abdera 5 6 aydır var, değerleri 1 yıl olacak şekilde tahmini hesapla"). Oran tektir ve okulun ilk yoklamasından hesaplanır: dönemin bugüne kadarki günü / kayıt tutulan gün (`RecapCalculator.FullPeriodFactor`). Kayıt dönemin ilk iki haftasında başlamışsa ya da iki aydan kısaysa tahmin yapılmaz. Kare tahmini olduğunu küçük yazıyla söyler. Öğrenci sayısı, seri, "Çok iyi", parçalar ve sahne tahmin edilmez; onlar gerçek kayıttır.
 
 ## Master prompt'un "Required First Response" listesiyle eşleme
 

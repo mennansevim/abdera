@@ -13,7 +13,9 @@ public static class Recap
 {
     private const int MaxListed = 4;
 
-    public record PeriodResponse(string Key, DateOnly From, DateOnly To, bool InProgress);
+    // EstimatedFrom doluysa kayıtlar o gün başlamıştır; ders, derse geliş, süre ve gün sayıları dönemin tamamına
+    // oranlanmış tahmindir (RecapCalculator.FullPeriodFactor). Diğer sayılar hep gerçek kayıttır.
+    public record PeriodResponse(string Key, DateOnly From, DateOnly To, bool InProgress, DateOnly? EstimatedFrom);
     public record NamedCount(string Name, int Count);
     public record ShowEntry(string Title, string? PieceTitle);
 
@@ -42,6 +44,7 @@ public static class Recap
         string? period, AbderaDbContext db, IClock clock, CancellationToken cancellationToken)
     {
         var range = RecapPeriod.Parse(period);
+        var (factor, estimatedFrom) = await EstimateAsync(range, db, clock, cancellationToken);
         var rows = await LoadAsync(range, null, db, clock, cancellationToken);
         var manual = await LoadManualAsync(range, null, db, clock, cancellationToken);
         var attended = rows.Where(row => row.Lesson.Attended).ToList();
@@ -61,14 +64,14 @@ public static class Recap
             .Select(item => new { item.ShowEventId, item.StudentId }).Distinct().ToListAsync(cancellationToken);
 
         return Results.Ok(new SchoolResponse(
-            ToResponse(range, clock),
+            ToResponse(range, estimatedFrom, clock),
             attended.Select(row => row.Lesson.StudentId).Concat(manual.Select(entry => entry.StudentId)).Distinct().Count(),
-            sessions.Count,
-            attended.Count + manual.Count,
-            sessions.Sum(session => session.Minutes),
+            RecapCalculator.Scale(sessions.Count, factor),
+            RecapCalculator.Scale(attended.Count + manual.Count, factor),
+            RecapCalculator.Scale(sessions.Sum(session => session.Minutes), factor),
             manual.Count > 0,
             newStudents,
-            RecapCalculator.Weekdays(sessions.Select(session => session.LocalStart.DayOfWeek)),
+            Scaled(RecapCalculator.Weekdays(sessions.Select(session => session.LocalStart.DayOfWeek)), factor),
             RecapCalculator.TopTime(sessions.Select(session => session.LocalStart), byHour: true),
             branchCounts.Select(pair => new NamedCount(branchNames[pair.Key], pair.Value))
                 .OrderByDescending(branch => branch.Count).ThenBy(branch => branch.Name).Take(MaxListed).ToList(),
@@ -88,6 +91,7 @@ public static class Recap
             .Select(student => student.FirstName).SingleOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException("Öğrenci bulunamadı.");
 
+        var (factor, estimatedFrom) = await EstimateAsync(range, db, clock, cancellationToken);
         var rows = await LoadAsync(range, studentId, db, clock, cancellationToken);
         var manual = await LoadManualAsync(range, studentId, db, clock, cancellationToken);
         var attended = rows.Where(row => row.Lesson.Attended).ToList();
@@ -112,12 +116,12 @@ public static class Recap
             attended.Select(row => row.BranchId).Concat(manual.Select(entry => entry.BranchId)).Distinct(), db, cancellationToken);
 
         return new StudentResponse(
-            ToResponse(range, clock), studentId, firstName,
-            attended.Count + manual.Count,
-            attended.Sum(row => row.Lesson.Minutes),
+            ToResponse(range, estimatedFrom, clock), studentId, firstName,
+            RecapCalculator.Scale(attended.Count + manual.Count, factor),
+            RecapCalculator.Scale(attended.Sum(row => row.Lesson.Minutes), factor),
             manual.Count > 0,
-            RecapCalculator.Weekdays(attended.Select(row => row.Lesson.LocalStart.DayOfWeek)
-                .Concat(manual.Select(entry => entry.Date.DayOfWeek))),
+            Scaled(RecapCalculator.Weekdays(attended.Select(row => row.Lesson.LocalStart.DayOfWeek)
+                .Concat(manual.Select(entry => entry.Date.DayOfWeek))), factor),
             RecapCalculator.TopTime(attended.Select(row => row.Lesson.LocalStart), byHour: false),
             RecapCalculator.LongestStreak(rows.Select(row => row.Lesson)),
             notes.Where(note => note.Rating == GrowthTrack.Excellent).Select(note => note.LessonId).Distinct().Count(),
@@ -201,8 +205,25 @@ public static class Recap
             .ToDictionaryAsync(branch => branch.Id, branch => branch.Name, cancellationToken);
     }
 
-    private static PeriodResponse ToResponse(RecapPeriod range, IClock clock) =>
-        new(range.Key, range.From, range.To, range.To >= DateOnly.FromDateTime(clock.ToSchoolLocal(clock.UtcNow).DateTime));
+    // Okulun ilk yoklaması: bütün öğrencilere aynı oran uygulanır.
+    private static async Task<(double Factor, DateOnly? From)> EstimateAsync(
+        RecapPeriod range, AbderaDbContext db, IClock clock, CancellationToken cancellationToken)
+    {
+        var first = await db.Lessons.AsNoTracking().Where(lesson => lesson.Status != LessonStatus.Cancelled)
+            .Join(db.LessonAttendances.AsNoTracking(), lesson => lesson.Id, attendance => attendance.LessonId,
+                (lesson, attendance) => (DateTimeOffset?)lesson.StartAt)
+            .MinAsync(cancellationToken);
+        DateOnly? recordsFrom = first is { } start ? DateOnly.FromDateTime(clock.ToSchoolLocal(start).DateTime) : null;
+        var factor = RecapCalculator.FullPeriodFactor(range, recordsFrom, Today(clock));
+        return (factor, factor > 1 ? recordsFrom : null);
+    }
+
+    private static int[] Scaled(int[] counts, double factor) => counts.Select(count => RecapCalculator.Scale(count, factor)).ToArray();
+
+    private static DateOnly Today(IClock clock) => DateOnly.FromDateTime(clock.ToSchoolLocal(clock.UtcNow).DateTime);
+
+    private static PeriodResponse ToResponse(RecapPeriod range, DateOnly? estimatedFrom, IClock clock) =>
+        new(range.Key, range.From, range.To, range.To >= Today(clock), estimatedFrom);
 
     private static DateTimeOffset StartOf(DateOnly date, IClock clock) =>
         new(TimeZoneInfo.ConvertTimeToUtc(date.ToDateTime(TimeOnly.MinValue), clock.SchoolTimeZone));

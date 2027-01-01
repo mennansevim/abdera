@@ -1,7 +1,7 @@
 // Yıl özetinin kareleri (docs/10-decisions.md BL). Sayıları sunucu hesaplar (/api/recap); burası
 // yalnızca cümleye ve kareye çevirir. Hem ekran hem görseli çizen rota (/recap-image) kullanır.
 
-export interface RecapPeriod { key: string; from: string; to: string; inProgress: boolean }
+export interface RecapPeriod { key: string; from: string; to: string; inProgress: boolean; estimatedFrom?: string | null }
 
 export interface SchoolRecap {
   period: RecapPeriod; students: number; sessions: number; attendances: number; minutes: number; minutesPartial: boolean;
@@ -77,10 +77,13 @@ export const periodLabel = (key: string) => key.includes("-") ? `${key} dönemi`
 // Çizime sığmayan sayıda her parça birden fazla kaydı temsil eder; kare bunu yazar.
 export const tokenStep = (count: number, max = 120) => [1, 2, 5, 10, 20, 50, 100, 200, 500].find((step) => count / step <= max) ?? 1000;
 
-function countSlide(slide: Omit<RecapSlide, "art" | "note">, count: number, what: string, template: RecapTemplate): RecapSlide {
+// Kayıtlar dönemin ortasında başladıysa ders, süre ve gün sayıları tahmindir (BL7); kare bunu küçük yazıyla söyler.
+const ESTIMATE = "Tüm yıla göre tahmini.";
+
+function countSlide(slide: Omit<RecapSlide, "art" | "note">, count: number, what: string, template: RecapTemplate, estimated = false): RecapSlide {
   const step = tokenStep(count);
   const token = RECAP_TEMPLATES.find((item) => item.key === template)!.token;
-  return { ...slide, note: `Her ${token} ${step === 1 ? "bir" : number(step)} ${what}.`, art: { kind: "count", count } };
+  return { ...slide, note: `Her ${token} ${step === 1 ? "bir" : number(step)} ${what}.${estimated ? ` ${ESTIMATE}` : ""}`, art: { kind: "count", count } };
 }
 
 function weekSlide(weekdays: number[], topTime: string | null, kicker: string, forSchool: boolean): RecapSlide | null {
@@ -94,14 +97,14 @@ function weekSlide(weekdays: number[], topTime: string | null, kicker: string, f
   };
 }
 
-function hoursSlide(minutes: number, partial: boolean, kicker: string, template: RecapTemplate): RecapSlide | null {
+function hoursSlide(minutes: number, partial: boolean, kicker: string, template: RecapTemplate, estimated: boolean): RecapSlide | null {
   const hours = Math.floor(minutes / 60);
   if (hours < 2) return null;
   const days = Math.floor(hours / 24);
   return countSlide({
-    key: "saat", label: "Süre", kicker, big: number(hours), unit: partial ? "saatten fazla" : "saat",
+    key: "saat", label: "Süre", kicker, big: number(hours), unit: partial && !estimated ? "saatten fazla" : "saat",
     line: days >= 2 ? `Derste geçen süre. Ara vermeden sürse ${number(days)} gün ederdi.` : "Derste geçen süre.",
-  }, hours, "saat", template);
+  }, hours, "saat", template, estimated);
 }
 
 const present = (slides: (RecapSlide | null | false)[]) => slides.filter((slide): slide is RecapSlide => Boolean(slide));
@@ -113,10 +116,11 @@ export function studentSlides(recap: StudentRecap, template: RecapTemplate, hide
   const kicker = `${name}, ${period}`;
   const lastShow = recap.shows[recap.shows.length - 1];
   const hours = Math.floor(recap.minutes / 60);
+  const estimated = Boolean(recap.period.estimatedFrom);
   return present([
     { key: "kapak", label: "Kapak", kicker: period, big: name, line: `${join(recap.branches)} ile geçen bir ${recap.period.key.includes("-") ? "dönem" : "yıl"}.`, art: { kind: "hero" } },
-    countSlide({ key: "ders", label: "Ders", kicker, big: number(recap.lessons), unit: "ders", line: `${join(recap.branches)}.` }, recap.lessons, "ders", template),
-    hoursSlide(recap.minutes, recap.minutesPartial, kicker, template),
+    countSlide({ key: "ders", label: "Ders", kicker, big: number(recap.lessons), unit: "ders", line: `${join(recap.branches)}.` }, recap.lessons, "ders", template, estimated),
+    hoursSlide(recap.minutes, recap.minutesPartial, kicker, template, estimated),
     weekSlide(recap.weekdays, recap.topTime, kicker, false),
     recap.longestStreak >= 4 && {
       key: "seri", label: "Seri", kicker, big: number(recap.longestStreak), unit: "ders üst üste",
@@ -135,10 +139,10 @@ export function studentSlides(recap: StudentRecap, template: RecapTemplate, hide
       art: { kind: "hero" },
     },
     {
-      key: "ozet", label: "Özet", kicker: period, big: name, art: {
+      key: "ozet", label: "Özet", kicker: period, big: name, note: estimated ? "Ders ve saat tüm yıla göre tahmini." : undefined, art: {
         kind: "facts", facts: [
           { value: number(recap.lessons), label: "ders" },
-          hours >= 2 && { value: `${number(hours)}${recap.minutesPartial ? "+" : ""}`, label: "saat" },
+          hours >= 2 && { value: `${number(hours)}${recap.minutesPartial && !estimated ? "+" : ""}`, label: "saat" },
           recap.longestStreak >= 4 && { value: number(recap.longestStreak), label: "ders üst üste" },
           recap.excellent >= 2 && { value: number(recap.excellent), label: "kez “Çok iyi”" },
           recap.pieceCount > 0 && { value: number(recap.pieceCount), label: "parça" },
@@ -154,14 +158,15 @@ export function schoolSlides(recap: SchoolRecap, template: RecapTemplate): Recap
   const period = periodLabel(recap.period.key);
   const year = recap.period.key;
   const hours = Math.floor(recap.minutes / 60);
+  const estimated = Boolean(recap.period.estimatedFrom);
   return present([
     { key: "kapak", label: "Kapak", kicker: "Birlikte geçen bir yıl", big: year, line: `${number(recap.students)} öğrenciyle.`, art: { kind: "hero" } },
     countSlide({ key: "ogrenci", label: "Öğrenci", kicker: period, big: number(recap.students), unit: "öğrenci", line: "Bizimle ders yaptı." }, recap.students, "öğrenci", template),
     recap.sessions > 0 && countSlide({
       key: "ders", label: "Ders", kicker: period, big: number(recap.sessions), unit: "ders",
       line: `Öğrencilerimiz ${number(recap.attendances)} kez derse geldi.`,
-    }, recap.sessions, "ders", template),
-    hoursSlide(recap.minutes, recap.minutesPartial, period, template),
+    }, recap.sessions, "ders", template, estimated),
+    hoursSlide(recap.minutes, recap.minutesPartial, period, template, estimated),
     weekSlide(recap.weekdays, recap.topTime, period, true),
     recap.newStudents > 0 && countSlide({
       key: "yeni", label: "Yeni gelenler", kicker: period, big: number(recap.newStudents), unit: "yeni öğrenci", line: "Aramıza hoş geldiler.",
@@ -175,11 +180,11 @@ export function schoolSlides(recap: SchoolRecap, template: RecapTemplate): Recap
       line: recap.shows === 1 ? "Yıl sonu gösterisinde." : `${number(recap.shows)} gösteride.`,
     }, recap.performers, "öğrenci", template),
     {
-      key: "ozet", label: "Özet", kicker: "Birlikte geçen bir yıl", big: year, art: {
+      key: "ozet", label: "Özet", kicker: "Birlikte geçen bir yıl", big: year, note: estimated ? "Ders ve saat tüm yıla göre tahmini." : undefined, art: {
         kind: "facts", facts: [
           { value: number(recap.students), label: "öğrenci" },
           recap.sessions > 0 && { value: number(recap.sessions), label: "ders" },
-          hours >= 2 && { value: `${number(hours)}${recap.minutesPartial ? "+" : ""}`, label: "saat" },
+          hours >= 2 && { value: `${number(hours)}${recap.minutesPartial && !estimated ? "+" : ""}`, label: "saat" },
           recap.newStudents > 0 && { value: number(recap.newStudents), label: "yeni öğrenci" },
           recap.performers > 0 && { value: number(recap.performers), label: "öğrenci sahnede" },
           recap.sessions >= 4 && { value: DAYS[recap.weekdays.indexOf(Math.max(...recap.weekdays))], label: "en hareketli gün" },
