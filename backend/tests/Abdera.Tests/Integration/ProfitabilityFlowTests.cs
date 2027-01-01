@@ -18,6 +18,7 @@ namespace Abdera.Tests.Integration;
 // tabloyu okuyor; CLAUDE.md'nin "en az bir kez HTTP üzerinden çağır" kuralı burada uygulanıyor.
 public class ProfitabilityFlowTests : IClassFixture<AbderaWebApplicationFactory>
 {
+    private static readonly TimeZoneInfo Istanbul = TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul");
     private readonly AbderaWebApplicationFactory _factory;
 
     public ProfitabilityFlowTests(AbderaWebApplicationFactory factory)
@@ -187,7 +188,7 @@ public class ProfitabilityFlowTests : IClassFixture<AbderaWebApplicationFactory>
         db.AddRange(instrument, teacher, student);
         await db.SaveChangesAsync();
 
-        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, Istanbul).Date);
         var enrollment = Enrollment.Create(student.Id, teacher.Id, instrument.Id, CourseKind.Individual, today, now);
         db.AddRange(
             TeacherInstrument.Create(teacher.Id, instrument.Id),
@@ -200,9 +201,10 @@ public class ProfitabilityFlowTests : IClassFixture<AbderaWebApplicationFactory>
         db.Add(series);
         await db.SaveChangesAsync();
 
-        // Ayın ilk gününe yakın bir an: hangi gün koşulursa koşulsun bu ayın içinde kalır.
-        var monthStart = new DateTimeOffset(now.Year, now.Month, 1, 12, 0, 0, TimeSpan.Zero);
-        var lesson = Lesson.CreateFromSeries(series.Id, student.Id, teacher.Id, instrument.Id, monthStart, monthStart.AddHours(1), now);
+        // Bugünün ilk anı: ayın 1'i dahil hangi gün ve saatte koşulursa koşulsun hem bu ayın içinde hem geçmiştedir
+        // (başlamamış ders tamamlanamaz).
+        var startAt = LessonGenerator.ToUtcInstant(today, TimeOnly.MinValue, Istanbul);
+        var lesson = Lesson.CreateFromSeries(series.Id, student.Id, teacher.Id, instrument.Id, startAt, startAt.AddHours(1), now);
         lesson.Complete(now);
         db.Add(lesson);
         await db.SaveChangesAsync();
